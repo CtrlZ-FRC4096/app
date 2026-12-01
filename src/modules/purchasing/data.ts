@@ -84,6 +84,7 @@ export const VENDORS = [
   'V-Belt Guys',
   'Thrifty Bot',
   'Bambu Lab',
+  'Powerwerx',
   'Other',
 ]
 
