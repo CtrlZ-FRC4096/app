@@ -86,8 +86,26 @@ describe('strategy-only pages (#167)', () => {
     const html = renderToString(<ScoutingPage />)
     expect(html).toContain('aria-pressed="true">Match</button>')
     expect(html).not.toContain('Scouting overview')
-    for (const hidden of ['Overview', 'Picklists', 'Simulator', 'Stats']) expect(html).not.toContain(`>${hidden}</button>`)
+    for (const hidden of ['Overview', 'Teams', 'Picklists', 'Simulator', 'Stats']) expect(html).not.toContain(`>${hidden}</button>`)
     for (const shown of ['Pit', 'Schedule', 'Rankings']) expect(html).toContain(`>${shown}</button>`)
+  })
+
+  it("has a Teams choice after Overview for the strategy team (#278), chosen on the team list and on a team's page", async () => {
+    expect(renderToString(<ScoutingPage />)).toContain('aria-pressed="true">Overview</button><button type="button" aria-pressed="false">Teams</button>')
+    for (const rest of [['team'], ['team', '9991']]) {
+      vi.resetModules()
+      vi.doMock('../../core/router', async (original) => ({ ...(await original<object>()), useRoute: () => ({ id: 'scouting', rest }) }))
+      try {
+        const { default: Page } = await import('./ScoutingPage')
+        const demo = await import('../../core/demo')
+        demo.setDemoRole('leader')
+        expect(renderToString(<Page />)).toContain('aria-pressed="true">Teams</button>')
+        demo.setDemoRole('student')
+      } finally {
+        vi.doUnmock('../../core/router')
+        vi.resetModules()
+      }
+    }
   })
 
   it("shows team numbers as words, not links to team pages they can't open", () => {
