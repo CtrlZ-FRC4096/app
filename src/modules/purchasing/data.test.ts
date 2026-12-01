@@ -656,7 +656,8 @@ describe("ordering a vendor's items together", () => {
 describe('ordering more of an Inventory part', () => {
   const part = (more: Partial<InventoryItem>): InventoryItem => ({
     id: 'inv', name: 'Power Distribution Hub (PDH)', vendor: 'REV', vendor_part_number: 'REV-11-1850', location: 'Shelf E1',
-    link: 'https://example.com/parts/REV-11-1850', quantity: 1, low_stock_level: 1, created_at: '2026-10-20T18:00:00Z', created_by: null, ...more,
+    link: 'https://example.com/parts/REV-11-1850', quantity: 1, low_stock_level: 1, created_at: '2026-10-20T18:00:00Z', created_by: null,
+    updated_at: '2026-10-20T18:00:00Z', updated_by: null, ...more,
   })
 
   it("fills in the part's name, vendor from the list, part number and link, with 1 needed", () => {

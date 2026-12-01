@@ -14,7 +14,7 @@
  */
 import { createTable, fail, newestFirst, type Result, type Row } from '../../core/table'
 import { DEMO_PEOPLE } from '../../core/demo'
-import { plural } from '../../core/format'
+import { plural, shortDate } from '../../core/format'
 import type { Notice } from '../../core/registry'
 import { currentUser, isMentor } from '../../core/session'
 
@@ -33,6 +33,10 @@ export interface Item extends Row {
   low_stock_level: number
   /** Who added it. Show their name with useMemberNames(). */
   created_by: string | null
+  /** When it was added or last changed (stock taken or added, or an Edit). The database sets it. */
+  updated_at: string
+  /** Who did that. The database sets it too. Show their name with useMemberNames(). */
+  updated_by: string | null
 }
 
 // Real parts from the wiki's Electrical > Components page. The quantities
@@ -73,15 +77,37 @@ function example(
     low_stock_level,
     created_at: '2026-10-20T18:00:00Z',
     created_by: DEMO_PEOPLE.pat,
+    updated_at: '2026-10-20T18:00:00Z',
+    updated_by: DEMO_PEOPLE.pat,
   }
 }
 
-// Version 2: parts gained a product link (#193).
+// Version 2: parts gained a product link (#193). Version 3: who changed
+// each part last, and when.
 export const itemsTable = createTable<Item>('inventory_items', {
   demo: EXAMPLE_ITEMS,
-  version: 2,
+  version: 3,
   sort: (a, b) => a.name.localeCompare(b.name),
 })
+
+/**
+ * Who's changing a part, and when, sent with every save. The database
+ * fills these in itself whatever is sent, so nobody can sign a change as
+ * someone else. Sending them makes demo mode show the change too.
+ */
+function touched(): { updated_at: string; updated_by: string | null } {
+  return { updated_at: new Date().toISOString(), updated_by: currentUser()?.id ?? null }
+}
+
+/**
+ * "Updated Today at 3:40 PM by Alex Rivera", or "Updated Nov 14 at 9:05 AM by Pat Mentor".
+ * Pass who it was, from useMemberNames(), or null when nobody is recorded
+ * (a change made in the Supabase dashboard): then it leaves out "by".
+ */
+export function lastUpdatedText(item: Item, who: string | null, today: Date = new Date()): string {
+  const time = new Date(item.updated_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  return `Updated ${shortDate(item.updated_at, today)} at ${time}${who ? ` by ${who}` : ''}`
+}
 
 /** Every part, in order by name. */
 export function useItems(): Item[] {
@@ -186,6 +212,7 @@ export async function addItem(item: NewItem): Promise<Result<Item>> {
     link: item.link.trim() || null,
     quantity: item.quantity,
     low_stock_level: item.low_stock_level,
+    ...touched(),
   })
 }
 
@@ -214,7 +241,7 @@ export async function changeItem(item: Item, changes: ItemChanges): Promise<Resu
   const problem = checkChanges(changes)
   if (problem) return fail(problem)
   const before = latest(item).quantity
-  const updated = await itemsTable.update(item.id, { quantity: changes.quantity, location: changes.location.trim(), link: changes.link.trim() || null })
+  const updated = await itemsTable.update(item.id, { quantity: changes.quantity, location: changes.location.trim(), link: changes.link.trim() || null, ...touched() })
   if (!updated.ok || changes.quantity === before) return updated
   // A new count goes in the history too, so the history always adds up.
   return record(updated.value, changes.quantity - before, CORRECTED)
@@ -307,7 +334,7 @@ export async function changeStock(item: Item, change: number, note: string): Pro
   const current = latest(item)
   const problem = checkStockChange(current, change, note)
   if (problem) return fail(problem)
-  const updated = await itemsTable.update(item.id, { quantity: current.quantity + change })
+  const updated = await itemsTable.update(item.id, { quantity: current.quantity + change, ...touched() })
   if (!updated.ok) return updated
   return record(updated.value, change, note.trim())
 }

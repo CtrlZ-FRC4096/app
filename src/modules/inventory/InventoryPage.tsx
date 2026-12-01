@@ -11,6 +11,7 @@ import {
   changeItem,
   changeStock,
   isLow,
+  lastUpdatedText,
   removeItem,
   searchItems,
   useItems,
@@ -26,6 +27,7 @@ export default function InventoryPage() {
   const lowItems = useLowItems()
   const { role } = useSession()
   const mentor = isMentor(role)
+  const nameOf = useMemberNames()
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [stockId, setStockId] = useState<string | null>(null)
@@ -116,6 +118,8 @@ export default function InventoryPage() {
                           <a className="note" href={item.link} target="_blank" rel="noopener noreferrer">Product page ↗</a>
                         </>
                       )}
+                      <br />
+                      <span className="note">{lastUpdatedText(item, item.updated_by ? nameOf(item.updated_by) : null)}</span>
                     </td>
                     <td className="num">{item.quantity}</td>
                     <td className="num">
