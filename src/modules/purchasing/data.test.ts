@@ -691,6 +691,7 @@ describe('asking for a BOM part', () => {
     expect(vendorFor('CTR Electronics')).toBe('CTRE')
     expect(vendorFor('McMaster-Carr')).toBe('McMaster')
     expect(vendorFor('REV Robotics')).toBe('REV Robotics')
+    expect(vendorFor('PowerWerx')).toBe('Powerwerx')
     expect(vendorFor('Swerve Drive Specialties')).toBeNull()
     expect(vendorFor(null)).toBeNull()
   })
