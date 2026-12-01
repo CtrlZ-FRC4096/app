@@ -18,6 +18,7 @@ import {
   checkStockChange,
   removeItem,
   isLow,
+  lastUpdatedText,
   searchItems,
   itemsTable,
   useLowItems,
@@ -130,6 +131,15 @@ const newItem = (changes: Partial<NewItem> = {}): NewItem => ({
   quantity: 4,
   low_stock_level: 2,
   ...changes,
+})
+
+describe('lastUpdatedText', () => {
+  it('says when a part was last changed, "Today" for today, with the time and who did it, or no name when nobody is recorded', () => {
+    const part = { ...itemsTable.rows()[0], updated_at: '2026-11-14T15:40:00' }
+    expect(lastUpdatedText(part, 'Alex Rivera', new Date('2026-11-14T20:00:00'))).toBe('Updated Today at 3:40 PM by Alex Rivera')
+    expect(lastUpdatedText(part, 'Pat Mentor', new Date('2026-12-01T09:00:00'))).toBe('Updated Nov 14 at 3:40 PM by Pat Mentor')
+    expect(lastUpdatedText(part, null, new Date('2026-12-01T09:00:00'))).toBe('Updated Nov 14 at 3:40 PM')
+  })
 })
 
 describe('checkItem', () => {
@@ -254,6 +264,8 @@ describe('taking and adding stock', () => {
   it('takes and adds parts, recording who and the note', async () => {
     expect(await changeStock(pdh(), -2, ' For the intake ')).toMatchObject({ ok: true, value: { quantity: 0 } })
     expect(pdh().quantity).toBe(0)
+    expect(pdh().updated_by).toBe(DEMO_PEOPLE.alex)
+    expect(pdh().updated_at > '2026-10-20T18:00:00Z').toBe(true)
     expect(historyOf(pdh().id)).toEqual([expect.objectContaining({ change: -2, note: 'For the intake', created_by: DEMO_PEOPLE.alex })])
     expect((await changeStock(pdh(), 10, '')).ok).toBe(true)
     expect(pdh().quantity).toBe(10)

@@ -77,6 +77,24 @@ describe('changing a part', () => {
   })
 })
 
+describe('last updated', () => {
+  const lastUpdate = () => db.sql<{ updated_by: string; updated_at: Date }>('select updated_by, updated_at from public.inventory_items')
+
+  it('records who added or last changed a part, and when, whatever the app sends', async () => {
+    const [added] = await lastUpdate()
+    expect(added.updated_by).toBe(mentor)
+
+    // A student taking stock, even one who tries to put someone else's name on it.
+    await db.as(student, "update public.inventory_items set quantity = 3, updated_by = $2, updated_at = '2020-01-01' where id = $1", [part, otherStudent])
+    const [taken] = await lastUpdate()
+    expect(taken.updated_by).toBe(student)
+    expect(taken.updated_at.getTime()).toBeGreaterThanOrEqual(added.updated_at.getTime())
+
+    await db.as(mentor, "update public.inventory_items set location = 'Bin Z9' where id = $1", [part])
+    expect((await lastUpdate())[0].updated_by).toBe(mentor)
+  })
+})
+
 describe('stock history', () => {
   it('lets a member record a change, signed with their own id', async () => {
     const [line] = await record(student)
