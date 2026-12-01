@@ -53,16 +53,20 @@ function ShortAnswer(props: { id: string; label: string; value: string; onChange
 
 /** Each page's address after #/scouting/. */
 const PATHS: Record<string, string> = {
-  Overview: '', Prescouting: 'prescouting', Match: 'match', Pit: 'pit', Schedule: 'schedule', Rankings: 'rankings',
+  Overview: '', Teams: 'team', Prescouting: 'prescouting', Match: 'match', Pit: 'pit', Schedule: 'schedule', Rankings: 'rankings',
   Picklist: 'picklist', 'My picklist': 'my-picklist', 'Team picklist': 'team-picklist', 'Final picklist': 'shared-picklist',
   Simulator: 'simulate', Stats: 'stats',
 }
-/** The switch at the top. The four picklists are one choice, with their own switch below it (#151). */
-const SWITCH = ['Prescouting', 'Overview', 'Match', 'Pit', 'Schedule', 'Rankings', 'Picklists', 'Simulator', 'Stats']
+/**
+ * The switch at the top. The four picklists are one choice, with their own
+ * switch below it (#151). Teams opens the list of scouted teams, and stays
+ * chosen on a team's page (#278).
+ */
+const SWITCH = ['Prescouting', 'Overview', 'Teams', 'Match', 'Pit', 'Schedule', 'Rankings', 'Picklists', 'Simulator', 'Stats']
 /** The Picklists switch: what each choice is called, and which page it opens. */
 const PICKLISTS: Record<string, string> = { Ranked: 'Picklist', Mine: 'My picklist', Team: 'Team picklist', Final: 'Final picklist' }
 
-// An Overview / Match / Pit / Schedule / Rankings / Picklists / Simulator /
+// An Overview / Teams / Match / Pit / Schedule / Rankings / Picklists / Simulator /
 // Stats switch at the top, and a Ranked / Mine / Team / Final switch under
 // Picklists. #/scouting is the overview (#160), and #/scouting/match the
 // match form. The choice is in the address, so #/scouting/pit opens the pit
@@ -87,10 +91,10 @@ const PICKLISTS: Record<string, string> = { Ranked: 'Picklist', Mine: 'My pickli
 export default function ScoutingPage() {
   const [rest = '', teamText, prescoutTeam, compareList] = useRoute().rest
   const strategy = useIsStrategy()
-  const found = rest === 'team' ? 'Team' : Object.keys(PATHS).find((v) => PATHS[v] === rest) ?? 'Overview'
+  const found = Object.keys(PATHS).find((v) => PATHS[v] === rest) ?? 'Overview'
   // Off the strategy team, the overview's address is the match form.
   const view = !strategy && found === 'Overview' ? 'Match' : found
-  const blocked = !strategy && STRATEGY_PATHS.includes(rest === 'team' ? 'team' : PATHS[view])
+  const blocked = !strategy && STRATEGY_PATHS.includes(PATHS[view])
   const picklist = Object.keys(PICKLISTS).find((choice) => PICKLISTS[choice] === view)
   const team = Number(teamText)
   const choices = strategy ? SWITCH : SWITCH.filter((v) => v !== 'Picklists' && !STRATEGY_PATHS.includes(PATHS[v]))
@@ -107,7 +111,7 @@ export default function ScoutingPage() {
           <p className="panel-body" style={{ margin: 0 }}>{`${STRATEGY_ONLY} Ask a mentor if you need it.`}</p>
         </Panel>
       )}
-      {!blocked && view === 'Overview' && <Overview paths={{ ...PATHS, Teams: 'team' }} />}
+      {!blocked && view === 'Overview' && <Overview paths={PATHS} />}
       {view === 'Prescouting' && <PrescoutPage event={teamText} team={prescoutTeam} teams={compareList} />}
       <div hidden={view !== 'Match'}><MatchForm /></div>
       <div hidden={view !== 'Pit'}><PitForm /></div>
@@ -119,7 +123,7 @@ export default function ScoutingPage() {
       {!blocked && view === 'Final picklist' && <SharedPicklist />}
       {!blocked && view === 'Simulator' && <Simulator />}
       {!blocked && view === 'Stats' && <StatsTable />}
-      {!blocked && view === 'Team' && <TeamPage team={Number.isInteger(team) && team > 0 ? team : null} />}
+      {!blocked && view === 'Teams' && <TeamPage team={Number.isInteger(team) && team > 0 ? team : null} />}
     </>
   )
 }
