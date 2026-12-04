@@ -79,6 +79,19 @@ describe('the team page', () => {
     }
   })
 
+  it('compares 2 to 4 teams (#283): a chart with a key, averages with the best marked, and a way in from the team page and the list', async () => {
+    const { default: CompareTeams } = await import('./CompareTeams')
+    const html = renderToString(<CompareTeams teams="9991,9992" />)
+    expect(html).toContain('Over their matches')
+    expect(html).toContain('Their 4th match')
+    expect(html).toContain('aria-label="Take 9992 off"')
+    expect(html).toContain('Averages')
+    expect(html).toContain(' best</span>')
+    expect(renderToString(<CompareTeams teams="9991" />)).toContain('Add another team above to compare them.')
+    expect(renderToString(<TeamPage team={9991} />)).toContain('href="#/scouting/compare/9991">Compare with other teams')
+    expect(renderToString(<TeamPage team={null} />)).toContain('Pick teams to compare')
+  })
+
   it('links to every scouted team', () => {
     expect(renderToString(<TeamPage team={null} />)).toContain('href="#/scouting/team/9992"')
   })
