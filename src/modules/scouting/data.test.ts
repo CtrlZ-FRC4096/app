@@ -31,7 +31,7 @@ import { STAT_COLUMNS, ratingComponents, sortStats, statColumns, statText, statV
 import { MIN_MATCHES, allianceScore, entryPoints, pointsRange, redWinChance, teamAps, teamPoints, upcomingMatches } from './data'
 import {
   EMPTY_PATH, MAX_MARKS, MAX_PATH_POINTS, MAX_STROKES, MIN_STEP, NEW_DRAFT, allianceOf, drawnSummary, editPath, fieldFlipStore, fieldLandmarks, pointerPoint, redOnLeft, simplifyStroke,
-  lineColour, strokePath, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
+  chartTicks, lineColour, strokePath, teamTrend, trendMetrics, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
 } from './data'
 import { FIELD, type Field } from './season'
 import { chooseEvent, currentEvent, eventStore, eventWhenWhere, eventsTable, getOurEvents, latestEvent, lookupSeasons, searchEvents, type TbaEvent } from './data'
@@ -2479,5 +2479,51 @@ describe('lineColour', () => {
     const colours = Array.from({ length: MAX_STROKES }, (_, i) => lineColour(i))
     expect(new Set(colours).size).toBe(MAX_STROKES)
     expect(colours.slice(0, 3)).toEqual(['var(--blue)', 'var(--crit)', 'var(--ok)'])
+  })
+})
+
+describe('charts over the matches (#282)', () => {
+  let next = 0
+  const entry = (team: number, match: number, fields: Partial<MatchRow> = {}): MatchRow => ({
+    id: `trend-${++next}`, event_key: EVENT_KEY, match_number: match, team_number: team,
+    counts: { autoFuel: 2, teleopFuel: 10, fuelMissed: 4 }, endgame: 'Level 1',
+    roles: [], role_notes: null, broke_down: false, broke_parts: [], broke_other: null, died: false, browned_out: false, stop: 'None', driver_skill: 3,
+    auto_side: null, auto_notes: null, auto_path: null, ranking_points: [], notes: null, scouted_by: null, scouted_at: '2026-11-07T15:00:00Z',
+    ...fields,
+  })
+  const metric = (key: string) => trendMetrics().find((m) => m.key === key)!
+
+  it('charts points (like APS), each counter, endgame points and driver skill', () => {
+    expect(trendMetrics().map((m) => m.label)).toEqual(['Points', 'Auto fuel scored', 'Teleop fuel scored', 'Fuel missed', 'Endgame points', 'Driver skill'])
+    const one = entry(9991, 1)
+    expect(trendMetrics().map((m) => m.value(one))).toEqual([2 + 10 + 10, 2, 10, 4, 10, 3])
+  })
+
+  it("gives one point per match in match order, averaging two scouts, flagging trouble, with the team's average", () => {
+    const trend = teamTrend(9991, metric('teleopFuel'), [
+      entry(9991, 9, { counts: { teleopFuel: 20 } }),
+      entry(9991, 2, { counts: { teleopFuel: 10 }, broke_down: true }),
+      entry(9991, 2, { counts: { teleopFuel: 14 } }),
+      entry(9991, 5, { counts: { teleopFuel: 0 }, died: true, browned_out: true }),
+      entry(9992, 5, { counts: { teleopFuel: 99 } }),
+      entry(9991, 7, { counts: { teleopFuel: 50 }, event_key: '2025ilch' }),
+    ])
+    expect(trend.points).toEqual([
+      { match: 2, value: 12, scouts: 2, brokeDown: true, died: false, brownedOut: false },
+      { match: 5, value: 0, scouts: 1, brokeDown: false, died: true, brownedOut: true },
+      { match: 9, value: 20, scouts: 1, brokeDown: false, died: false, brownedOut: false },
+    ])
+    expect(trend.average).toBeCloseTo(32 / 3)
+  })
+
+  it('leaves out an empty driver skill, and a match with none at all', () => {
+    const trend = teamTrend(9991, metric('driverSkill'), [entry(9991, 1, { driver_skill: 4 }), entry(9991, 1, { driver_skill: null }), entry(9991, 2, { driver_skill: null })])
+    expect(trend.points).toEqual([expect.objectContaining({ match: 1, value: 4, scouts: 1 })])
+    expect(teamTrend(9991, metric('points'), [])).toEqual({ points: [], average: null })
+  })
+
+  it('picks clean numbers up the side, from 0 to at or above the highest value', () => {
+    const cases: [number, number[]][] = [[37, [0, 10, 20, 30, 40]], [5, [0, 2, 4, 6]], [100, [0, 50, 100]], [0.7, [0, 0.2, 0.4, 0.6, 0.8]], [0, [0, 1]]]
+    for (const [max, ticks] of cases) expect(chartTicks(max)).toEqual(ticks)
   })
 })
