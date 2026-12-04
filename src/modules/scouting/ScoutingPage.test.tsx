@@ -15,7 +15,7 @@ import TeamPage, { TeamLink } from './TeamPage'
 import { AUTO_MARKS, AUTO_SIDES, COUNTERS, DRIVETRAINS, EVENT_KEY, ROLES } from './season'
 import FieldDrawing from './FieldDrawing'
 import { AutoPathsPanel } from './TeamAutoPaths'
-import { EMPTY_PATH, NEW_DRAFT, editPath, entryStore, fieldFlipStore, positionStore, saveEntry, setFieldFlipped, setPosition, type EntryFields, type PathEdit } from './data'
+import { EMPTY_PATH, NEW_DRAFT, editPath, entryStore, fieldFlipStore, positionStore, saveEntry, setFieldFlipped, setPosition, type EntryFields, type PathEdit, type PathPoint } from './data'
 
 // Strategy-only pages (#167): these tests look at them as a student leader,
 // who always counts as strategy. Alex, the demo student, isn't on the
@@ -52,6 +52,8 @@ describe('the team page', () => {
     expect(html).toContain('Hide marks')
     expect(renderToString(<TeamPage team={9992} />)).not.toContain('Auto paths')
     expect(renderToString(<AutoPathsPanel paths={[]} />)).toBe('')
+    // All at once they're one colour (#279); a picked one shows its lines in order, which the tap does.
+    expect(html).not.toContain('stroke="var(--blue)"')
   })
 
   it('links to every scouted team', () => {
@@ -387,6 +389,21 @@ describe('the match form', () => {
       expect(html).toContain('aria-pressed="true">Didn&#x27;t move</button>')
       expect(html).not.toMatch(/disabled="">(Undo|Clear)<\/button>/)
       expect(html).toContain('>S</text>')
+    })
+
+    it('colours each line by the order it was drawn and numbers it, with a key once there are two (#279)', () => {
+      setPosition('Blue 1')
+      const line = (from: PathPoint, to: PathPoint): PathEdit[] => [{ kind: 'start', at: from }, { kind: 'move', at: to }, { kind: 'end', at: to }]
+      const one = line([0.1, 0.5], [0.3, 0.4]).reduce(editPath, NEW_DRAFT)
+      const oneHtml = renderToString(<FieldDrawing draft={one} onEdit={() => {}} />)
+      expect(oneHtml).toContain('stroke="var(--blue)"')
+      expect(oneHtml).toContain('>1</text>')
+      expect(oneHtml).not.toContain('1st line')
+      const two = line([0.3, 0.4], [0.5, 0.6]).reduce(editPath, one)
+      const html = renderToString(<FieldDrawing draft={two} onEdit={() => {}} />)
+      expect(html).toContain('stroke="var(--crit)"')
+      expect(html).toContain('>2</text>')
+      expect(html).toMatch(/1st line.*2nd line/)
     })
 
     it("is on the match form, and Save asks for it, until it's drawn or Didn't move is pressed", () => {

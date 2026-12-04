@@ -28,6 +28,14 @@
   --red-alliance-bg: hsl(4 80% 94%);
   --blue-alliance: #0b57a4;
   --blue-alliance-bg: hsl(212 80% 93%);
+  /* Extra auto path line colours (#279), after blue, red, green, orange and
+     gold: each line of a drawn path gets its own. See lineColour() in
+     src/modules/scouting/data.ts. */
+  --path-purple: #7b2fbe;
+  --path-teal: #00808a;
+  --path-pink: #c0187a;
+  --path-olive: #5c6b00;
+  --path-slate: #4a5566;
   /* The top bar follows the surface colours, so it stays quiet in both themes. */
   --header-bg: var(--surface);
   --header-ink: var(--ink);
@@ -85,6 +93,11 @@
   --red-alliance-bg: hsl(4 45% 17%);
   --blue-alliance: #86b8ff;
   --blue-alliance-bg: hsl(212 45% 18%);
+  --path-purple: #c39bff;
+  --path-teal: #3fd0d4;
+  --path-pink: #ff7ac8;
+  --path-olive: #c6d64a;
+  --path-slate: #b4bfcf;
   --shadow: 0 1px 2px hsl(0 0% 0% / 0.4);
   --shadow-md: 0 1px 3px hsl(0 0% 0% / 0.4), 0 6px 16px hsl(0 0% 0% / 0.35);
   --shadow-lg: 0 2px 6px hsl(0 0% 0% / 0.45), 0 14px 32px hsl(0 0% 0% / 0.4);
