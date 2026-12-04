@@ -773,10 +773,32 @@ export interface ScoutingEntry extends Row {
 const EXAMPLE_ENTRIES: ScoutingEntry[] = [
   { id: '00000000-0000-4000-8000-0000000d0001', event_key: EVENT_KEY, match_number: 1, team_number: 9991, counts: { autoFuel: 3, teleopFuel: 12, fuelMissed: 4 }, endgame: 'Level 2', roles: ['Scorer'], role_notes: 'Quick cycles, missed a few long shots', broke_down: false, broke_parts: [], broke_other: null, died: false, browned_out: false, stop: 'None', driver_skill: 4, auto_side: 'Center', auto_notes: 'Scored preload and 2 more', auto_path: { strokes: [[[0.25, 0.5], [0.22, 0.38], [0.15, 0.25], [0.04, 0.24]]], marks: [{ type: 'shot', x: 0.25, y: 0.5 }, { type: 'pickup', x: 0.04, y: 0.24 }], didnt_move: false }, ranking_points: ['Energized'], notes: 'Fast intake', scouted_by: DEMO_PEOPLE.jordan, scouted_at: '2026-11-07T15:02:00Z', created_at: '2026-11-07T15:03:00Z', created_by: DEMO_PEOPLE.jordan },
   { id: '00000000-0000-4000-8000-0000000d0002', event_key: EVENT_KEY, match_number: 1, team_number: 9992, counts: { autoFuel: 0, teleopFuel: 5, fuelMissed: 1 }, endgame: 'None', roles: ['Defender'], role_notes: null, broke_down: true, broke_parts: ['Intake'], broke_other: null, died: false, browned_out: true, stop: 'A-stop', driver_skill: 2, auto_side: 'Left', auto_notes: null, auto_path: null, ranking_points: [], notes: null, scouted_by: DEMO_PEOPLE.alex, scouted_at: '2026-11-07T15:02:30Z', created_at: '2026-11-07T15:04:00Z', created_by: DEMO_PEOPLE.alex },
+  // More matches for both, so the team page's "Over the matches" chart (#282)
+  // has something to show: 9991 gets better, 9992 is up and down.
+  laterMatch(3, 9991, 5, { autoFuel: 2, teleopFuel: 10, fuelMissed: 5 }, 'Level 1', 3),
+  laterMatch(4, 9991, 9, { autoFuel: 4, teleopFuel: 15, fuelMissed: 3 }, 'Level 2', 4),
+  laterMatch(5, 9991, 14, { autoFuel: 1, teleopFuel: 6, fuelMissed: 6 }, 'None', 3, { browned_out: true }),
+  laterMatch(6, 9991, 18, { autoFuel: 5, teleopFuel: 19, fuelMissed: 2 }, 'Level 3', 5),
+  laterMatch(7, 9992, 4, { autoFuel: 1, teleopFuel: 9, fuelMissed: 2 }, 'Level 1', 3),
+  laterMatch(8, 9992, 8, { autoFuel: 0, teleopFuel: 2, fuelMissed: 1 }, 'None', 2, { broke_down: true, broke_parts: ['Drivetrain'] }),
+  laterMatch(9, 9992, 12, { autoFuel: 2, teleopFuel: 11, fuelMissed: 3 }, 'Level 2', 3),
 ]
 
+/** A plain example entry for a later match, for the demo's charts. `n` makes its id. */
+function laterMatch(n: number, team: number, match: number, counts: Record<string, number>, endgame: string, driverSkill: number, more: Partial<ScoutingEntry> = {}): ScoutingEntry {
+  const at = `2026-11-07T${String(15 + Math.floor(match / 4)).padStart(2, '0')}:${String((match % 4) * 15).padStart(2, '0')}:00Z`
+  return {
+    id: `00000000-0000-4000-8000-0000000d${String(n).padStart(4, '0')}`, event_key: EVENT_KEY, match_number: match, team_number: team, counts, endgame,
+    roles: [], role_notes: null, broke_down: false, broke_parts: [], broke_other: null, died: false, browned_out: false, stop: 'None', driver_skill: driverSkill,
+    auto_side: null, auto_notes: null, auto_path: null, ranking_points: [], notes: null,
+    scouted_by: DEMO_PEOPLE.jordan, scouted_at: at, created_at: at, created_by: DEMO_PEOPLE.jordan,
+    ...more,
+  }
+}
+
 // Version 2: the questions from #162 were added to the rows. Version 3: died (#185). Version 4: auto_path (#205).
-export const entriesTable = createTable<ScoutingEntry>('scouting_entries', { demo: EXAMPLE_ENTRIES, sort: newestFirst, version: 4 })
+// Version 5: more example matches for the charts (#282), so browsers drop their old demo copy.
+export const entriesTable = createTable<ScoutingEntry>('scouting_entries', { demo: EXAMPLE_ENTRIES, sort: newestFirst, version: 5 })
 
 /** Fields added to the form after the first entries were saved on phones: #28's, then #162's, then #185's, then #205's. */
 type AddedLater = 'roles' | 'broke_down' | 'stop' | 'driver_skill' | 'role_notes' | 'broke_parts' | 'broke_other' | 'died' | 'browned_out' | 'auto_side' | 'auto_notes' | 'auto_path' | 'ranking_points'
@@ -2574,6 +2596,94 @@ export const MIN_MATCHES = 3
 export function entryPoints(entry: Pick<MatchRow, 'counts' | 'endgame'>, counters: Counter[] = COUNTERS, endgamePoints: Record<string, number> = ENDGAME_POINTS): number {
   const scored = counters.reduce((sum, c) => sum + (c.points ?? 0) * (entry.counts[c.key] ?? 0), 0)
   return scored + (endgamePoints[entry.endgame] ?? 0)
+}
+
+// ---------------------------------------------------------------------------
+// Charts: a team's numbers over their matches (#282).
+
+/** One thing the team page can chart over the matches. */
+export interface TrendMetric {
+  key: string
+  label: string
+  /** What one entry scored for it, or null if the scout didn't say. */
+  value: (entry: MatchRow) => number | null
+}
+
+/** What the chart can show: points (worked out like APS), each counter in season.ts, endgame points and driver skill. */
+export function trendMetrics(counters: Counter[] = COUNTERS, endgamePoints: Record<string, number> = ENDGAME_POINTS): TrendMetric[] {
+  return [
+    { key: 'points', label: 'Points', value: (e) => entryPoints(e, counters, endgamePoints) },
+    ...counters.map((c) => ({ key: c.key, label: c.label, value: (e: MatchRow) => e.counts[c.key] ?? 0 })),
+    { key: 'endgame', label: 'Endgame points', value: (e) => endgamePoints[e.endgame] ?? 0 },
+    { key: 'driverSkill', label: 'Driver skill', value: (e) => e.driver_skill },
+  ]
+}
+
+/** One match on a team's chart. */
+export interface TrendPoint {
+  match: number
+  /** The average of what every scout who watched them in this match recorded. */
+  value: number
+  /** How many scouts' entries it's from. */
+  scouts: number
+  /** Whether any of those scouts said it broke down, died or browned out. */
+  brokeDown: boolean
+  died: boolean
+  brownedOut: boolean
+}
+
+/** A team's chart: one point per match, in match order, and the average of those points (null with none). */
+export interface Trend {
+  points: TrendPoint[]
+  average: number | null
+}
+
+/**
+ * One team's numbers for `metric`, match by match, at the current event.
+ * Two scouts on the same robot in one match are averaged, so that match
+ * counts once, like APS. An entry with no answer (driver skill left empty)
+ * is left out; a match with no answers at all isn't on the chart.
+ */
+export function teamTrend(team: number, metric: TrendMetric, entries: MatchRow[]): Trend {
+  const byMatch = new Map<number, MatchRow[]>()
+  for (const e of thisEvent(entries)) {
+    if (e.team_number !== team) continue
+    byMatch.set(e.match_number, [...(byMatch.get(e.match_number) ?? []), e])
+  }
+  const points: TrendPoint[] = []
+  for (const [match, rows] of [...byMatch].sort(([a], [b]) => a - b)) {
+    const values = rows.map(metric.value).filter((v): v is number => v !== null)
+    if (values.length === 0) continue
+    points.push({
+      match,
+      value: values.reduce((sum, v) => sum + v, 0) / values.length,
+      scouts: values.length,
+      brokeDown: rows.some((r) => r.broke_down),
+      died: rows.some((r) => r.died),
+      brownedOut: rows.some((r) => r.browned_out),
+    })
+  }
+  const average = points.length === 0 ? null : points.reduce((sum, p) => sum + p.value, 0) / points.length
+  return { points, average }
+}
+
+/**
+ * The numbers up a chart's side for values up to `max`: 0 and three or four
+ * clean steps (1, 2 or 5 times a power of 10), the last at or above `max`.
+ * For 37: 0, 10, 20, 30, 40.
+ */
+export function chartTicks(max: number): number[] {
+  if (!(max > 0)) return [0, 1]
+  const power = 10 ** Math.floor(Math.log10(max))
+  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10].map((m) => m * power).find((s) => Math.ceil(max / s) <= 4) ?? 10 * power
+  const top = Math.ceil(max / step) * step
+  return Array.from({ length: Math.round(top / step) + 1 }, (_, i) => Number((i * step).toFixed(6)))
+}
+
+/** One team's chart for the team page, kept up to date. */
+export function useTeamTrend(team: number, metric: TrendMetric): Trend {
+  const { entries } = useScoutingRows()
+  return useMemo(() => teamTrend(team, metric, entries), [team, metric, entries])
 }
 
 /** A team's points per match from our scouting. */

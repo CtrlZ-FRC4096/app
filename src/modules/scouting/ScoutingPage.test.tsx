@@ -25,13 +25,13 @@ beforeEach(() => setDemoRole('leader'))
 afterEach(() => setDemoRole('student'))
 
 describe('the team page', () => {
-  // Team 9991 is in the example entries (EXAMPLE_ENTRIES in data.ts), in match 1.
+  // Team 9991 is in the example entries (EXAMPLE_ENTRIES in data.ts), in matches 1, 5, 9, 14 and 18.
   it("shows a team's numbers, answers and notes", () => {
     const html = renderToString(<TeamPage team={9991} />)
     expect(html).toContain('Team 9991')
     for (const counter of COUNTERS) expect(html).toContain(counter.label)
     expect(html).toContain('Match 1: 12')
-    expect(html).toContain('aria-label="Endgame: Level 2" aria-valuenow="100"')
+    expect(html).toContain('aria-label="Endgame: Level 2" aria-valuenow="40"')
     expect(html).toContain('Fast intake')
     // And its pit entry (EXAMPLE_PIT_ENTRIES).
     expect(html).toContain('aria-label="Drivetrain (pit): Swerve" aria-valuenow="100"')
@@ -44,7 +44,7 @@ describe('the team page', () => {
     expect(html).not.toContain('Numbers')
   })
 
-  // #205: 9991's example entry has an auto path; 9992's was saved before #205.
+  // #205: 9991's match 1 entry has an auto path; 9992's, and the later example matches, were saved before #205.
   it('shows the auto paths panel, with a chip for each match, only for a team with paths', () => {
     const html = renderToString(<TeamPage team={9991} />)
     expect(html).toContain('Auto paths')
@@ -52,8 +52,31 @@ describe('the team page', () => {
     expect(html).toContain('Hide marks')
     expect(renderToString(<TeamPage team={9992} />)).not.toContain('Auto paths')
     expect(renderToString(<AutoPathsPanel paths={[]} />)).toBe('')
-    // All at once they're one colour (#279); a picked one shows its lines in order, which the tap does.
-    expect(html).not.toContain('stroke="var(--blue)"')
+    // All at once they're one colour (#279), without numbers; a picked one shows its lines in order, which the tap does.
+    const autoPaths = html.slice(html.indexOf('<h2>Auto paths</h2>'))
+    expect(autoPaths).toContain('stroke="var(--orange)"')
+    expect(autoPaths).not.toContain('stroke="var(--blue)"')
+  })
+
+  it('charts a number over the matches once there are 2 or more (#282), marking trouble, with a table view', () => {
+    // 9991's example matches: it browned out in Q14, scoring 1 + 6 points and no endgame.
+    const html = renderToString(<TeamPage team={9991} />)
+    expect(html).toContain('Over the matches')
+    expect(html).toContain('aria-pressed="true">Points</button>')
+    expect(html).toContain('aria-label="Q14: Points 7, browned out"')
+    expect(html).toContain('Broke down, died or browned out')
+    expect(html).toContain('Show as table')
+    // A team with one match has no chart yet.
+    try {
+      const one: EntryFields = {
+        match: 3, team: 9995, counts: { teleopFuel: 8 }, endgame: 'None', roles: [], role_notes: '', broke_down: false, broke_parts: [], broke_other: '', died: false,
+        browned_out: false, stop: 'None', driver_skill: 3, auto_side: '', auto_notes: '', auto_path: { ...EMPTY_PATH, didnt_move: true }, ranking_points: [], notes: '',
+      }
+      expect(saveEntry(one).ok).toBe(true)
+      expect(renderToString(<TeamPage team={9995} />)).toContain('Not enough matches to chart yet')
+    } finally {
+      entryStore.reset()
+    }
   })
 
   it('links to every scouted team', () => {
