@@ -14,6 +14,29 @@ skips ones it already has, so don't worry about repeats from earlier runs.
 Only search and report. Never fill in an application, sign up for anything,
 or contact a funder.
 
+This is for **new leads only**: funders who don't already sponsor us.
+Renewals with current sponsors are handled separately, so leave them out.
+
+## First: get the current sponsors
+
+Before searching, read the current sponsor list. It's on the team website,
+one file per sponsor in the CtrlZ-FRC4096/website repo, in
+`src/content/sponsors/`. Each file's `name:` line is a sponsor. If `gh`
+works, this lists them all:
+
+```
+gh api repos/CtrlZ-FRC4096/website/contents/src/content/sponsors --jq '.[].name' | while read f; do gh api "repos/CtrlZ-FRC4096/website/contents/src/content/sponsors/$f" --jq .content | base64 -d | grep '^name:'; done
+```
+
+Otherwise read the folder at
+https://github.com/CtrlZ-FRC4096/website/tree/main/src/content/sponsors.
+If you can't get the list, stop and tell the mentor, rather than guess.
+
+Skip any funder on that list, including a company's own foundation (for
+example, "State Farm" on the list covers the State Farm Companies
+Foundation). Old pages on the website may name past sponsors that aren't
+on the list any more: those are fine to include.
+
 ## Who we are
 
 From the team website (source: the CtrlZ-FRC4096/website repo,
@@ -60,6 +83,8 @@ Keep one only if all of these are true:
 - It's open now, opens in the next six months, or is rolling.
 - You found it on the funder's own page, not only on a list of grants.
 - It's worth the time: usually $500 or more, unless it's very easy.
+- The funder isn't a current sponsor (see "First: get the current
+  sponsors" above).
 
 Leave out, and mention at the end, anything that charges an application
 fee or asks for bank or card details: these are usually scams.
@@ -67,7 +92,8 @@ fee or asks for bank or card details: these are usually scams.
 ## The list
 
 Finish with a short summary for the mentor (how many you found, the best
-two or three and why, anything you couldn't confirm), then the list in one
+two or three and why, anything you couldn't confirm, and any good leads
+you left out because they're current sponsors), then the list in one
 ```json block, exactly in this shape:
 
 ```json
