@@ -1,0 +1,14 @@
+// Tells the app about this module. It's listed in src/modules/index.ts.
+import type { ModuleDefinition } from '../../core/registry'
+import { useGrantAttention, useGrantSummary } from './data'
+
+export const grants: ModuleDefinition = {
+  id: 'grants',
+  name: 'Grants',
+  purpose: 'Grants and sponsors we could apply to, their deadlines, and who is following each up.',
+  group: 'team',
+  roles: ['mentor', 'admin'],
+  load: () => import('./GrantsPage'),
+  useSummary: useGrantSummary,
+  useAttention: useGrantAttention,
+}

@@ -8,6 +8,7 @@
  */
 import type { Reminder } from '../core/reminders'
 import { dailyStageReminder, weeklyMentorSummary } from './bom/reminders'
+import { weeklyGrantsDigest } from './grants/reminders'
 
 export const REMINDERS: Reminder[] = [
   // For example, after `import { weeklyNotesThanks } from './example/reminders'`:
@@ -17,4 +18,7 @@ export const REMINDERS: Reminder[] = [
   // summary of what's late and unassigned for mentors.
   dailyStageReminder,
   weeklyMentorSummary,
+
+  // Grants: each mentor's grants with close deadlines or still new, Mondays.
+  weeklyGrantsDigest,
 ]
