@@ -64,7 +64,7 @@ const PATHS: Record<string, string> = {
  * switch below it (#151). Teams opens the list of scouted teams, and stays
  * chosen on a team's page (#278).
  */
-const SWITCH = ['Prescouting', 'Overview', 'Teams', 'Match', 'Pit', 'Schedule', 'Rankings', 'Picklists', 'Simulator', 'Stats', 'Assign']
+const SWITCH = ['Overview', 'Prescouting', 'Teams', 'Match', 'Pit', 'Schedule', 'Rankings', 'Picklists', 'Simulator', 'Stats', 'Assign']
 /** The Picklists switch: what each choice is called, and which page it opens. */
 const PICKLISTS: Record<string, string> = { Ranked: 'Picklist', Mine: 'My picklist', Team: 'Team picklist', Final: 'Final picklist' }
 
