@@ -251,7 +251,7 @@ export function useIsStrategy(): boolean {
 }
 
 /** The Scouting pages only the strategy team sees, by their address after #/scouting/. '' is the overview. */
-export const STRATEGY_PATHS = ['', 'team', 'picklist', 'my-picklist', 'team-picklist', 'shared-picklist', 'simulate', 'stats']
+export const STRATEGY_PATHS = ['', 'team', 'picklist', 'my-picklist', 'team-picklist', 'shared-picklist', 'simulate', 'stats', 'assign']
 
 /** What a page off limits says. */
 export const STRATEGY_ONLY = 'Only the strategy team and mentors can see this.'

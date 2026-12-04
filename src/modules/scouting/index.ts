@@ -22,6 +22,7 @@ export const scouting: ModuleDefinition = {
     { name: 'Final picklist', path: 'shared-picklist' },
     { name: 'Simulator', path: 'simulate' },
     { name: 'Stats', path: 'stats' },
+    { name: 'Assign scouts', path: 'assign' },
   ],
   useSummary: useEntrySummary,
   // Strategy-only pages (#167) aren't in the menu for anyone else.

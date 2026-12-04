@@ -75,6 +75,12 @@ export interface Table<T extends Row> {
   update(id: string, changes: Partial<Fields<T>>): Promise<Result<T>>
   /** Delete one row. */
   remove(id: string): Promise<Result>
+  /**
+   * Delete several rows at once, such as redoing a scouting rotation, in
+   * batches of 1,000. Ids that aren't there are skipped; it fails only if
+   * none could be deleted (no permission, say), or a batch fails.
+   */
+  removeMany(ids: string[]): Promise<Result>
   /** Demo mode: put the example rows back. Tests call this before each test. */
   reset(): void
 }
@@ -176,6 +182,12 @@ function demoTable<T extends Row>(name: string, options: TableOptions<T>, order:
     async remove(id) {
       if (!find(id)) return fail(GONE)
       store.set((rows) => rows.filter((row) => row.id !== id))
+      return ok(null)
+    },
+    async removeMany(ids) {
+      const gone = new Set(ids)
+      if (ids.length > 0 && !ids.some((id) => find(id))) return fail(GONE)
+      store.set((rows) => rows.filter((row) => !gone.has(row.id)))
       return ok(null)
     },
     reset: store.reset,
@@ -368,6 +380,19 @@ function liveTable<T extends Row>(
       if (error) return fail(explain(error))
       if (data.length === 0) return fail(NOT_ALLOWED)
       change((rows) => rows.filter((row) => row.id !== id))
+      return ok(null)
+    },
+    async removeMany(ids) {
+      let deleted = 0
+      for (let start = 0; start < ids.length; start += PAGE) {
+        const batch = ids.slice(start, start + PAGE)
+        const { data, error } = await client.from(name).delete().in('id', batch).select('id')
+        if (error) return fail(explain(error))
+        deleted += data.length
+        const gone = new Set((data as { id: string }[]).map((row) => row.id))
+        change((rows) => rows.filter((row) => !gone.has(row.id)))
+      }
+      if (ids.length > 0 && deleted === 0) return fail(NOT_ALLOWED)
       return ok(null)
     },
     reset() {},
