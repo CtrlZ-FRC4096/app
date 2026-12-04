@@ -49,6 +49,13 @@ describe('a demo table', () => {
     expect(things.rows()).toHaveLength(4)
   })
 
+  it('deletes many rows at once, skipping ids that are gone, and says so when none were there', async () => {
+    expect(await things.removeMany(['a', 'nope'])).toEqual({ ok: true, value: null })
+    expect(things.rows().map((t) => t.name)).toEqual(['Newer'])
+    expect((await things.removeMany(['nope'])).ok).toBe(false)
+    expect((await things.removeMany([])).ok).toBe(true)
+  })
+
   it('puts the example rows back on reset', async () => {
     await things.remove('a')
     things.reset()

@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { navigate, useRoute } from '../../core/router'
 import { toast } from '../../core/toast'
 import { PageHead, Panel, Pick } from '../../core/ui'
-import { DRIVER_SKILLS, STOPS, STRATEGY_ONLY, STRATEGY_PATHS, saveEntry, useEntries, useIsStrategy, usePathDraft, type Stop } from './data'
+import { DRIVER_SKILLS, STOPS, STRATEGY_ONLY, STRATEGY_PATHS, saveEntry, setPosition, useEntries, useIsStrategy, usePathDraft, usePosition, type Stop } from './data'
 import EventPicker from './EventPicker'
 import FieldDrawing from './FieldDrawing'
 import FormSection from './FormSection'
@@ -21,6 +21,8 @@ import Simulator from './Simulator'
 import StatsTable from './StatsTable'
 import TeamPage, { TeamLink } from './TeamPage'
 import TeamPicklist from './TeamPicklist'
+import AssignPage from './assignments/AssignPage'
+import MyMatches from './assignments/MyMatches'
 import { AUTO_SIDES, BREAKDOWN_PARTS, COUNTERS, ENDGAME, RANKING_POINTS, ROLES } from './season'
 
 /** Width and height of the − and + buttons, in pixels. Big enough to tap without looking. */
@@ -55,14 +57,14 @@ function ShortAnswer(props: { id: string; label: string; value: string; onChange
 const PATHS: Record<string, string> = {
   Overview: '', Teams: 'team', Prescouting: 'prescouting', Match: 'match', Pit: 'pit', Schedule: 'schedule', Rankings: 'rankings',
   Picklist: 'picklist', 'My picklist': 'my-picklist', 'Team picklist': 'team-picklist', 'Final picklist': 'shared-picklist',
-  Simulator: 'simulate', Stats: 'stats',
+  Simulator: 'simulate', Stats: 'stats', Assign: 'assign',
 }
 /**
  * The switch at the top. The four picklists are one choice, with their own
  * switch below it (#151). Teams opens the list of scouted teams, and stays
  * chosen on a team's page (#278).
  */
-const SWITCH = ['Overview', 'Prescouting', 'Teams', 'Match', 'Pit', 'Schedule', 'Rankings', 'Picklists', 'Simulator', 'Stats']
+const SWITCH = ['Overview', 'Prescouting', 'Teams', 'Match', 'Pit', 'Schedule', 'Rankings', 'Picklists', 'Simulator', 'Stats', 'Assign']
 /** The Picklists switch: what each choice is called, and which page it opens. */
 const PICKLISTS: Record<string, string> = { Ranked: 'Picklist', Mine: 'My picklist', Team: 'Team picklist', Final: 'Final picklist' }
 
@@ -123,6 +125,7 @@ export default function ScoutingPage() {
       {!blocked && view === 'Final picklist' && <SharedPicklist />}
       {!blocked && view === 'Simulator' && <Simulator />}
       {!blocked && view === 'Stats' && <StatsTable />}
+      {!blocked && view === 'Assign' && <AssignPage />}
       {!blocked && view === 'Teams' && <TeamPage team={Number.isInteger(team) && team > 0 ? team : null} />}
     </>
   )
@@ -136,6 +139,7 @@ function MatchForm() {
   const entries = useEntries()
   const [match, setMatch] = useState('')
   const [team, setTeam] = useState('')
+  const position = usePosition()
   const [counts, setCounts] = useState(zeroCounts)
   const [endgame, setEndgame] = useState(ENDGAME[0])
   const [roles, setRoles] = useState<string[]>([])
@@ -219,6 +223,12 @@ function MatchForm() {
         <Panel>
           <FormSection title="Match" first>
             {/* Position, match and team. The team fills in from the schedule: see MatchTeamFields.tsx. */}
+            {/* The scout's assigned matches (#285): Scout this match fills in the match, position and team. */}
+            <MyMatches match={match} position={position} onStart={(m, at, scheduled) => {
+              setPosition(at)
+              setMatch(String(m))
+              setTeam(scheduled ? String(scheduled) : '')
+            }} />
             <MatchTeamFields match={match} team={team} onMatch={setMatch} onTeam={setTeam} />
           </FormSection>
           <FormSection title="Auto">

@@ -111,7 +111,11 @@ describe('strategy-only pages (#167)', () => {
     const html = renderToString(<ScoutingPage />)
     expect(html).toContain('aria-pressed="true">Match</button>')
     expect(html).not.toContain('Scouting overview')
-    for (const hidden of ['Overview', 'Teams', 'Picklists', 'Simulator', 'Stats']) expect(html).not.toContain(`>${hidden}</button>`)
+    for (const hidden of ['Overview', 'Teams', 'Picklists', 'Simulator', 'Stats', 'Assign']) expect(html).not.toContain(`>${hidden}</button>`)
+    // Their assigned matches (#285): Alex is on Red 3 in Q1 and Q2 (played), then Red 2 in Q3.
+    expect(html).toContain('Your next match')
+    expect(html).toContain('Q3 · Red 2')
+    expect(html).toContain('Scout this match')
     for (const shown of ['Pit', 'Schedule', 'Rankings']) expect(html).toContain(`>${shown}</button>`)
   })
 
