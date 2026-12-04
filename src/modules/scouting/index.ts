@@ -8,9 +8,11 @@ export const scouting: ModuleDefinition = {
   group: 'competition',
   load: () => import('./ScoutingPage'),
   // In the Competition menu, under Scouting. ScoutingPage reads which is open.
+  // Tapping Scouting opens the first one the person can see: the Overview
+  // for the strategy team and mentors, Prescouting for everyone else.
   pages: [
-    { name: 'Prescouting', path: 'prescouting' },
     { name: 'Overview', path: '' },
+    { name: 'Prescouting', path: 'prescouting' },
     { name: 'Match', path: 'match' },
     { name: 'Pit', path: 'pit' },
     { name: 'Schedule', path: 'schedule' },

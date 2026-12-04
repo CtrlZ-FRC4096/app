@@ -92,8 +92,8 @@ describe('strategy-only pages (#167)', () => {
     for (const shown of ['Pit', 'Schedule', 'Rankings']) expect(html).toContain(`>${shown}</button>`)
   })
 
-  it("has a Teams choice after Overview for the strategy team (#278), chosen on the team list and on a team's page", async () => {
-    expect(renderToString(<ScoutingPage />)).toContain('aria-pressed="true">Overview</button><button type="button" aria-pressed="false">Teams</button>')
+  it("has a Teams choice after Overview and Prescouting for the strategy team (#278), chosen on the team list and on a team's page", async () => {
+    expect(renderToString(<ScoutingPage />)).toContain('aria-pressed="false">Prescouting</button><button type="button" aria-pressed="false">Teams</button>')
     for (const rest of [['team'], ['team', '9991']]) {
       vi.resetModules()
       vi.doMock('../../core/router', async (original) => ({ ...(await original<object>()), useRoute: () => ({ id: 'scouting', rest }) }))
@@ -133,9 +133,9 @@ describe('the schedule', () => {
 })
 
 describe('the Prescouting tab (#184)', () => {
-  it('comes first in the switch, before Overview, and is not on the page until chosen', () => {
+  it('comes after Overview in the switch, and is not on the page until chosen', () => {
     const html = renderToString(<ScoutingPage />)
-    expect(html).toContain('aria-pressed="false">Prescouting</button><button type="button" aria-pressed="true">Overview</button>')
+    expect(html).toContain('aria-pressed="true">Overview</button><button type="button" aria-pressed="false">Prescouting</button>')
     expect(html).not.toContain('id="prescout-event"')
   })
 
