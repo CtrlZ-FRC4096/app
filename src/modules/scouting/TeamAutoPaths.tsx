@@ -26,7 +26,11 @@ export function AutoPathsPanel(props: { paths: TeamAutoPath[] }) {
         </p>
         <FieldPicture
           label={picked ? `Auto path in qualification match ${picked.match}` : 'Every auto path scouted for this team'}
-          paths={props.paths.map((p) => ({ id: p.id, path: p.path, look: !picked ? 'normal' : p.id === picked.id ? 'strong' : 'faint' }))}
+          paths={props.paths.map((p) => {
+            const isPicked = p.id === picked?.id
+            // All at once they stay orange, so it isn't too busy; the picked one shows its lines in order (#279).
+            return { id: p.id, path: p.path, look: !picked ? 'normal' : isPicked ? 'strong' : 'faint', inOrder: isPicked }
+          })}
           redLeft={false}
           showMarks={showMarks}
         />

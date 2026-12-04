@@ -31,7 +31,7 @@ import { STAT_COLUMNS, ratingComponents, sortStats, statColumns, statText, statV
 import { MIN_MATCHES, allianceScore, entryPoints, pointsRange, redWinChance, teamAps, teamPoints, upcomingMatches } from './data'
 import {
   EMPTY_PATH, MAX_MARKS, MAX_PATH_POINTS, MAX_STROKES, MIN_STEP, NEW_DRAFT, allianceOf, drawnSummary, editPath, fieldFlipStore, fieldLandmarks, pointerPoint, redOnLeft, simplifyStroke,
-  strokePath, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
+  lineColour, strokePath, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
 } from './data'
 import { FIELD, type Field } from './season'
 import { chooseEvent, currentEvent, eventStore, eventWhenWhere, eventsTable, getOurEvents, latestEvent, lookupSeasons, searchEvents, type TbaEvent } from './data'
@@ -2471,5 +2471,13 @@ describe('auto paths', () => {
     resetAllStores()
     expect(fieldFlipStore.get()).toBe(true)
     fieldFlipStore.set(false)
+  })
+})
+
+describe('lineColour', () => {
+  it('gives every line a path can have its own colour, blue then red then green (#279)', () => {
+    const colours = Array.from({ length: MAX_STROKES }, (_, i) => lineColour(i))
+    expect(new Set(colours).size).toBe(MAX_STROKES)
+    expect(colours.slice(0, 3)).toEqual(['var(--blue)', 'var(--crit)', 'var(--ok)'])
   })
 })

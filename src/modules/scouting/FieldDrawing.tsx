@@ -5,7 +5,7 @@
 import { useState, type PointerEvent, type ReactNode } from 'react'
 import { Pick } from '../../core/ui'
 import {
-  allianceOf, drawnSummary, fieldLandmarks, pointerPoint, redOnLeft, setFieldFlipped, strokePath, useFieldFlipped, usePosition, viewPoint,
+  allianceOf, drawnSummary, fieldLandmarks, lineColour, pointerPoint, redOnLeft, setFieldFlipped, strokePath, useFieldFlipped, usePosition, viewPoint,
   type AutoPath, type PathDraft, type PathEdit, type PathPoint, type PlacedLandmark,
 } from './data'
 import { AUTO_MARKS, FIELD } from './season'
@@ -25,6 +25,8 @@ export interface ShownPath {
   path: AutoPath
   /** 'faint' for one of many, 'strong' for the one picked out. */
   look?: 'normal' | 'faint' | 'strong'
+  /** Colour each line by the order it was drawn, and number them (#279). Otherwise every line is orange. */
+  inOrder?: boolean
 }
 
 const PATH_OPACITY = { normal: 0.55, faint: 0.15, strong: 1 }
@@ -95,21 +97,34 @@ function LandmarkShape({ landmark: l }: { landmark: PlacedLandmark }) {
   )
 }
 
-/** One path: its lines, a dot where it started, a ring where it ended, and its marks. */
+/**
+ * One path: its lines, a dot where it started, a ring where it ended, and its
+ * marks. In order (#279), each line has its own colour with a pale edge, so
+ * a blue or red line still shows over that alliance's side of the field, and
+ * a numbered dot where it starts.
+ */
 function PathShape(props: { shown: ShownPath; toScreen: (point: PathPoint) => PathPoint; showMarks: boolean }) {
-  const { path, look = 'normal' } = props.shown
+  const { path, look = 'normal', inOrder = false } = props.shown
   const lines = path.strokes.map((line) => line.map(props.toScreen))
+  const colour = (i: number) => (inOrder ? lineColour(i) : 'var(--orange)')
+  const width = look === 'strong' ? 4 : 3
   const first = lines[0]?.[0]
   const lastLine = lines[lines.length - 1]
   const last = lastLine?.[lastLine.length - 1]
   const at = ([x, y]: PathPoint) => ({ cx: x * L, cy: y * W })
+  const round = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const
   return (
     <g opacity={PATH_OPACITY[look]}>
-      {lines.map((line, i) => (
-        <path key={i} d={strokePath(line)} fill="none" stroke="var(--orange)" strokeWidth={look === 'strong' ? 4 : 3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      {inOrder && lines.map((line, i) => <path key={`edge${i}`} d={strokePath(line)} stroke="var(--surface)" strokeWidth={width + 3} {...round} />)}
+      {lines.map((line, i) => <path key={i} d={strokePath(line)} stroke={colour(i)} strokeWidth={width} {...round} />)}
+      {!inOrder && first && <circle {...at(first)} r={0.2} fill="var(--orange)" />}
+      {last && <circle {...at(last)} r={0.24} fill="var(--surface)" stroke={colour(lines.length - 1)} strokeWidth={3} vectorEffect="non-scaling-stroke" />}
+      {inOrder && lines.map((line, i) => (
+        <g key={`start${i}`}>
+          <circle {...at(line[0])} r={0.3} fill={colour(i)} stroke="var(--surface)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+          <text x={line[0][0] * L} y={line[0][1] * W} fontSize={0.36} fontWeight={700} fill="var(--surface)" textAnchor="middle" dominantBaseline="central">{i + 1}</text>
+        </g>
       ))}
-      {first && <circle {...at(first)} r={0.2} fill="var(--orange)" />}
-      {last && <circle {...at(last)} r={0.24} fill="var(--surface)" stroke="var(--orange)" strokeWidth={3} vectorEffect="non-scaling-stroke" />}
       {props.showMarks && path.marks.map((mark, i) => {
         const spot = props.toScreen([mark.x, mark.y])
         const letter = AUTO_MARKS.find((m) => m.key === mark.type)?.letter ?? '?'
@@ -185,7 +200,7 @@ export default function FieldDrawing(props: { draft: PathDraft; onEdit: (edit: P
       <Pick label="What a tap does" options={[DRAW, ...AUTO_MARKS.map((m) => m.label)]} value={tool} onChange={setTool} />
       <FieldPicture
         label="The field, to draw the robot's auto path on"
-        paths={[{ id: 'drawing', path }]}
+        paths={[{ id: 'drawing', path, look: 'strong', inOrder: true }]}
         redLeft={redLeft}
         showMarks={showMarks}
         toScreen={view ? (p) => viewPoint(p, view) : undefined}
@@ -194,6 +209,7 @@ export default function FieldDrawing(props: { draft: PathDraft; onEdit: (edit: P
         onPointerMove={move}
         onPointerUp={up}
       />
+      {path.strokes.length > 1 && <LineKey count={path.strokes.length} />}
       <span className="note" aria-live="polite" style={{ color: 'var(--ink)' }}>{drawnSummary(path)}</span>
       <div className="toolbar">
         <button type="button" className="btn" style={TAP} disabled={draft.earlier.length === 0} onClick={() => onEdit({ kind: 'undo' })}>Undo</button>
@@ -203,6 +219,21 @@ export default function FieldDrawing(props: { draft: PathDraft; onEdit: (edit: P
         <MarksToggle show={showMarks} onChange={setShowMarks} />
       </div>
     </div>
+  )
+}
+
+/** Which colour is which line, under the field once there's more than one (#279): "1st · 2nd · 3rd". */
+function LineKey(props: { count: number }) {
+  const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`
+  return (
+    <span className="note" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px' }}>
+      {Array.from({ length: props.count }, (_, i) => (
+        <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span aria-hidden="true" style={{ width: 18, height: 4, borderRadius: 2, background: lineColour(i) }} />
+          {`${ordinal(i + 1)} line`}
+        </span>
+      ))}
+    </span>
   )
 }
 

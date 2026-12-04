@@ -650,6 +650,24 @@ export function checkAutoPath(path: AutoPath): string | null {
   return null
 }
 
+/**
+ * The colour of each line of an auto path, by the order it was drawn (#279):
+ * blue, red, green, then seven more, so each of the 10 lines a path can have
+ * (MAX_STROKES) gets its own. Lines drawn one after another never get two
+ * similar colours. The lines are numbered too, so the order is clear for
+ * colour-blind scouts and where lines cross. The last five are made for
+ * this, in src/core/styles.css.
+ */
+export const LINE_COLOURS = [
+  'var(--blue)', 'var(--crit)', 'var(--ok)', 'var(--path-purple)', 'var(--orange)',
+  'var(--path-teal)', 'var(--path-pink)', 'var(--warn)', 'var(--path-slate)', 'var(--path-olive)',
+]
+
+/** The colour for line number `index` (0 for the first). Past the 10th, which a saved path can't have, the ink colour. */
+export function lineColour(index: number): string {
+  return LINE_COLOURS[index] ?? 'var(--ink)'
+}
+
 /** One line as an SVG path, like "M 1.23 4.56 L 2.34 5.67", in metres, for a drawing whose viewBox is the field. */
 export function strokePath(points: PathPoint[], field: Pick<Field, 'length' | 'width'> = FIELD): string {
   const at = ([x, y]: PathPoint) => `${Number((x * field.length).toFixed(2))} ${Number((y * field.width).toFixed(2))}`
