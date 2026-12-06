@@ -1,16 +1,17 @@
 /**
  * Grants: a list of grants, sponsorships and other funding the team could
- * apply for, and where each one stands. Mentors only.
+ * apply for, and where each one stands. Student leaders, mentors and admins.
  *
- *   - A mentor adds one by hand, or pastes the list Claude Code made with
+ *   - Someone adds one by hand, or pastes the list Claude Code made with
  *     the /find-grants skill (.claude/skills/find-grants/SKILL.md).
  *     importGrants() reads that list and skips ones already here.
- *   - Each one has a mentor who follows it up (owner). Every Monday they get
+ *   - Each one has a person who follows it up (owner). Every Monday they get
  *     a Slack message about theirs: see reminders.ts.
  *   - Deadlines coming up show on the home page.
  *
- * The table is made by supabase/migrations/..._grants.sql, which only lets
- * mentors and admins in.
+ * The table is made by supabase/migrations/..._grants.sql. Its rules, from
+ * ..._grants_student_leaders.sql, only let student leaders, mentors and
+ * admins in.
  */
 import { createTable, fail, ok, type Fields, type Result, type Row } from '../../core/table'
 import { DEMO_PEOPLE } from '../../core/demo'
@@ -48,7 +49,7 @@ export interface Grant extends Row {
   /** Who can apply, what it pays for, how well it fits us. */
   notes: string
   status: Status
-  /** The mentor who follows it up, or null for nobody yet. */
+  /** The person who follows it up, or null for nobody yet. */
   owner: string | null
   /** When someone last checked the details on the funder's page, or null. */
   checked_on: string | null

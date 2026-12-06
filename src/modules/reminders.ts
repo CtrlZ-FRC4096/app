@@ -19,6 +19,6 @@ export const REMINDERS: Reminder[] = [
   dailyStageReminder,
   weeklyMentorSummary,
 
-  // Grants: each mentor's grants with close deadlines or still new, Mondays.
+  // Grants: each person's grants with close deadlines or still new, Mondays.
   weeklyGrantsDigest,
 ]
