@@ -1,8 +1,8 @@
 # Grants
 
 A list of grants, sponsorships and other funding the team could apply for,
-and where each one stands. **Mentors and admins only**: students and
-student leaders can't open it, and the database doesn't give them the rows.
+and where each one stands. **Student leaders, mentors and admins**:
+students can't open it, and the database doesn't give them the rows.
 
 ## How it's used
 
@@ -13,9 +13,9 @@ student leaders can't open it, and the database doesn't give them the rows.
 2. The mentor pastes the list into **Paste a list from Claude**. Ones
    already on the page (same link, or same funder and name) are skipped;
    the rest are added as **New**, followed up by that mentor.
-3. Mentors can also add, edit and delete grants by hand, change a grant's
+3. Student leaders and mentors can also add, edit and delete grants by hand, change a grant's
    status, and change who follows it up.
-4. Every Monday afternoon, each mentor who follows up a grant gets a Slack
+4. Every Monday afternoon, each person who follows up a grant gets a Slack
    message listing theirs that are due in the next 30 days or still New
    (`reminders.ts`, switched on in `src/modules/reminders.ts`).
 5. The home page shows your grants due in the next two weeks.
@@ -36,5 +36,6 @@ Looking into it: only those count for deadlines.
 | `data.ts` | The `grants` table, its rules, and reading Claude's list. |
 | `GrantsPage.tsx` | The page. |
 | `reminders.ts` | The Monday Slack message. |
-| `supabase/migrations/..._grants.sql` | The table and its permission rules. |
+| `supabase/migrations/..._grants.sql` | The table. |
+| `supabase/migrations/..._grants_student_leaders.sql` | Its permission rules. |
 | `supabase/tests/grants.test.ts` | Tests for who can do what. |

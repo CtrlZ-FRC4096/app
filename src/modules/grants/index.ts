@@ -7,7 +7,7 @@ export const grants: ModuleDefinition = {
   name: 'Grants',
   purpose: 'Grants and sponsors we could apply to, their deadlines, and who is following each up.',
   group: 'team',
-  roles: ['mentor', 'admin'],
+  roles: ['leader', 'mentor', 'admin'],
   load: () => import('./GrantsPage'),
   useSummary: useGrantSummary,
   useAttention: useGrantAttention,

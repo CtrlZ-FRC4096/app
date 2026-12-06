@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMemberNames, useMembers } from '../../core/members'
-import { isMentor } from '../../core/session'
+import { isLeader } from '../../core/session'
 import { toast } from '../../core/toast'
 import { InView, PageHead, Panel, Pill } from '../../core/ui'
 import {
@@ -33,7 +33,7 @@ const BLANK: GrantFields = { title: '', funder: '', amount: '', deadline: '', li
 export default function GrantsPage() {
   const grants = useGrants()
   const nameOf = useMemberNames()
-  const mentors = useMembers().filter((m) => m.active && isMentor(m.role))
+  const owners = useMembers().filter((m) => m.active && isLeader(m.role))
   const [show, setShow] = useState<Show>('open')
   const [editing, setEditing] = useState<Grant | 'new' | null>(null)
   const day = today()
@@ -105,8 +105,8 @@ export default function GrantsPage() {
                   </select>
                   <select className="input" aria-label={`Who follows up ${g.title}`} value={g.owner ?? ''} onChange={(e) => void changeOwner(g, e.target.value)}>
                     <option value="">Nobody yet</option>
-                    {g.owner && !mentors.some((m) => m.id === g.owner) && <option value={g.owner}>{nameOf(g.owner)}</option>}
-                    {mentors.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                    {g.owner && !owners.some((m) => m.id === g.owner) && <option value={g.owner}>{nameOf(g.owner)}</option>}
+                    {owners.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
                   <button type="button" className="btn btn-sm" onClick={() => setEditing(g)}>Edit</button>
                   <button type="button" className="btn btn-sm" onClick={() => void remove(g)}>Delete</button>

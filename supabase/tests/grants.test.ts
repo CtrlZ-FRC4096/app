@@ -1,4 +1,5 @@
-// Permission rules for the Grants module's table: mentors and admins only.
+// Permission rules for the Grants module's table: student leaders, mentors
+// and admins only.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'
 
@@ -22,14 +23,25 @@ describe('grants', () => {
     expect(grant).toMatchObject({ created_by: mentor, status: 'new' })
   })
 
-  it("can't be seen, added, changed or deleted by students or student leaders", async () => {
+  it("can't be seen, added, changed or deleted by students", async () => {
     const [grant] = await add(mentor)
-    for (const person of [student, leader]) {
-      expect(await db.as(person, 'select * from public.grants')).toEqual([])
-      await expect(add(person)).rejects.toThrow(PERMISSION_DENIED)
-      expect(await db.as(person, "update public.grants set status = 'won' where id = $1 returning id", [grant.id])).toEqual([])
-      expect(await db.as(person, 'delete from public.grants where id = $1 returning id', [grant.id])).toEqual([])
-    }
+    expect(await db.as(student, 'select * from public.grants')).toEqual([])
+    await expect(add(student)).rejects.toThrow(PERMISSION_DENIED)
+    expect(await db.as(student, "update public.grants set status = 'won' where id = $1 returning id", [grant.id])).toEqual([])
+    expect(await db.as(student, 'delete from public.grants where id = $1 returning id', [grant.id])).toEqual([])
+  })
+
+  it('lets a student leader see, add, change and delete grants', async () => {
+    const [mine] = await add(leader)
+    expect(mine).toMatchObject({ created_by: leader, status: 'new' })
+    const [theirs] = await add(mentor)
+    expect(await db.as(leader, 'select id from public.grants order by created_at')).toHaveLength(2)
+    expect(await db.as(leader, "update public.grants set status = 'applied', owner = $2 where id = $1 returning status", [theirs.id, leader])).toEqual([{ status: 'applied' }])
+    expect(await db.as(leader, 'delete from public.grants where id = $1 returning id', [theirs.id])).toEqual([{ id: theirs.id }])
+  })
+
+  it("won't let a student leader sign a grant as someone else", async () => {
+    await expect(db.as(leader, "insert into public.grants (title, funder, created_by) values ('Grant', 'Funder', $1)", [mentor])).rejects.toThrow(PERMISSION_DENIED)
   })
 
   it('lets a mentor change and delete any grant', async () => {

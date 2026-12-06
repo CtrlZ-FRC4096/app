@@ -1,5 +1,5 @@
 /**
- * The Grants module's Slack reminder: every Monday, each mentor who follows
+ * The Grants module's Slack reminder: every Monday, each person who follows
  * up grants gets one message about theirs. It lists:
  *
  *   - deadlines in the next 30 days, for ones not applied to yet
