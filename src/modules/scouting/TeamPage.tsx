@@ -5,8 +5,8 @@ import { href, navigate } from '../../core/router'
 import { useSession } from '../../core/session'
 import { toast } from '../../core/toast'
 import { Bar, PageHead, Panel, Pill } from '../../core/ui'
-import { MIN_MATCHES, pointsRange, useCurrentEvent, useIsStrategy, useScoutedTeams, useTeamPoints, useTeamSummary, type Tally, type TeamSummary } from './data'
-import { PRESCOUT_QUESTIONS, prescoutFacts, prescoutHref, usePrescoutFor } from './prescouting/data'
+import { MIN_MATCHES, compareTeamsHref, pointsRange, useCurrentEvent, useIsStrategy, useScoutedTeams, useTeamPoints, useTeamSummary, type Tally, type TeamSummary } from './data'
+import { MAX_COMPARE, MIN_COMPARE, PRESCOUT_QUESTIONS, prescoutFacts, prescoutHref, usePrescoutFor } from './prescouting/data'
 import TeamAutoPaths from './TeamAutoPaths'
 import TeamTrend from './TeamTrend'
 import TeamPhotos from './TeamPhotos'
@@ -58,6 +58,26 @@ function FindTeam() {
   const starred = list.filter((t) => t.group !== 'Everyone else')
   const rest = list.filter((t) => t.group === 'Everyone else')
   const [typed, setTyped] = useState('')
+  // Picking teams to compare (#283): tapping a team ticks it instead of opening it.
+  const [picking, setPicking] = useState(false)
+  const [ticked, setTicked] = useState<number[]>([])
+
+  function tick(team: number) {
+    if (ticked.includes(team)) setTicked(ticked.filter((t) => t !== team))
+    else if (ticked.length >= MAX_COMPARE) toast(`You can compare up to ${MAX_COMPARE} teams. Untick one first.`)
+    else setTicked([...ticked, team])
+  }
+
+  /** A team's button: a link to its page, or a tick while picking teams to compare. */
+  function teamButton(team: number, label: string, ariaLabel?: string) {
+    if (!picking) return <a key={team} className="btn" style={{ minHeight: 44 }} href={href('scouting', 'team', String(team))} aria-label={ariaLabel}>{label}</a>
+    const on = ticked.includes(team)
+    return (
+      <button key={team} type="button" className={on ? 'btn btn-primary' : 'btn'} style={{ minHeight: 44 }} aria-pressed={on} onClick={() => tick(team)}>
+        {on ? `✓ ${label}` : label}
+      </button>
+    )
+  }
 
   function show(event: FormEvent) {
     event.preventDefault()
@@ -84,17 +104,7 @@ function FindTeam() {
           <div className="field" style={{ marginTop: 12 }}>
             Starred
             <div className="toolbar">
-              {starred.map((t) => (
-                <a
-                  key={t.team}
-                  className="btn"
-                  style={{ minHeight: 44 }}
-                  href={href('scouting', 'team', String(t.team))}
-                  aria-label={`Team ${t.team}, ${t.group === 'Team stars' ? 'starred for the whole team' : 'starred by you'}`}
-                >
-                  {t.group === 'Team stars' ? '★' : '☆'} {t.team}
-                </a>
-              ))}
+              {starred.map((t) => teamButton(t.team, `${t.group === 'Team stars' ? '★' : '☆'} ${t.team}`, `Team ${t.team}, ${t.group === 'Team stars' ? 'starred for the whole team' : 'starred by you'}`))}
             </div>
           </div>
         )}
@@ -105,12 +115,24 @@ function FindTeam() {
             <div className="field" style={{ marginTop: 12 }}>
               Scouted at this event
               <div className="toolbar">
-                {rest.map((t) => (
-                  <a key={t.team} className="btn" style={{ minHeight: 44 }} href={href('scouting', 'team', String(t.team))}>{t.team}</a>
-                ))}
+                {rest.map((t) => teamButton(t.team, String(t.team)))}
               </div>
             </div>
           )
+        )}
+        {list.length >= MIN_COMPARE && (
+          <div className="toolbar" style={{ marginTop: 12 }}>
+            {picking ? (
+              <>
+                <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} disabled={ticked.length < MIN_COMPARE} onClick={() => { location.hash = compareTeamsHref(ticked) }}>
+                  {ticked.length < MIN_COMPARE ? `Tick ${MIN_COMPARE} to ${MAX_COMPARE} teams` : `Compare ${ticked.length} teams`}
+                </button>
+                <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => { setPicking(false); setTicked([]) }}>Cancel</button>
+              </>
+            ) : (
+              <button type="button" className="btn" style={{ minHeight: 44 }} onClick={() => setPicking(true)}>Pick teams to compare</button>
+            )}
+          </div>
         )}
       </form>
     </Panel>
@@ -126,6 +148,10 @@ function TeamDetails(props: { team: number }) {
       <PageHead title={`Team ${props.team}`}>
         {summary.matchCount + summary.pitCount === 0 ? `Nothing scouted for team ${props.team} yet.` : `Everything we scouted at this event: ${scouted}.`}
       </PageHead>
+      {/* Compare teams (#283): opens with this team, to add others. */}
+      <div>
+        <a className="btn" style={{ minHeight: 44 }} href={compareTeamsHref([props.team])}>Compare with other teams</a>
+      </div>
       <Panel title="Stars">
         <div className="panel-body">
           <Stars event={event} team={props.team} />
