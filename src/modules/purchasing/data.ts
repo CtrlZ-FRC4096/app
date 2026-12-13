@@ -29,6 +29,7 @@ import { currentUser, isLeader, isMentor, useSession, type User } from '../../co
 import type { Member } from '../../core/members'
 import type { Role } from '../../core/roles'
 import { isLive, supabase } from '../../core/supabase'
+import { href } from '../../core/router'
 import { money, plural } from '../../core/format'
 import type { Notice, Tone } from '../../core/registry'
 import { toCsv } from '../attendance/data'
@@ -391,6 +392,16 @@ export function carrierFor(number: string): Carrier | null {
   // FedEx: 12, 15 or 20 digits.
   if (/^(\d{12}|\d{15}|\d{20})$/.test(tidy)) return 'FedEx'
   return null
+}
+
+/**
+ * The full web address that opens an item, for Share. It's the whole
+ * address, not just the part after #, since the installed app has no
+ * address bar to copy from. Whoever opens it signs in first if they need
+ * to, then lands on the item.
+ */
+export function itemLink(item: Pick<PurchaseItem, 'id'>, base: string = location.href): string {
+  return new URL(href('purchasing', 'item', item.id), base).href
 }
 
 /**

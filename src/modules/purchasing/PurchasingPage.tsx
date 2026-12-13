@@ -27,6 +27,7 @@ import {
   pickStatus,
   isLate,
   isOnItsWay,
+  itemLink,
   matchParts,
   planFor,
   receiveItem,
@@ -261,6 +262,16 @@ function ItemRow(props: { item: PurchaseItem; showStatus: boolean; onOpen: () =>
     }
   }
 
+  async function share() {
+    const link = itemLink(item)
+    try {
+      await navigator.clipboard.writeText(link)
+      toast('Copied the link. Send it to anyone on the team to open this item.')
+    } catch {
+      toast(`Couldn't copy it. The link is ${link}`)
+    }
+  }
+
   function open(event: MouseEvent) {
     if ((event.target as HTMLElement).closest('a, button')) return
     props.onOpen()
@@ -285,6 +296,7 @@ function ItemRow(props: { item: PurchaseItem; showStatus: boolean; onOpen: () =>
       </span>
       <span className="toolbar">
         <button type="button" className="btn btn-sm" onClick={props.onDuplicate}>Duplicate</button>
+        <button type="button" className="btn btn-sm" onClick={() => void share()}>Share</button>
         {item.tracking && <button type="button" className="btn btn-sm" onClick={() => void copyTracking()}>Copy tracking</button>}
         <TrackLink number={item.tracking} />
         {item.link && (

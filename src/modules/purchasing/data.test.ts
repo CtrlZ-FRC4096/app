@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import type { Member } from '../../core/members'
+import { parseRoute } from '../../core/router'
 import { changesTable as inventoryChanges, itemsTable as inventoryTable, type Item as InventoryItem } from '../inventory/data'
 import {
   EMPTY_ITEM,
@@ -55,6 +56,7 @@ import {
   removeBuyer,
   setBuyer,
   trackingLink,
+  itemLink,
   requestFromBomPart,
   requestFromInventoryItem,
   requestsByBomPart,
@@ -380,6 +382,17 @@ describe('duplicateItem', () => {
     expect(itemsTable.rows()[0]).toMatchObject({ name: 'Timing belt, 60T', status: 'order', requested_by: DEMO_PEOPLE.alex, ordered_by: null })
     expect(find('Timing belt, 60T')).toBeDefined()
     expect(itemsTable.rows().filter((i) => i.name === 'Timing belt, 60T')).toHaveLength(2)
+  })
+})
+
+describe('itemLink', () => {
+  it('is the full address that opens the item, whatever page it was copied from', () => {
+    const item = find('Timing belt, 60T')
+    for (const from of ['https://app.team4096.org/#/purchasing', 'https://app.team4096.org/#/purchasing/item/other', 'https://app.team4096.org/']) {
+      const link = itemLink(item, from)
+      expect(link, from).toBe(`https://app.team4096.org/#/purchasing/item/${item.id}`)
+      expect(parseRoute(new URL(link).hash)).toEqual({ id: 'purchasing', rest: ['item', item.id] })
+    }
   })
 })
 
