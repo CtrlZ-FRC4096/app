@@ -1,6 +1,6 @@
 // Tests for data.ts, in demo mode on the example data. Who can see and
 // change attendance is tested in supabase/tests/attendance.test.ts.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { setDemoRole } from '../../core/demo'
@@ -398,6 +398,11 @@ describe('required Mondays', () => {
   })
 
   it("shows mentors everyone's Mondays and the absences, and students the Mondays coming up", async () => {
+    // The page shows the weeks around today, so look at it on Jan 20, 2026 (noon in Champaign),
+    // as the other tests here do. Without this, the test breaks once January 2026 is far enough past.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-20T18:00:00Z'))
+    onTestFinished(() => { vi.useRealTimers() })
     const { MyMondays, RequiredMondaysPanel } = await import('./RequiredMondays')
     const range = { from: '2026-01-01' }
     await loadMondayMeetings(range)
