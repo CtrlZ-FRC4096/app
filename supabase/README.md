@@ -358,9 +358,16 @@ paste a key anywhere else, including chat.
       delivery to prevent duplicates, so a temporary push-service failure
       isn't retried.
    5. **Set up scouting match reminders (#286)**, after step 4 (they use
-      its secret and send through `push-notification`). In **Database >
-      Extensions**, enable `pg_cron`. Then in the SQL Editor (replace
-      `<project-ref>` as above):
+      its secret and send through `push-notification`). Turn on `pg_cron`:
+      it isn't listed under **Database > Extensions** any more, so either
+      open **Integrations > Cron** and enable it there, or run this in the
+      SQL Editor:
+
+      ```sql
+      create extension if not exists pg_cron with schema pg_catalog;
+      ```
+
+      Then in the SQL Editor (replace `<project-ref>` as above):
 
       ```sql
       insert into private.settings (key, value)
@@ -370,7 +377,20 @@ paste a key anywhere else, including chat.
       select cron.schedule('scouting-reminders', '* * * * *', 'select private.run_scouting_reminders()');
       ```
 
-      Check it under **Integrations > Cron**: the `scouting-reminders` job
+      `cron.schedule` answers with the job's number. A minute or two later,
+      this should show 1, 1, 1 or more, and `200 {"sent":0}` (or how many
+      it sent):
+
+      ```sql
+      select
+        (select count(*) from vault.decrypted_secrets where name = 'purchase_push_webhook_secret') as push_secret,
+        (select count(*) from private.settings where key = 'purchase_push_function_url') as push_url,
+        (select count(*) from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'scouting-reminders' and d.status = 'succeeded') as runs_ok,
+        (select status_code || ' ' || left(content, 120) from net._http_response order by id desc limit 1) as last_answer;
+      ```
+
+      A 401 there means the Vault secret doesn't match `PUSH_WEBHOOK_SECRET`.
+      You can also check under **Integrations > Cron**: the `scouting-reminders` job
       should run every minute and succeed, and **Edge Functions >
       scouting-reminders > Logs** shows each check (`{"sent":0,...}` when
       nobody's due). When no assignments are waiting for a reminder, it
