@@ -1,0 +1,48 @@
+# Posts the attendance poll in Slack every morning there's a meeting on the
+# team calendar, by asking the attendance-poll server function
+# (supabase/functions/attendance-poll/). The function checks the calendar,
+# so on days with no meeting this does nothing. Running it again the same
+# day does nothing either: there's one poll a day.
+#
+# Set up once: see "The attendance poll in Slack" in
+# src/modules/attendance/README.md. Until then this does nothing.
+name: Post the attendance poll
+
+on:
+  schedule:
+    # 13:07 UTC is 7:07 AM Central in winter (build season) and 8:07 AM in
+    # summer. GitHub sometimes starts scheduled runs late, up to an hour.
+    - cron: '7 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: attendance-poll
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    # Only main can use this environment, so pull requests can't read its secrets.
+    environment: database
+    steps:
+      - name: Post today's poll
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          CHANNEL: ${{ vars.ATTENDANCE_CHANNEL_ID }}
+          ATTENDANCE_POLL_SECRET: ${{ secrets.ATTENDANCE_POLL_SECRET }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$CHANNEL" ] || [ -z "$ATTENDANCE_POLL_SECRET" ]; then
+            echo "::notice::The attendance poll isn't set up yet (ATTENDANCE_POLL_SECRET, ATTENDANCE_CHANNEL_ID). See src/modules/attendance/README.md."
+            exit 0
+          fi
+          # The answer only says whether it posted and why not: nothing private.
+          jq -n --arg channel "$CHANNEL" '{channel: $channel}' |
+            curl --silent --show-error --fail-with-body \
+              -X POST "${SUPABASE_URL%/}/functions/v1/attendance-poll" \
+              -H 'Content-Type: application/json' \
+              -H "x-attendance-poll-secret: $ATTENDANCE_POLL_SECRET" \
+              --data-binary @-
+          echo

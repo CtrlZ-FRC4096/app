@@ -240,6 +240,8 @@ paste a key anywhere else, including chat.
 | Google service account key (a JSON file) | `GOOGLE_SERVICE_ACCOUNT_KEY` | Supabase |
 | The team calendar's ID | `GOOGLE_CALENDAR_ID` | Supabase |
 | Phone notification keys (VAPID) | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Supabase |
+| Slack app signing secret | `SLACK_SIGNING_SECRET` | Supabase (the attendance poll: see src/modules/attendance/README.md) |
+| A long random password you make | `ATTENDANCE_POLL_SECRET` | Supabase **and** GitHub (the same value in both) |
 
 1. **Let GitHub deploy functions.** Sign in to
    [supabase.com](https://supabase.com) with the coaches' shared account,

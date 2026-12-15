@@ -1,0 +1,170 @@
+/**
+ * The attendance poll's logic: checking a request came from Slack, reading
+ * which button someone tapped, finding today's meeting on the team
+ * calendar, and the poll message itself. index.ts does the talking to
+ * Slack, Google and the database.
+ *
+ * Plain TypeScript with no Deno or npm: imports, so supabase/tests can test it.
+ */
+
+export const TEAM_TIME_ZONE = 'America/Chicago'
+
+/** The buttons' action ids. */
+export const YES = 'attendance_yes'
+export const NO = 'attendance_no'
+
+/** Slack signs every request it sends; one older than this is refused, so a copied request can't be sent again later. */
+const MAX_AGE_SECONDS = 5 * 60
+
+const encoder = new TextEncoder()
+const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('')
+
+/** Compare two strings in the same time whatever they hold, so timing doesn't give away how much matched. */
+export function sameText(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+/**
+ * Whether a request really came from Slack: its X-Slack-Signature is the
+ * HMAC-SHA256 of "v0:<timestamp>:<body>" with the app's signing secret,
+ * and it was sent in the last 5 minutes.
+ * https://api.slack.com/authentication/verifying-requests-from-slack
+ */
+export async function fromSlack(secret: string, timestamp: string | null, signature: string | null, body: string, now = Date.now()): Promise<boolean> {
+  if (!secret || !timestamp || !signature || !/^\d+$/.test(timestamp)) return false
+  if (Math.abs(now / 1000 - Number(timestamp)) > MAX_AGE_SECONDS) return false
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const mac = await crypto.subtle.sign('HMAC', key, encoder.encode(`v0:${timestamp}:${body}`))
+  return sameText(`v0=${hex(mac)}`, signature)
+}
+
+/** Someone tapping Yes or No on a poll. */
+export interface Answer {
+  /** Their Slack user ID. */
+  user: string
+  /** Their Slack name, if Slack sent one. */
+  name: string
+  /** The poll's day, like "2026-01-13". */
+  day: string
+  coming: boolean
+  /** Where to send the private "Got it" reply. */
+  responseUrl: string | null
+  /** The poll message, to update its counts. */
+  channel: string | null
+  ts: string | null
+}
+
+/** The answer in a Slack interaction (the form field "payload"), or null if it isn't a tap on a poll button. */
+export function readAnswer(form: string): Answer | null {
+  let payload: Record<string, unknown>
+  try {
+    payload = JSON.parse(new URLSearchParams(form).get('payload') ?? '') as Record<string, unknown>
+  } catch {
+    return null
+  }
+  if (payload.type !== 'block_actions') return null
+  const action = (payload.actions as { action_id?: string; value?: string }[] | undefined)?.[0]
+  const user = payload.user as { id?: string; name?: string; username?: string } | undefined
+  if (!action || (action.action_id !== YES && action.action_id !== NO)) return null
+  if (!user?.id || !/^[UW][A-Z0-9]+$/.test(user.id) || !/^\d{4}-\d{2}-\d{2}$/.test(action.value ?? '')) return null
+  const channel = (payload.channel as { id?: string } | undefined)?.id ?? null
+  const ts = (payload.message as { ts?: string } | undefined)?.ts ?? null
+  return {
+    user: user.id,
+    name: user.name ?? user.username ?? '',
+    day: action.value!,
+    coming: action.action_id === YES,
+    responseUrl: typeof payload.response_url === 'string' && payload.response_url.startsWith('https://hooks.slack.com/') ? payload.response_url : null,
+    channel,
+    ts,
+  }
+}
+
+/** A day in Central time, like "2026-01-13". */
+export function teamDay(at: Date | number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: TEAM_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+}
+
+/** Midnight at the start of a day in Central time, as an instant. */
+export function startOfTeamDay(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number)
+  // Central time is 5 or 6 hours behind UTC; pick the one that's midnight there.
+  for (const hours of [5, 6]) {
+    const guess = new Date(Date.UTC(y, m - 1, d, hours))
+    if (teamDay(guess) === day && teamDay(guess.getTime() - 1) !== day) return guess
+  }
+  return new Date(Date.UTC(y, m - 1, d, 6))
+}
+
+/** A calendar event, as the calendar function reads them (only what this needs). */
+export interface MeetingEvent {
+  title: string
+  /** A time like 2026-01-13T18:00:00-06:00, or a day for an all-day event. */
+  start: string
+  allDay: boolean
+}
+
+/**
+ * The meeting a day's poll is for: the first event that day with a start
+ * time. All-day events, like competitions, don't get a poll. Same rule as
+ * required Mondays (src/modules/attendance/required.ts).
+ */
+export function meetingOn(events: MeetingEvent[], day: string): MeetingEvent | null {
+  return events.filter((e) => !e.allDay && teamDay(new Date(e.start)) === day).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0] ?? null
+}
+
+/** Asking the function to post today's poll, from the scheduled workflow. */
+export function postRequest(body: unknown): { channel: string } | { error: string } {
+  const channel = (body as { channel?: unknown } | null)?.channel
+  if (typeof channel !== 'string' || !/^[CG][A-Z0-9]{6,}$/.test(channel)) return { error: 'Send the attendance channel ID, starting with C.' }
+  return { channel }
+}
+
+export interface Poll {
+  day: string
+  title: string
+  starts_at: string
+}
+
+/** The poll message, with today's counts. Plain text is what notifications and screen readers show. */
+export function pollMessage(poll: Poll, counts: { yes: number; no: number }): { text: string; blocks: unknown[] } {
+  const start = new Date(poll.starts_at)
+  const date = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, weekday: 'long', month: 'short', day: 'numeric' }).format(start)
+  // Some systems put a narrow no-break space before PM: use a plain one.
+  const time = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(start).replace(/\s/g, ' ')
+  const when = `${date} at ${time}`
+  const question = `Coming to ${poll.title} today?`
+  return {
+    text: `${question} ${when}`,
+    blocks: [
+      { type: 'section', text: { type: 'mrkdwn', text: `*${escape(question)}*\n${escape(when)}` } },
+      {
+        type: 'actions',
+        block_id: 'attendance_poll',
+        elements: [
+          { type: 'button', action_id: YES, value: poll.day, style: 'primary', text: { type: 'plain_text', text: "Yes, I'll be there" } },
+          { type: 'button', action_id: NO, value: poll.day, text: { type: 'plain_text', text: "No, I can't make it" } },
+        ],
+      },
+      {
+        type: 'context',
+        elements: [{ type: 'mrkdwn', text: `${counts.yes} coming · ${counts.no} can't make it · Counts toward attendance points. Change your answer any time today.` }],
+      },
+    ],
+  }
+}
+
+/** The private reply to someone who tapped. */
+export function answerText(answer: { coming: boolean; kept: boolean }, day: string, today: string): string {
+  if (day !== today) return 'That poll has closed. Ask a mentor if your answer for that day is wrong.'
+  if (answer.kept) return `A mentor already set your answer for today (${answer.coming ? 'coming' : "can't make it"}), so it stays. Ask them to change it.`
+  return answer.coming ? "Got it: you're coming today. Remember to clock in when you get there." : "Got it: you can't make it today. Thanks for letting us know."
+}
+
+/** Slack's mrkdwn treats &, < and > specially. */
+function escape(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}

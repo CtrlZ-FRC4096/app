@@ -21,7 +21,7 @@ Who said they'd come, when they checked in and out, and attendance points.
 This replaces the team's attendance notebook (Python, reading a Slack
 export into an Excel workbook). It works the same way:
 
-- **RSVPs** come from the Simple Poll in the attendance channel. Votes for
+- **RSVPs** come from the attendance poll in the attendance channel: the app's own (see below), or Simple Poll before it. Votes for
   the first option (:one:) mean yes; any other option means no. The last
   poll posted on a day counts.
 - **Check-ins and check-outs** come from Jibble's "jibbled in / jibbled out"
@@ -82,8 +82,66 @@ For people without their phone: a computer at the shop open to `#/kiosk`
   unlocks it.
 - In demo mode the PIN is `123456` until a mentor changes it.
 
-Coming next: the app posting the attendance poll in Slack with buttons, in
-place of Simple Poll.
+## The attendance poll in Slack
+
+This replaces Simple Poll. On the morning of every day with a meeting on the
+team calendar, the team app's bot posts in the attendance channel:
+
+> **Coming to Team meeting today?** Tuesday, Jan 13 at 6:00 PM
+> [Yes, I'll be there] [No, I can't make it]
+> 12 coming · 3 can't make it
+
+- **Which days:** any day with an event that has a start time, the same as
+  required Mondays. All-day events, like competitions, get no poll. The
+  first event that day names the poll.
+- **Tapping a button** saves the answer straight away as that person's RSVP
+  (`source = 'poll'`, the same as Simple Poll's), and they get a private
+  "Got it" only they can see. Tapping the other one changes it, any time
+  that day. The counts on the poll update. Someone new gets an attendance
+  row named from Slack.
+- An answer a mentor **set by hand** stays; they're told to ask the mentor.
+- A poll from an earlier day is **closed**: tapping it changes nothing.
+- **Points** work exactly as before: Yes means :one:, No means any other answer.
+
+**While switching over, don't run Simple Poll on the same days.** The
+nightly pull still reads Simple Poll's messages, and would replace answers
+from the new poll for that day.
+
+How it works: the **Post the attendance poll** workflow
+(`.github/workflows/attendance-poll.yml`) runs every morning at about 7 AM
+and asks the `attendance-poll` server function to post. The function checks
+the calendar and posts once a day. Slack sends button taps to the same
+function, which checks Slack's signature, saves the answer with
+`answer_attendance_poll` (`..._attendance_slack_poll.sql`) and updates the
+counts. The polls are kept in `attendance_polls`, which only mentors can
+read. Tests: `supabase/tests/attendance-poll.test.ts`.
+
+### Set up once (a mentor with the Slack app and Supabase)
+
+1. **Turn on buttons in the Slack app.** At [api.slack.com/apps](https://api.slack.com/apps),
+   open the team app → **Interactivity & Shortcuts** → switch **Interactivity** on,
+   and set the **Request URL** to
+   `https://<project ref>.supabase.co/functions/v1/attendance-poll`
+   (the project ref is the start of the Supabase project's address). **Save Changes**.
+   The bot already has the permissions it needs (`chat:write`, `users:read`)
+   and is in the attendance channel for the nightly pull.
+2. **Give Supabase Slack's signing secret.** In the Slack app, **Basic Information**
+   → **App Credentials** → **Signing Secret** → **Show**, and copy it. In Supabase,
+   **Edge Functions → Secrets**, add `SLACK_SIGNING_SECRET`.
+3. **Make a password for the morning workflow.** Make a long random one,
+   for example `openssl rand -hex 32` in a terminal, or a password manager's
+   generator. Add it in two places, with the same name, `ATTENDANCE_POLL_SECRET`:
+   - Supabase: **Edge Functions → Secrets**.
+   - GitHub: **Settings → Environments → database → Add environment secret**.
+4. **Check:** in the app, **Members → Server functions → Check them** should
+   say the attendance poll's keys are set. Then in GitHub, **Actions → Post the
+   attendance poll → Run workflow**. On a meeting day it posts the poll (once:
+   running it again says it's already posted); on other days the log says
+   there's no meeting.
+5. **Stop Simple Poll** in the attendance channel.
+
+`ATTENDANCE_CHANNEL_ID` and `SUPABASE_URL` are already set in GitHub for the
+nightly pull and deploys. Never paste the secrets anywhere else.
 
 ## Using it
 

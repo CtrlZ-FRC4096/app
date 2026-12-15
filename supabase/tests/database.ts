@@ -132,6 +132,18 @@ export class TestDatabase {
   }
 
   /**
+   * Run SQL as a server function using Supabase's secret key: the
+   * service_role role, which skips permission rules but only has the
+   * table and function grants migrations give it.
+   */
+  async asServer<T = Record<string, unknown>>(query: string, params: Params = []): Promise<T[]> {
+    return this.db.transaction(async (tx) => {
+      await tx.query(`select set_config('role', 'service_role', true), set_config('request.jwt.claims', '{"role":"service_role"}', true)`)
+      return (await tx.query<T>(query, params)).rows
+    })
+  }
+
+  /**
    * Sign in with Slack the way Supabase does: it adds an account to
    * auth.users with what Slack said about the person. Returns the new
    * account's id. Throws if the database turns the person away.
