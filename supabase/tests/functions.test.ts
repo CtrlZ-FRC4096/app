@@ -84,6 +84,24 @@ describe('push notification webhook', () => {
     expect(purchasePush({ ...notification, topic: null }, now)).toBeNull()
     expect(purchasePush({ ...notification, url: 'https://example.com' }, now)).toBeNull()
     expect(purchasePush({ ...notification, created_at: '2026-11-20T11:00:00Z' }, now)).toBeNull()
+    expect(purchasePush({ ...notification, topic: 'members.other' }, now)).toBeNull()
+    expect(purchasePush({ ...notification, topic: 'constructor' }, now)).toBeNull()
+  })
+
+  it('pushes a scouting match reminder (#286) only while the match is still worth going to', () => {
+    const now = Date.parse('2026-11-21T12:00:00Z')
+    const reminder: PurchaseNotification = {
+      id: ID,
+      member_id: '00000000-0000-4000-8000-000000000002',
+      title: 'Scout Q12 in about 10 minutes',
+      body: 'Red 2, team 254. Tap to open the match form.',
+      url: './#/scouting/match',
+      topic: 'scouting.match_reminders',
+      created_at: '2026-11-21T11:55:00Z',
+      pushed_at: null,
+    }
+    expect(purchasePush(reminder, now)).toMatchObject({ message: { url: './#/scouting/match' }, ttl: 10 * 60 })
+    expect(purchasePush({ ...reminder, created_at: '2026-11-21T11:30:00Z' }, now)).toBeNull()
   })
 })
 

@@ -25,6 +25,10 @@ At `#/scouting/assign` (`AssignPage.tsx`), in the Scouting switch as **Assign** 
 
 Demo mode has a made-up rotation for the example matches, with Alex (the demo student) next on Red 2 in Q3.
 
-## Still to do
+## Reminders (#286)
 
-- A reminder 10 minutes before each assigned match (#286).
+About 10 minutes before each assigned match, the scout gets a notification: "Scout Q12 in about 10 minutes", "Red 2, team 254. Tap to open the match form." It's in the app's bell, and on their phone if they turned phone notifications on. Tapping it opens the match form, where **Scout this match** fills in the robot. Scouts can switch these off under **What to notify me about → Scouting → My scouting matches**.
+
+- **When:** The Blue Alliance's latest predicted time for the match, which moves as the event runs ahead or behind, or the printed time if there's no prediction.
+- **Once:** each assignment's `reminded_at` is set when its reminder goes out, so nobody gets two. A match that's already been played, or started more than a minute ago, is marked without a notification, so nobody's reminded late. Swapping in a different scout clears it, so the new scout is reminded.
+- **How it runs:** the database runs the `scouting-reminders` server function every minute (pg_cron). The rules are in `supabase/functions/scouting-reminders/reminders.ts`; the database part (`send_scouting_reminder()`) is in `supabase/migrations/20261220120000_scouting_match_reminders.sql`, tested in `supabase/tests/scouting-reminders.test.ts`. A mentor sets it up once: "Set up scouting match reminders" in `supabase/README.md`.

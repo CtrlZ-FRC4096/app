@@ -8,7 +8,8 @@
  *   function.
  * - `test` (anyone on the team): a test notification to each of your own
  *   devices. The Notifications page's "Send me a test" button uses it.
- * - Purchase updates are sent by the separate `push-notification` function,
+ * - Purchase updates and scouting match reminders (#286) are sent by the
+ *   separate `push-notification` function,
  *   which accepts only a notification ID from the database webhook. It loads
  *   the saved message itself and never accepts message text from a caller.
  */
@@ -51,6 +52,15 @@ export const TEST_TTL = 60 * 60
 /** Purchase updates are no use after a day. */
 export const PURCHASE_TTL = 24 * 60 * 60
 
+/** A scouting match reminder (#286) is no use once the match has started. */
+export const SCOUTING_REMINDER_TTL = 15 * 60
+
+/** The kinds of saved notification the database sends to phones, and how long each is worth delivering, in seconds. */
+export const PUSH_TOPICS: Record<string, number> = {
+  'purchasing.request_updates': PURCHASE_TTL,
+  'scouting.match_reminders': SCOUTING_REMINDER_TTL,
+}
+
 export interface PurchaseNotification {
   id: string
   member_id: string
@@ -85,17 +95,19 @@ export function pushWebhookAuthorized(provided: string | null, expected: string)
   return difference === 0
 }
 
-/** A push can only be made from a recent, unpushed purchase notification row. */
+/** A push can only be made from a recent, unpushed notification row of a kind in PUSH_TOPICS (purchase updates, scouting reminders). */
 export function purchasePush(notification: PurchaseNotification, now = Date.now()): PurchasePush | null {
-  if (notification.topic !== 'purchasing.request_updates' || notification.pushed_at !== null) return null
+  const topic = notification.topic
+  const lifetime = topic !== null && Object.hasOwn(PUSH_TOPICS, topic) ? PUSH_TOPICS[topic] : 0
+  if (!lifetime || notification.pushed_at !== null) return null
   if (!notification.title.trim() || !notification.url || !/^\.\/#\/\S*$/.test(notification.url)) return null
 
   const createdAt = Date.parse(notification.created_at)
   if (!Number.isFinite(createdAt)) return null
   const age = now - createdAt
-  if (age > PURCHASE_TTL * 1000) return null
+  if (age > lifetime * 1000) return null
 
-  const ttl = Math.floor((PURCHASE_TTL * 1000 - Math.max(0, age)) / 1000)
+  const ttl = Math.floor((lifetime * 1000 - Math.max(0, age)) / 1000)
   if (ttl <= 0) return null
   return { message: { title: notification.title, body: notification.body, url: notification.url }, ttl }
 }

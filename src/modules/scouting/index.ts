@@ -26,6 +26,11 @@ export const scouting: ModuleDefinition = {
     { name: 'Stats', path: 'stats' },
     { name: 'Assign scouts', path: 'assign' },
   ],
+  // Sent by the scouting-reminders server function (#286). `on` must match
+  // default_on in send_scouting_reminder() (..._scouting_match_reminders.sql).
+  notifications: [
+    { key: 'scouting.match_reminders', name: 'My scouting matches', description: "About 10 minutes before each match you're assigned to scout.", on: true },
+  ],
   useSummary: useEntrySummary,
   // Strategy-only pages (#167) aren't in the menu for anyone else.
   useHiddenPages: useHiddenScoutingPages,

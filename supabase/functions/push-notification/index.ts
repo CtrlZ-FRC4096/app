@@ -1,4 +1,4 @@
-// Sends a saved purchase notification to its requester's devices. This
+// Sends a saved notification (a purchase update, or a scouting match reminder) to its member's devices. This
 // function has JWT verification disabled so pg_net can call it; the shared
 // secret is checked before it reads or changes anything.
 // @deno-types="npm:@types/web-push@3.6.4"

@@ -14,3 +14,9 @@ verify_jwt = false
 # in either, so it checks PUSH_WEBHOOK_SECRET before reading anything.
 [functions.push-notification]
 verify_jwt = false
+
+# The scouting match reminders (#286) are started by the database every
+# minute (pg_cron and pg_net), which isn't signed in, so the function checks
+# PUSH_WEBHOOK_SECRET before reading anything.
+[functions.scouting-reminders]
+verify_jwt = false
