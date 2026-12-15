@@ -8,6 +8,8 @@
 //     the ATTENDANCE_POLL_SECRET. If the team calendar has a Shop or Kickoff
 //     event today (isPollEvent in poll.ts)
 //     and there's no poll yet, the bot posts one in the channel it names.
+//   - A test poll, from the same workflow with "test_to": sent to that one
+//     person, any day, with buttons that save nothing (to check Slack's side).
 //   - Someone tapping Yes or No, from Slack (the app's Interactivity
 //     Request URL). Slack signs it with the app's SLACK_SIGNING_SECRET.
 //     The answer is saved as their RSVP straight away, they get a private
@@ -19,7 +21,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createSlack } from '../_shared/slack.ts'
 import { createCalendar, fromGoogle, parseServiceAccount, paths, type GoogleEvent } from '../calendar/calendar.ts'
-import { answerText, fromSlack, meetingOn, pollMessage, postRequest, readAnswer, sameText, startOfTeamDay, teamDay, type Poll } from './poll.ts'
+import { answerText, fromSlack, meetingOn, pollMessage, postRequest, readAnswer, sameText, startOfTeamDay, teamDay, testAnswerText, testPollWithCounts, type Poll } from './poll.ts'
 
 const env = (name: string) => (Deno.env.get(name) ?? '').trim()
 const slack = createSlack(env('SLACK_BOT_TOKEN'))
@@ -57,7 +59,7 @@ async function post(req: Request): Promise<Response> {
   if (!account || !calendarId) return json({ error: "Google Calendar isn't set up: see supabase/README.md." }, 503)
 
   const today = teamDay(Date.now())
-  if (await pollFor(today)) return json({ posted: false, reason: "Today's poll is already posted." })
+  if (request.kind === 'post' && (await pollFor(today))) return json({ posted: false, reason: "Today's poll is already posted." })
 
   const from = startOfTeamDay(today)
   const to = new Date(from.getTime() + 30 * 3_600_000)
@@ -65,6 +67,21 @@ async function post(req: Request): Promise<Response> {
   if (!answer.ok) return json({ error: answer.error }, 502)
   const events = ((answer.data as { items?: GoogleEvent[] }).items ?? []).map(fromGoogle).filter((e) => e !== null)
   const meeting = meetingOn(events, today)
+
+  if (request.kind === 'test') {
+    // Any day: today's Shop or Kickoff event if there is one, or a made-up Shop at 6 PM.
+    const poll: Poll = meeting
+      ? { day: today, title: meeting.title, starts_at: (meeting.allDay ? from : new Date(meeting.start)).toISOString(), all_day: meeting.allDay }
+      : { day: today, title: 'Shop', starts_at: new Date(from.getTime() + 18 * 3_600_000).toISOString(), all_day: false }
+    const sent = await slack.call('chat.postMessage', { channel: request.to, ...pollMessage(poll, { yes: 0, no: 0 }, true) })
+    if (!sent.ok) return json({ error: sent.error }, 502)
+    return json({
+      posted: true,
+      test: true,
+      calendar: meeting ? `Today's poll would be for "${meeting.title}".` : 'No Shop or Kickoff event today, so a real poll would not go out today.',
+    })
+  }
+
   if (!meeting) return json({ posted: false, reason: 'No Shop or Kickoff event on the team calendar today.' })
 
   const poll: Poll = {
@@ -90,7 +107,13 @@ async function answer(req: Request, body: string): Promise<Response> {
 
   const today = teamDay(Date.now())
   let reply: string
-  if (tapped.day !== today) {
+  if (tapped.test) {
+    // A test poll: save nothing, but answer and update the message the same way.
+    reply = testAnswerText(tapped.coming)
+    if (tapped.channel && tapped.ts) {
+      await slack.call('chat.update', { channel: tapped.channel, ts: tapped.ts, text: 'Test poll', blocks: testPollWithCounts(tapped.blocks, { yes: tapped.coming ? 1 : 0, no: tapped.coming ? 0 : 1 }) })
+    }
+  } else if (tapped.day !== today) {
     reply = answerText({ coming: tapped.coming, kept: false }, tapped.day, today)
   } else {
     const save = (name: string | null) => db.rpc('answer_attendance_poll', { slack_user: tapped.user, person_name: name, poll_day: tapped.day, is_coming: tapped.coming })

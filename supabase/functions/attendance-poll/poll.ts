@@ -13,6 +13,9 @@ export const TEAM_TIME_ZONE = 'America/Chicago'
 export const YES = 'attendance_yes'
 export const NO = 'attendance_no'
 
+/** A test poll's buttons say "test:<day>": tapping one saves nothing (see postRequest). */
+const TEST = 'test:'
+
 /** Slack signs every request it sends; one older than this is refused, so a copied request can't be sent again later. */
 const MAX_AGE_SECONDS = 5 * 60
 
@@ -55,6 +58,10 @@ export interface Answer {
   /** The poll message, to update its counts. */
   channel: string | null
   ts: string | null
+  /** A tap on a test poll: nothing is saved. */
+  test: boolean
+  /** The poll message's blocks, to update a test poll's counts. */
+  blocks: unknown[]
 }
 
 /** The answer in a Slack interaction (the form field "payload"), or null if it isn't a tap on a poll button. */
@@ -69,17 +76,20 @@ export function readAnswer(form: string): Answer | null {
   const action = (payload.actions as { action_id?: string; value?: string }[] | undefined)?.[0]
   const user = payload.user as { id?: string; name?: string; username?: string } | undefined
   if (!action || (action.action_id !== YES && action.action_id !== NO)) return null
-  if (!user?.id || !/^[UW][A-Z0-9]+$/.test(user.id) || !/^\d{4}-\d{2}-\d{2}$/.test(action.value ?? '')) return null
+  if (!user?.id || !/^[UW][A-Z0-9]+$/.test(user.id) || !/^(test:)?\d{4}-\d{2}-\d{2}$/.test(action.value ?? '')) return null
+  const test = action.value!.startsWith(TEST)
   const channel = (payload.channel as { id?: string } | undefined)?.id ?? null
   const ts = (payload.message as { ts?: string } | undefined)?.ts ?? null
   return {
     user: user.id,
     name: user.name ?? user.username ?? '',
-    day: action.value!,
+    day: test ? action.value!.slice(TEST.length) : action.value!,
     coming: action.action_id === YES,
     responseUrl: typeof payload.response_url === 'string' && payload.response_url.startsWith('https://hooks.slack.com/') ? payload.response_url : null,
     channel,
     ts,
+    test,
+    blocks: ((payload.message as { blocks?: unknown } | undefined)?.blocks as unknown[] | undefined) ?? [],
   }
 }
 
@@ -134,11 +144,22 @@ export function meetingOn(events: MeetingEvent[], day: string): MeetingEvent | n
   return events.filter((e) => isPollEvent(e.title) && isOn(e, day)).sort((a, b) => start(a) - start(b))[0] ?? null
 }
 
-/** Asking the function to post today's poll, from the scheduled workflow. */
-export function postRequest(body: unknown): { channel: string } | { error: string } {
-  const channel = (body as { channel?: unknown } | null)?.channel
+/**
+ * Asking the function to post, from the "Post the attendance poll" workflow:
+ * today's poll in the attendance channel ({ channel }), or a test poll sent
+ * to one person ({ test_to: their Slack member ID }), any day, whatever the
+ * calendar says, whose buttons save nothing.
+ */
+export function postRequest(body: unknown): { kind: 'post'; channel: string } | { kind: 'test'; to: string } | { error: string } {
+  const { channel, test_to } = (body ?? {}) as { channel?: unknown; test_to?: unknown }
+  if (test_to !== undefined && test_to !== '') {
+    if (typeof test_to !== 'string' || !/^[UW][A-Z0-9]{6,}$/.test(test_to.trim())) {
+      return { error: 'Send a Slack member ID for the test, starting with U (in Slack: your profile, then the three dots, then Copy member ID).' }
+    }
+    return { kind: 'test', to: test_to.trim() }
+  }
   if (typeof channel !== 'string' || !/^[CG][A-Z0-9]{6,}$/.test(channel)) return { error: 'Send the attendance channel ID, starting with C.' }
-  return { channel }
+  return { kind: 'post', channel }
 }
 
 export interface Poll {
@@ -150,13 +171,14 @@ export interface Poll {
 }
 
 /** The poll message, with today's counts. Plain text is what notifications and screen readers show. */
-export function pollMessage(poll: Poll, counts: { yes: number; no: number }): { text: string; blocks: unknown[] } {
+export function pollMessage(poll: Poll, counts: { yes: number; no: number }, test = false): { text: string; blocks: unknown[] } {
   const start = new Date(poll.starts_at)
   const date = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, weekday: 'long', month: 'short', day: 'numeric' }).format(start)
   // Some systems put a narrow no-break space before PM: use a plain one.
   const time = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(start).replace(/\s/g, ' ')
   const when = poll.all_day ? date : `${date} at ${time}`
-  const question = `Coming to ${poll.title} today?`
+  const question = `${test ? 'Test: ' : ''}Coming to ${poll.title} today?`
+  const value = test ? TEST + poll.day : poll.day
   return {
     text: `${question} ${when}`,
     blocks: [
@@ -165,16 +187,31 @@ export function pollMessage(poll: Poll, counts: { yes: number; no: number }): { 
         type: 'actions',
         block_id: 'attendance_poll',
         elements: [
-          { type: 'button', action_id: YES, value: poll.day, style: 'primary', text: { type: 'plain_text', text: "Yes, I'll be there" } },
-          { type: 'button', action_id: NO, value: poll.day, text: { type: 'plain_text', text: "No, I can't make it" } },
+          { type: 'button', action_id: YES, value, style: 'primary', text: { type: 'plain_text', text: "Yes, I'll be there" } },
+          { type: 'button', action_id: NO, value, text: { type: 'plain_text', text: "No, I can't make it" } },
         ],
       },
       {
         type: 'context',
-        elements: [{ type: 'mrkdwn', text: `${counts.yes} coming · ${counts.no} can't make it · Counts toward attendance points. Change your answer any time today.` }],
+        elements: [{ type: 'mrkdwn', text: countsLine(counts, test) }],
       },
     ],
   }
+}
+
+function countsLine(counts: { yes: number; no: number }, test: boolean): string {
+  const note = test ? 'Test poll, only sent to you: tapping saves nothing.' : 'Counts toward attendance points. Change your answer any time today.'
+  return `${counts.yes} coming · ${counts.no} can't make it · ${note}`
+}
+
+/** A test poll's blocks with new counts, so tapping shows the bot can update its message. */
+export function testPollWithCounts(blocks: unknown[], counts: { yes: number; no: number }): unknown[] {
+  return blocks.map((block) => ((block as { type?: string }).type === 'context' ? { type: 'context', elements: [{ type: 'mrkdwn', text: countsLine(counts, true) }] } : block))
+}
+
+/** The private reply to a tap on a test poll. */
+export function testAnswerText(coming: boolean): string {
+  return `Test worked: you tapped ${coming ? 'Yes' : 'No'}. Slack reached the team app and this reply came back. Nothing was saved.`
 }
 
 /** The private reply to someone who tapped. */

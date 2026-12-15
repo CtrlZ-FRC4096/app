@@ -14,6 +14,11 @@ on:
     # summer. GitHub sometimes starts scheduled runs late, up to an hour.
     - cron: '7 13 * * *'
   workflow_dispatch:
+    inputs:
+      test_to:
+        description: 'Or: send a test poll to this Slack member ID (U…) only, any day. Its buttons save nothing. (Slack: your profile > ⋮ > Copy member ID.)'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -32,6 +37,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           CHANNEL: ${{ vars.ATTENDANCE_CHANNEL_ID }}
+          # Passed as a variable, never pasted into the script.
+          TEST_TO: ${{ inputs.test_to }}
           ATTENDANCE_POLL_SECRET: ${{ secrets.ATTENDANCE_POLL_SECRET }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$CHANNEL" ] || [ -z "$ATTENDANCE_POLL_SECRET" ]; then
@@ -39,7 +46,12 @@ jobs:
             exit 0
           fi
           # The answer only says whether it posted and why not: nothing private.
-          jq -n --arg channel "$CHANNEL" '{channel: $channel}' |
+          if [ -n "$TEST_TO" ]; then
+            body=$(jq -n --arg to "$TEST_TO" '{test_to: $to}')
+          else
+            body=$(jq -n --arg channel "$CHANNEL" '{channel: $channel}')
+          fi
+          printf '%s' "$body" |
             curl --silent --show-error --fail-with-body \
               -X POST "${SUPABASE_URL%/}/functions/v1/attendance-poll" \
               -H 'Content-Type: application/json' \
