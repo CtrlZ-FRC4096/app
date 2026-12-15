@@ -144,11 +144,17 @@ read. Tests: `supabase/tests/attendance-poll.test.ts`.
    - Supabase: **Edge Functions → Secrets**.
    - GitHub: **Settings → Environments → database → Add environment secret**.
 4. **Check:** in the app, **Members → Server functions → Check them** should
-   say the attendance poll's keys are set. Then in GitHub, **Actions → Post the
-   attendance poll → Run workflow**. On a meeting day it posts the poll (once:
-   running it again says it's already posted); on other days the log says
-   there's no meeting.
-5. **Stop Simple Poll** in the attendance channel.
+   say the attendance poll's keys are set.
+5. **Test it, privately, any day:** in GitHub, **Actions → Post the attendance
+   poll → Run workflow**, and type your Slack member ID in **test_to** (in
+   Slack: your profile → **⋮** → **Copy member ID**). The bot messages *you*
+   a test poll, for today's Shop or Kickoff event or a made-up Shop at 6 PM.
+   Tap a button: a private "Test worked" reply and the count changing mean
+   Slack's side works. Test polls save nothing. If the tap shows an error
+   instead, check Interactivity's Request URL and `SLACK_SIGNING_SECRET`.
+   (Running it with **test_to** empty posts the real poll, on Shop or Kickoff
+   days only, once a day.)
+6. **Stop Simple Poll** in the attendance channel.
 
 `ATTENDANCE_CHANNEL_ID` and `SUPABASE_URL` are already set in GitHub for the
 nightly pull and deploys. Never paste the secrets anywhere else.

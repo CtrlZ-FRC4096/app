@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'
-import { answerText, fromSlack, isPollEvent, meetingOn, NO, pollMessage, postRequest, readAnswer, startOfTeamDay, teamDay, YES } from '../functions/attendance-poll/poll.ts'
+import { answerText, fromSlack, isPollEvent, meetingOn, NO, pollMessage, postRequest, readAnswer, startOfTeamDay, teamDay, testAnswerText, testPollWithCounts, YES } from '../functions/attendance-poll/poll.ts'
 
 const db = setUpTestDatabase()
 const DAY = '2026-01-13'
@@ -86,8 +86,14 @@ describe('reading a tap on the poll', () => {
     })
 
   it('reads Yes and No, with who tapped and which day', () => {
-    expect(readAnswer(tap(YES))).toEqual({ user: 'U0RILEY', name: 'riley', day: DAY, coming: true, responseUrl: 'https://hooks.slack.com/actions/T0/1/abc', channel: 'C0ATTEND', ts: '1.2' })
+    expect(readAnswer(tap(YES))).toEqual({ user: 'U0RILEY', name: 'riley', day: DAY, coming: true, responseUrl: 'https://hooks.slack.com/actions/T0/1/abc', channel: 'C0ATTEND', ts: '1.2', test: false, blocks: [] })
     expect(readAnswer(tap(NO))?.coming).toBe(false)
+  })
+
+  it('knows a tap on a test poll, which saves nothing', () => {
+    const test = form({ type: 'block_actions', user: { id: 'U0RILEY' }, actions: [{ action_id: YES, value: `test:${DAY}` }], message: { ts: '1.2', blocks: [{ type: 'section' }] } })
+    expect(readAnswer(test)).toMatchObject({ day: DAY, test: true, coming: true, blocks: [{ type: 'section' }] })
+    expect(readAnswer(form({ type: 'block_actions', user: { id: 'U0RILEY' }, actions: [{ action_id: YES, value: 'test:soon' }] }))).toBeNull()
   })
 
   it("ignores anything that isn't a poll button, and replies only to Slack's own address", () => {
@@ -155,9 +161,29 @@ describe('the poll', () => {
     expect(answerText({ coming: true, kept: false }, DAY, '2026-01-14')).toMatch(/closed/)
   })
 
-  it('only posts to a channel ID', () => {
-    expect(postRequest({ channel: 'C0ATTEND1' })).toEqual({ channel: 'C0ATTEND1' })
-    expect(postRequest({ channel: '#attendance' })).toHaveProperty('error')
-    expect(postRequest(null)).toHaveProperty('error')
+  it('posts to a channel ID, or a test to one Slack member', () => {
+    const cases: [unknown, object][] = [
+      [{ channel: 'C0ATTEND1' }, { kind: 'post', channel: 'C0ATTEND1' }],
+      [{ channel: 'C0ATTEND1', test_to: '' }, { kind: 'post', channel: 'C0ATTEND1' }],
+      [{ channel: 'C0ATTEND1', test_to: ' U0RILEY12 ' }, { kind: 'test', to: 'U0RILEY12' }],
+      [{ test_to: 'C0ATTEND1' }, { error: expect.stringContaining('member ID') }],
+      [{ test_to: '@riley' }, { error: expect.stringContaining('member ID') }],
+      [{ channel: '#attendance' }, { error: expect.stringContaining('channel ID') }],
+      [null, { error: expect.stringContaining('channel ID') }],
+    ]
+    for (const [body, expected] of cases) expect(postRequest(body), JSON.stringify(body)).toEqual(expected)
+  })
+
+  it("marks a test poll's buttons and says it saves nothing, then shows a tap and says so", () => {
+    const poll = { day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false }
+    const message = pollMessage(poll, { yes: 0, no: 0 }, true)
+    expect(message.text).toMatch(/^Test: Coming to Shop today\?/)
+    expect(JSON.stringify(message.blocks)).toContain(`"value":"test:${DAY}"`)
+    expect(JSON.stringify(message.blocks)).toContain('saves nothing')
+    expect(JSON.stringify(pollMessage(poll, { yes: 0, no: 0 }).blocks)).not.toContain('test:')
+    const tapped = testPollWithCounts(message.blocks, { yes: 1, no: 0 })
+    expect(JSON.stringify(tapped)).toContain('1 coming · 0 can')
+    expect(tapped.slice(0, 2)).toEqual(message.blocks.slice(0, 2))
+    expect(testAnswerText(false)).toMatch(/tapped No.*Nothing was saved/)
   })
 })
