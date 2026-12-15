@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickedDay, pullFrom, shortHistory, syncPayload } from './sync'
+import { pickedDay, pullFrom, shortHistory, slackMembers, syncPayload } from './sync'
 import type { SlackUser } from './slack-export'
 
 const users: SlackUser[] = [
@@ -47,6 +47,24 @@ describe('syncPayload', () => {
   it('remembers the newest message read, including ordinary messages', () => {
     expect(syncPayload(users, messages).newest_message_at).toBe('2026-01-21T02:53:20.000Z')
     expect(syncPayload(users, []).newest_message_at).toBeNull()
+  })
+})
+
+describe('slackMembers', () => {
+  it('names everyone from Slack, and adds only active people in the attendance channel', () => {
+    const everyone: SlackUser[] = [
+      ...users,
+      { id: 'U0GONE', name: 'Old Alum', deleted: true, bot: false },
+      { id: 'U0OTHER', name: 'Other Team', deleted: false, bot: false },
+      { id: 'B0BOT', name: 'jibble', deleted: false, bot: true },
+    ]
+    expect(slackMembers(everyone, ['U0ALEX', 'U0GONE', 'B0BOT'])).toEqual([
+      { slack_user_id: 'U0ALEX', name: 'Alex Rivera', add: true },
+      { slack_user_id: 'U0DREW', name: 'Drew Morgan', add: false },
+      { slack_user_id: 'U0GONE', name: 'Old Alum', add: false },
+      { slack_user_id: 'U0OTHER', name: 'Other Team', add: false },
+    ])
+    expect(slackMembers(users, null).map((m) => m.add)).toEqual([false, false])
   })
 })
 

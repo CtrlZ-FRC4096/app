@@ -287,8 +287,8 @@ paste a key anywhere else, including chat.
    sign in with, and the same bot the attendance pull uses.
    - At [api.slack.com/apps](https://api.slack.com/apps), open **Ctrl-Z
      Team App > OAuth & Permissions > Bot Token Scopes** and make sure it
-     has `chat:write` (sending messages), plus `channels:history` and
-     `users:read` for the attendance pull. Add any that are missing, then
+     has `chat:write` (sending messages), plus `channels:history`,
+     `channels:read` and `users:read` for the attendance pull. Add any that are missing, then
      click **Reinstall to Workspace** in the banner and approve.
    - **App Home > Show Tabs:** turn on **Messages Tab**, and untick
      **Allow users to send Slash commands and messages from the messages

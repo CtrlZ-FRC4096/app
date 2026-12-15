@@ -70,6 +70,29 @@ describe('pulling attendance from Slack', () => {
     await expect(db.as(mentor, 'select private.import_attendance($1)', [payload()])).rejects.toThrow(PERMISSION_DENIED)
   })
 
+  it("adds everyone in the channel, names everyone as in Slack, and leaves Jibble-only names and hidden people alone", async () => {
+    await pull(payload())
+    await db.sql("update public.attendance_people set hidden = true where slack_user_id = 'U0ALEX'")
+    const sync = async (members: object[]) =>
+      (await db.sql<{ r: { added: number; renamed: number } }>('select private.sync_attendance_members($1) as r', [members]))[0].r
+    const members = [
+      { slack_user_id: 'U0DREW', name: 'Drew Morgan-Lee', add: true }, // changed their name in Slack
+      { slack_user_id: 'U0ALEX', name: 'Alex Rivera', add: true },
+      { slack_user_id: 'U0NEW', name: 'Casey Wang', add: true }, // in the channel, never used Jibble
+      { slack_user_id: 'U0OTHER', name: 'Not In Channel', add: false },
+    ]
+    expect(await sync(members)).toEqual({ added: 1, renamed: 1 })
+    expect(await sync(members)).toEqual({ added: 0, renamed: 0 })
+    expect(await db.sql('select slack_user_id, name, hidden from public.attendance_people order by name')).toEqual([
+      { slack_user_id: 'U0ALEX', name: 'Alex Rivera', hidden: true },
+      { slack_user_id: 'U0NEW', name: 'Casey Wang', hidden: false },
+      { slack_user_id: 'U0DREW', name: 'Drew Morgan-Lee', hidden: false },
+      { slack_user_id: null, name: 'Mystery Person', hidden: false },
+    ])
+    const mentor = await db.member('Pat Mentor', 'mentor')
+    await expect(db.as(mentor, 'select private.sync_attendance_members($1)', [members])).rejects.toThrow(PERMISSION_DENIED)
+  })
+
   it('shows mentors when the last pull happened, and nobody else', async () => {
     await pull(payload())
     const mentor = await db.member('Pat Mentor', 'mentor')

@@ -5,6 +5,8 @@
  * It reads the attendance channel and the member list with the Slack bot,
  * builds a payload (src/modules/attendance/sync.ts) and hands it to the
  * database function private.import_attendance, which adds only what's new.
+ * Then it hands Slack's member list to private.sync_attendance_members, so
+ * everyone in the channel has a row, named as they are in Slack.
  *
  * Needs, from the "database" environment and repo variables:
  *   SUPABASE_DB_URL        the database connection string (secret)
@@ -20,7 +22,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseUsers } from '../src/modules/attendance/slack-export'
-import { pickedDay, pullFrom, shortHistory, syncPayload } from '../src/modules/attendance/sync'
+import { pickedDay, pullFrom, shortHistory, slackMembers, syncPayload } from '../src/modules/attendance/sync'
 
 const env = (name: string) => process.env[name]?.trim() ?? ''
 const token = env('SLACK_BOT_TOKEN')
@@ -113,6 +115,26 @@ async function main() {
     console.log(`Added ${pulled.checks_added} check-ins and check-outs, ${pulled.rsvps_changed} new or changed poll answers, ${pulled.people_added} new people.`)
   } finally {
     rmSync(dir, { recursive: true, force: true })
+  }
+
+  // Everyone in the channel gets a row, and names follow Slack. Reading the
+  // channel's members needs the channels:read permission: without it, only
+  // names are updated, and the run says what to add.
+  let channelMembers: string[] | null = null
+  try {
+    channelMembers = (await everyPage('conversations.members', { channel }, 'members')) as string[]
+  } catch (error) {
+    console.log(`::warning::Couldn't read who's in the attendance channel, so nobody new was added (names were still updated). ${(error as Error).message}`)
+  }
+  const membersDir = mkdtempSync(join(tmpdir(), 'attendance-'))
+  try {
+    const file = join(membersDir, 'members.json')
+    writeFileSync(file, JSON.stringify(slackMembers(users, channelMembers)))
+    const result = psql(`\\set members \`cat '${file}'\`\nselect private.sync_attendance_members(:'members'::jsonb);\n`)
+    const synced = JSON.parse(result) as { added: number; renamed: number }
+    console.log(`From Slack's member list: ${synced.added} people added, ${synced.renamed} names updated.`)
+  } finally {
+    rmSync(membersDir, { recursive: true, force: true })
   }
 }
 

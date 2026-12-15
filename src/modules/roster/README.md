@@ -5,8 +5,9 @@ mentors and admins only.
 
 ## What it does
 
-- **Who's listed:** everyone in Attendance (from the Slack channel's poll
-  and Jibble) who isn't hidden there, A to Z, **whether or not they have
+- **Who's listed:** everyone in Attendance (everyone in the Slack
+  attendance channel, named as in Slack; see
+  [Attendance](../attendance/README.md)) who isn't hidden there, A to Z, **whether or not they have
   an app account**, plus students and student leaders who have signed in
   but aren't in Attendance yet. Each shows **No app account**, **Access
   off** or their role when it isn't Student. To take someone off the list
