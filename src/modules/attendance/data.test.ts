@@ -8,6 +8,10 @@ import { membersTable } from '../../core/members'
 import {
   absencesTable,
   addCheck,
+  clock,
+  clockEveryoneOut,
+  clockState,
+  whosHere,
   cancelRequest,
   demoMondayEvents,
   loadMondayMeetings,
@@ -434,5 +438,57 @@ describe('required Mondays', () => {
     expect(january().find((m) => m.day === '2026-01-26')).toMatchObject({ required: false, reason: 'Snow day' })
     expect(await setMondayRequired('2026-01-19', true)).toEqual({ ok: true, value: null })
     expect(january().map((m) => m.required)).toEqual([true, true, true, false])
+  })
+})
+
+describe('clocking in from the app', () => {
+  afterEach(() => setDemoRole('student'))
+
+  it("says someone is here when they clocked in today and haven't clocked out since", () => {
+    const alex = person('Alex Rivera').id
+    const now = new Date(teamInstant('2026-02-03', '19:00'))
+    const at = (clock: string, direction: 'in' | 'out', ignored = false, day = '2026-02-03') =>
+      ({ ...checksTable.demoRows[0], person_id: alex, direction, at: teamInstant(day, clock), ignored })
+    const cases: [string, ReturnType<typeof at>[], string | null][] = [
+      ['nothing today', [], null],
+      ['clocked in', [at('18:00', 'in')], '18:00'],
+      ['clocked in twice (a double tap counts once)', [at('18:00', 'in'), at('18:05', 'in')], '18:00'],
+      ['clocked out', [at('18:00', 'in'), at('18:40', 'out')], null],
+      ['back after clocking out', [at('17:00', 'in'), at('17:30', 'out'), at('18:10', 'in')], '18:10'],
+      ['an ignored check-in', [at('18:00', 'in', true)], null],
+      ['clocked in yesterday and never out', [at('18:00', 'in', false, '2026-02-02')], null],
+    ]
+    for (const [what, checks, since] of cases) {
+      expect(clockState(checks, alex, now), what).toEqual({ here: since !== null, since: since && teamInstant('2026-02-03', since) })
+    }
+    expect(whosHere(peopleTable.rows(), cases[4][1], now).map((h) => h.person.name)).toEqual(['Alex Rivera'])
+  })
+
+  it('clocks you in and out, once each', async () => {
+    const alex = person('Alex Rivera').id
+    expect(clockState(checksTable.rows(), alex).here).toBe(false)
+    await expect(clock('out')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('not clocked in') })
+    await expect(clock('in')).resolves.toMatchObject({ ok: true, value: { person_id: alex, direction: 'in', source: 'app' } })
+    await expect(clock('in')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('already clocked in') })
+    expect(clockState(checksTable.rows(), alex).here).toBe(true)
+    await expect(clock('out')).resolves.toMatchObject({ ok: true })
+    expect(clockState(checksTable.rows(), alex).here).toBe(false)
+  })
+
+  it('adds your attendance row the first time you clock in, matched to your Slack account', async () => {
+    await peopleTable.remove(person('Alex Rivera').id)
+    const result = await clock('in')
+    expect(result.ok).toBe(true)
+    expect(peopleTable.rows().filter((p) => p.slack_user_id === 'U0DEMO0001')).toMatchObject([{ name: 'Alex Rivera', hidden: false }])
+  })
+
+  it('lets only mentors and admins clock everyone out, and then nobody is here', async () => {
+    await clock('in')
+    const here = whosHere(peopleTable.rows(), checksTable.rows()).length
+    await expect(clockEveryoneOut()).resolves.toMatchObject({ ok: false, error: expect.stringContaining('mentors') })
+    setDemoRole('mentor')
+    await expect(clockEveryoneOut()).resolves.toEqual({ ok: true, value: here })
+    expect(whosHere(peopleTable.rows(), checksTable.rows())).toEqual([])
+    await expect(clockEveryoneOut()).resolves.toEqual({ ok: true, value: 0 })
   })
 })
