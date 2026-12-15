@@ -95,7 +95,7 @@ team calendar, the team app's bot posts in the attendance channel:
 
 > **Coming to Shop today?** Tuesday, Jan 13 at 6:00 PM
 > [Yes, I'll be there] [No, I can't make it]
-> 12 coming · 3 can't make it
+> Counts toward attendance points. Change your answer any time today.
 
 - **Which days:** days with a team calendar event named **Shop**, or starting
   **Shop -** or **Shop-** (like "Shop - Build"), or starting **Kickoff**, in any
@@ -107,10 +107,18 @@ team calendar, the team app's bot posts in the attendance channel:
 - **Tapping a button** saves the answer straight away as that person's RSVP
   (`source = 'poll'`, the same as Simple Poll's), and they get a private
   "Got it" only they can see. Tapping the other one changes it, any time
-  that day. The counts on the poll update. Someone new gets an attendance
+  that day. The poll never shows how many are coming or who answered:
+  that's only in the app, on the RSVPs tab. Someone new gets an attendance
   row named from Slack.
 - An answer a mentor **set by hand** stays; they're told to ask the mentor.
 - A poll from an earlier day is **closed**: tapping it changes nothing.
+- **Reminders:** at **8 AM**, when phones silenced overnight notify again,
+  and **2 hours before the meeting** (noon for an all-day event like
+  Kickoff), the bot posts the same poll again with **@channel**, so everyone
+  is pinged, like Simple Poll's reminder. The earlier message then turns into
+  a link to it, so there's one set of buttons. Each goes out once. If the two
+  are less than 2 hours apart (a 10 AM meeting), there's only the 8 AM one
+  (`reminderDue()` in `poll.ts`).
 - **Points** work exactly as before: Yes means :one:, No means any other answer.
 
 **While switching over, don't run Simple Poll on the same days.** The
@@ -118,12 +126,13 @@ nightly pull still reads Simple Poll's messages, and would replace answers
 from the new poll for that day.
 
 How it works: the **Post the attendance poll** workflow
-(`.github/workflows/attendance-poll.yml`) runs every morning at about 7 AM
-and asks the `attendance-poll` server function to post. The function checks
-the calendar and posts once a day. Slack sends button taps to the same
+(`.github/workflows/attendance-poll.yml`) runs every half hour from about
+6 AM to 7:30 PM and asks the `attendance-poll` server function to post. The
+function checks the calendar and posts once a day from 7 AM, then each reminder once
+(`reminders_sent` in `attendance_polls`, from `..._attendance_poll_reminder.sql`). Slack sends button taps to the same
 function, which checks Slack's signature, saves the answer with
-`answer_attendance_poll` (`..._attendance_slack_poll.sql`) and updates the
-counts. The polls are kept in `attendance_polls`, which only mentors can
+`answer_attendance_poll` (`..._attendance_slack_poll.sql`) and sends the
+private reply. The polls are kept in `attendance_polls`, which only mentors can
 read. Tests: `supabase/tests/attendance-poll.test.ts`.
 
 ### Set up once (a mentor with the Slack app and Supabase)

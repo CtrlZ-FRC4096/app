@@ -55,13 +55,8 @@ export interface Answer {
   coming: boolean
   /** Where to send the private "Got it" reply. */
   responseUrl: string | null
-  /** The poll message, to update its counts. */
-  channel: string | null
-  ts: string | null
   /** A tap on a test poll: nothing is saved. */
   test: boolean
-  /** The poll message's blocks, to update a test poll's counts. */
-  blocks: unknown[]
 }
 
 /** The answer in a Slack interaction (the form field "payload"), or null if it isn't a tap on a poll button. */
@@ -78,18 +73,13 @@ export function readAnswer(form: string): Answer | null {
   if (!action || (action.action_id !== YES && action.action_id !== NO)) return null
   if (!user?.id || !/^[UW][A-Z0-9]+$/.test(user.id) || !/^(test:)?\d{4}-\d{2}-\d{2}$/.test(action.value ?? '')) return null
   const test = action.value!.startsWith(TEST)
-  const channel = (payload.channel as { id?: string } | undefined)?.id ?? null
-  const ts = (payload.message as { ts?: string } | undefined)?.ts ?? null
   return {
     user: user.id,
     name: user.name ?? user.username ?? '',
     day: test ? action.value!.slice(TEST.length) : action.value!,
     coming: action.action_id === YES,
     responseUrl: typeof payload.response_url === 'string' && payload.response_url.startsWith('https://hooks.slack.com/') ? payload.response_url : null,
-    channel,
-    ts,
     test,
-    blocks: ((payload.message as { blocks?: unknown } | undefined)?.blocks as unknown[] | undefined) ?? [],
   }
 }
 
@@ -170,19 +160,67 @@ export interface Poll {
   all_day: boolean
 }
 
-/** The poll message, with today's counts. Plain text is what notifications and screen readers show. */
-export function pollMessage(poll: Poll, counts: { yes: number; no: number }, test = false): { text: string; blocks: unknown[] } {
+/** How long before the meeting the reminder goes out. */
+export const REMIND_HOURS_BEFORE = 2
+/** The first reminder: 8 AM, when phones silenced overnight start notifying again. */
+const MORNING_REMIND_HOUR = 8
+/** All-day events, like Kickoff, get their second reminder at noon. */
+const ALL_DAY_REMIND_HOUR = 12
+/** The poll isn't posted before 7 AM, so it doesn't arrive in the night. */
+export const FIRST_POST_HOUR = 7
+const HOUR = 3_600_000
+
+/**
+ * When the day's reminders go out: 8 AM, and 2 hours before the meeting (noon
+ * for an all-day event). If those are less than 2 hours apart, like for a
+ * 10 AM meeting, there's only the 8 AM one; any before 8 AM are dropped too.
+ */
+export function reminderTimes(poll: Poll): number[] {
+  const morning = startOfTeamDay(poll.day).getTime() + MORNING_REMIND_HOUR * HOUR
+  const start = Date.parse(poll.starts_at)
+  const later = poll.all_day ? start + ALL_DAY_REMIND_HOUR * HOUR : start - REMIND_HOURS_BEFORE * HOUR
+  return later - morning < 2 * HOUR ? [morning] : [morning, later]
+}
+
+/**
+ * How many reminders should have gone out by now, if it's time to post one,
+ * or null if not. Each is posted once, before the meeting starts. A missed
+ * one isn't posted late when the next is due: there's one ping, not two.
+ * There's none for a poll posted after its time: it's fresh enough.
+ */
+export function reminderDue(poll: Poll & { created_at: string; reminders_sent: number }, now: number): number | null {
+  const start = Date.parse(poll.starts_at)
+  const until = poll.all_day ? start + 24 * HOUR : start
+  const times = reminderTimes(poll).filter((time) => time < until)
+  const due = times.filter((time) => time <= now).length
+  if (due <= poll.reminders_sent || now >= until) return null
+  return Date.parse(poll.created_at) < times[due - 1] ? due : null
+}
+
+/** Whether it's too early in the day to post the poll. */
+export function tooEarlyToPost(day: string, now: number): boolean {
+  return now < startOfTeamDay(day).getTime() + FIRST_POST_HOUR * HOUR
+}
+
+/**
+ * The poll message. It never shows how many are coming: that's only in the app.
+ * The reminder is the same poll again with @channel, so everyone is pinged.
+ * Plain text is what notifications and screen readers show.
+ */
+export function pollMessage(poll: Poll, kind: 'poll' | 'reminder' | 'test' = 'poll'): { text: string; blocks: unknown[] } {
+  const test = kind === 'test'
   const start = new Date(poll.starts_at)
   const date = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, weekday: 'long', month: 'short', day: 'numeric' }).format(start)
   // Some systems put a narrow no-break space before PM: use a plain one.
   const time = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(start).replace(/\s/g, ' ')
   const when = poll.all_day ? date : `${date} at ${time}`
-  const question = `${test ? 'Test: ' : ''}Coming to ${poll.title} today?`
+  const question = `${test ? 'Test: ' : kind === 'reminder' ? 'Reminder: ' : ''}Coming to ${poll.title} today?`
+  const mention = kind === 'reminder' ? '<!channel> ' : ''
   const value = test ? TEST + poll.day : poll.day
   return {
-    text: `${question} ${when}`,
+    text: `${mention}${question} ${when}`,
     blocks: [
-      { type: 'section', text: { type: 'mrkdwn', text: `*${escape(question)}*\n${escape(when)}` } },
+      { type: 'section', text: { type: 'mrkdwn', text: `${mention}*${escape(question)}*\n${escape(when)}` } },
       {
         type: 'actions',
         block_id: 'attendance_poll',
@@ -193,20 +231,24 @@ export function pollMessage(poll: Poll, counts: { yes: number; no: number }, tes
       },
       {
         type: 'context',
-        elements: [{ type: 'mrkdwn', text: countsLine(counts, test) }],
+        elements: [{ type: 'mrkdwn', text: test ? 'Test poll, only sent to you: tapping saves nothing.' : 'Counts toward attendance points. Change your answer any time today.' }],
       },
     ],
   }
 }
 
-function countsLine(counts: { yes: number; no: number }, test: boolean): string {
-  const note = test ? 'Test poll, only sent to you: tapping saves nothing.' : 'Counts toward attendance points. Change your answer any time today.'
-  return `${counts.yes} coming · ${counts.no} can't make it · ${note}`
+/** A link to a Slack message, from its channel and time, like Slack's own "Copy link". */
+export function messageLink(channel: string, ts: string): string {
+  return `https://slack.com/archives/${channel}/p${ts.replace('.', '')}`
 }
 
-/** A test poll's blocks with new counts, so tapping shows the bot can update its message. */
-export function testPollWithCounts(blocks: unknown[], counts: { yes: number; no: number }): unknown[] {
-  return blocks.map((block) => ((block as { type?: string }).type === 'context' ? { type: 'context', elements: [{ type: 'mrkdwn', text: countsLine(counts, true) }] } : block))
+/**
+ * What the morning poll turns into once the reminder is posted, like Simple
+ * Poll does: no buttons, just a link to the reminder, so there's one poll to tap.
+ */
+export function movedMessage(poll: Poll, link: string): { text: string; blocks: unknown[] } {
+  const text = `Coming to ${escape(poll.title)} today? This poll was posted again as a reminder. <${link}|Tap Yes or No on it there.>`
+  return { text, blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }] }
 }
 
 /** The private reply to a tap on a test poll. */

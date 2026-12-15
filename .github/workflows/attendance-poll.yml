@@ -1,8 +1,10 @@
 # Posts the attendance poll in Slack every morning there's a meeting on the
 # team calendar, by asking the attendance-poll server function
 # (supabase/functions/attendance-poll/). The function checks the calendar,
-# so on days with no meeting this does nothing. Running it again the same
-# day does nothing either: there's one poll a day.
+# so on days with no meeting this does nothing. It runs every half hour:
+# the first run from 7 AM posts the poll, and the runs at 8 AM and about 2
+# hours before the meeting (noon for an all-day event) post it again with
+# @channel as reminders. Every other run does nothing.
 #
 # Set up once: see "The attendance poll in Slack" in
 # src/modules/attendance/README.md. Until then this does nothing.
@@ -10,9 +12,11 @@ name: Post the attendance poll
 
 on:
   schedule:
-    # 13:07 UTC is 7:07 AM Central in winter (build season) and 8:07 AM in
-    # summer. GitHub sometimes starts scheduled runs late, up to an hour.
-    - cron: '7 13 * * *'
+    # From 12:07 UTC, 6:07 AM Central in winter (build season) and 7:07 AM in
+    # summer, to 1:37 UTC, 7:37 PM in winter. The function waits for 7 AM to
+    # post. GitHub sometimes starts scheduled runs late, up to an hour, so a
+    # reminder can be late too.
+    - cron: '7,37 0-1,12-23 * * *'
   workflow_dispatch:
     inputs:
       test_to:
