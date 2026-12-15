@@ -29,6 +29,8 @@ export interface Assignment extends Row {
   member_id: string
   /** Who assigned them. */
   created_by: string | null
+  /** When their 10-minute reminder went out (#286), or null. Only the database sets it. */
+  reminded_at?: string | null
 }
 
 /** One spot in a rotation, before it's saved. */
@@ -86,6 +88,7 @@ const EXAMPLE_ASSIGNMENTS: Assignment[] = makeRotation(DEMO_SCOUTS, 1, 8, 2).map
   ...spot,
   created_at: '2026-11-07T14:00:00Z',
   created_by: DEMO_PEOPLE.pat,
+  reminded_at: null,
 }))
 
 const byMatchAndPosition = (a: Spot, b: Spot) => a.match_number - b.match_number || POSITIONS.indexOf(a.position) - POSITIONS.indexOf(b.position)
@@ -94,6 +97,8 @@ export const assignmentsTable = createTable<Assignment>('scouting_assignments', 
   demo: EXAMPLE_ASSIGNMENTS,
   sort: byMatchAndPosition,
   keepOffline: true,
+  // 2: reminded_at (#286).
+  version: 2,
 })
 
 /** Every assignment at the current event, in match order. */

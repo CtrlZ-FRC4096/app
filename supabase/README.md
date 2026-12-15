@@ -205,7 +205,8 @@ the functions can read.
 | `slack` | Slack messages from the team's bot: to yourself (anyone), or to people and a channel (mentors). Used through `src/core/slack.ts` |
 | `calendar` | The team's Google Calendar: everyone sees its events; student leaders, mentors and admins add events, change or remove the ones the app added, and turn sign-ups in the app on or off for any event. Used through `src/core/calendar.ts` |
 | `push` | Phone notifications (Web Push): the public key browsers need to turn them on, and a test to your own devices. Uses the `web-push` package (a mentor approved it). Used through `src/core/push.ts`. |
-| `push-notification` | Sends a saved purchase notification to its requester's devices. It accepts a notification ID only, checks a shared secret before reading that row, and uses the Edge Function's `SUPABASE_SERVICE_ROLE_KEY` only to access that notification and its requester's devices. The database keeps the same notification in the app's bell (`src/core/notifications.ts`). |
+| `scouting-reminders` | Scouting match reminders (#286): run every minute by the database (pg_cron). Reads assignments not yet reminded, gets each event's schedule from The Blue Alliance with its latest predicted times, and sends each scout one notification about 10 minutes before their match through `send_scouting_reminder()`. JWT checking is off; it checks `PUSH_WEBHOOK_SECRET` before reading anything and takes no input. Rules in `reminders.ts`. Set up in step 6, part 5, below. |
+| `push-notification` | Sends a saved purchase notification (or scouting match reminder) to its member's devices. It accepts a notification ID only, checks a shared secret before reading that row, and uses the Edge Function's `SUPABASE_SERVICE_ROLE_KEY` only to access that notification and its requester's devices. The database keeps the same notification in the app's bell (`src/core/notifications.ts`). |
 
 Slack reminders that go out by themselves on a schedule don't use a server
 function: see [Slack reminders on a schedule](#slack-reminders-on-a-schedule).
@@ -356,6 +357,25 @@ paste a key anywhere else, including chat.
       rejects requests without that secret. A notification is claimed before
       delivery to prevent duplicates, so a temporary push-service failure
       isn't retried.
+   5. **Set up scouting match reminders (#286)**, after step 4 (they use
+      its secret and send through `push-notification`). In **Database >
+      Extensions**, enable `pg_cron`. Then in the SQL Editor (replace
+      `<project-ref>` as above):
+
+      ```sql
+      insert into private.settings (key, value)
+      values ('scouting_reminders_function_url', 'https://<project-ref>.supabase.co/functions/v1/scouting-reminders')
+      on conflict (key) do update set value = excluded.value;
+
+      select cron.schedule('scouting-reminders', '* * * * *', 'select private.run_scouting_reminders()');
+      ```
+
+      Check it under **Integrations > Cron**: the `scouting-reminders` job
+      should run every minute and succeed, and **Edge Functions >
+      scouting-reminders > Logs** shows each check (`{"sent":0,...}` when
+      nobody's due). When no assignments are waiting for a reminder, it
+      doesn't ask The Blue Alliance at all. To stop it, run
+      `select cron.unschedule('scouting-reminders');`.
 7. **Add Match 13's key.** Sign in at
    [match13.com/account](https://www.match13.com/account) and make a key
    described as `Ctrl-Z team app`. Match 13 shows it once, so copy it
