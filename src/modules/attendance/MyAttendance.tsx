@@ -9,7 +9,7 @@ import { dayLabel, teamClock, today } from './time'
 /**
  * Your own points, hours and days, for the dates being counted. Everyone
  * sees this, students included. Nobody changes anything here directly:
- * if Jibble missed some hours, ask for them, and a mentor approves.
+ * if some hours are missing, ask for them, and a mentor approves.
  */
 export function MyAttendance(props: {
   range: { from?: string; to?: string }
@@ -35,7 +35,7 @@ export function MyAttendance(props: {
     return (
       <Panel title="Your attendance">
         <p className="panel-body muted">
-          There's no attendance for you yet. It's matched by your Slack account once you've checked in with Jibble or answered the
+          There's no attendance for you yet. It's matched by your Slack account once you've clocked in or answered the
           attendance poll. If you have and this still shows, ask a mentor.
         </p>
       </Panel>
@@ -55,7 +55,7 @@ export function MyAttendance(props: {
         {asking === null ? (
           <div className="toolbar">
             <button type="button" className="btn btn-sm" onClick={() => setAsking(today())}>Request missing hours</button>
-            <span className="note">Forgot to check out, or Jibble missed you? Ask, and a mentor approves it.</span>
+            <span className="note">Forgot to clock in or out? Ask, and a mentor approves it.</span>
           </div>
         ) : (
           <RequestForm key={asking} person={person} day={asking} onDone={() => setAsking(null)} />
@@ -131,7 +131,7 @@ export function MyAttendance(props: {
   )
 }
 
-/** Asking for missing hours on one day. Leave a time empty when Jibble already has it. */
+/** Asking for missing hours on one day. Leave a time empty when it's already saved. */
 function RequestForm(props: { person: AttendancePerson; day: string; onDone: () => void }) {
   const [day, setDay] = useState(props.day)
   const [inClock, setInClock] = useState('')
@@ -168,7 +168,7 @@ function RequestForm(props: { person: AttendancePerson; day: string; onDone: () 
           <input id="req-out" className="input" type="time" value={outClock} onChange={(e) => setOutClock(e.target.value)} />
         </label>
       </div>
-      <span className="note">Leave a time empty if Jibble already has it: for a forgotten check-out, just fill in when you left.</span>
+      <span className="note">Leave a time empty if it's already saved: for a forgotten clock-out, just fill in when you left.</span>
       <label className="field" htmlFor="req-note">
         What happened
         <input
@@ -177,7 +177,7 @@ function RequestForm(props: { person: AttendancePerson; day: string; onDone: () 
           maxLength={MAX_REQUEST_NOTE}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Forgot to check out, Jibble was down…"
+          placeholder="Forgot to clock out, phone was dead…"
         />
       </label>
       <div className="toolbar">

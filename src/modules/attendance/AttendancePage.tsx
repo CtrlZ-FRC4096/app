@@ -44,7 +44,7 @@ export default function AttendancePage() {
       <PageHead title="Attendance">
         {isMentor(role)
           ? 'Who came, for how long, and the points from both. Choose a name to fix a mistake.'
-          : "Your points and hours, from the Slack poll and your Jibble check-ins. Ask a mentor to fix anything that's wrong."}
+          : "Your points and hours, from the Slack poll and when you clocked in and out. Ask a mentor to fix anything that's wrong."}
       </PageHead>
       <ClockPanel />
       {isMentor(role) && <HereNowPanel />}

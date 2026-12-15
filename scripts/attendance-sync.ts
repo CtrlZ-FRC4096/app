@@ -98,7 +98,7 @@ async function main() {
   const users = parseUsers(await everyPage('users.list', {}, 'members'))
   const messages = await everyPage('conversations.history', { channel, oldest: String(oldest.getTime() / 1000), inclusive: 'true' }, 'messages')
   const payload = syncPayload(users, messages)
-  console.log(`${messages.length} messages: ${payload.checks.length} check-ins and check-outs, ${payload.rsvps.length} poll answers`)
+  console.log(`${messages.length} messages: ${payload.rsvps.length} poll answers (Jibble isn't read anymore)`)
   const times = messages.map((m) => Number((m as { ts?: unknown }).ts)).filter((t) => Number.isFinite(t))
   const oldestMessage = times.length ? new Date(times.reduce((a, b) => Math.min(a, b)) * 1000) : null
   if (oldestMessage) console.log(`The oldest message Slack sent back is from ${oldestMessage.toISOString().slice(0, 10)}.`)
@@ -111,8 +111,8 @@ async function main() {
     const file = join(dir, 'payload.json')
     writeFileSync(file, JSON.stringify(payload))
     const result = psql(`\\set payload \`cat '${file}'\`\nselect row_to_json(s) from private.import_attendance(:'payload'::jsonb) s;\n`)
-    const pulled = JSON.parse(result) as { people_added: number; checks_added: number; rsvps_changed: number }
-    console.log(`Added ${pulled.checks_added} check-ins and check-outs, ${pulled.rsvps_changed} new or changed poll answers, ${pulled.people_added} new people.`)
+    const pulled = JSON.parse(result) as { people_added: number; rsvps_changed: number }
+    console.log(`Added ${pulled.rsvps_changed} new or changed poll answers, ${pulled.people_added} new people.`)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

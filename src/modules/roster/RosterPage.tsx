@@ -36,7 +36,7 @@ export default function RosterPage() {
     <>
       <PageHead title="Roster">
         Who's active this season, and their subteams. Active people have to come to the required Monday meetings (see Attendance).
-        Everyone in attendance (from the Slack channel and Jibble) is listed, with or without an app account, plus students who have
+        Everyone in attendance (from the Slack attendance channel) is listed, with or without an app account, plus students who have
         signed in but aren't in attendance yet. People hidden in Attendance aren't.
       </PageHead>
 
@@ -69,7 +69,7 @@ export default function RosterPage() {
         {shown.length === 0 ? (
           <p className="panel-body muted">
             {roster.length === 0
-              ? 'Nobody yet. People show up here once they check in with Jibble, answer the attendance poll, or sign in to the app.'
+              ? "Nobody yet. People show up here once they're in the Slack attendance channel, clock in, answer the attendance poll, or sign in to the app."
               : 'Nobody matches. Change the search or filters.'}
           </p>
         ) : (

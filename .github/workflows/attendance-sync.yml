@@ -1,6 +1,7 @@
 # Pulls attendance from the Slack attendance channel into the team database
-# once a day, after meetings: Simple Poll answers and Jibble check-ins and check-outs. Points
-# and hours in the app's Attendance tab update from it.
+# once a day, after meetings: poll answers, and who's in the channel and
+# their Slack names. It doesn't read Jibble anymore: check-ins come from the
+# app and the shop kiosk. Points and hours in the app's Attendance tab update from it.
 #
 # Set up once (see src/modules/attendance/README.md): give the Slack app a
 # bot, invite it to the channel, then add SLACK_BOT_TOKEN to the "database"

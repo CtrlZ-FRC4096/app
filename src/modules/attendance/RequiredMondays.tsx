@@ -35,8 +35,8 @@ function Loading(props: { loading: boolean; error: string | null; reload: () => 
 
 /**
  * Mentors and admins: everyone's required Mondays, which Mondays are
- * required, and the absences people sent. Coming means checking in with
- * Jibble that day; an absence sent counts as excused.
+ * required, and the absences people sent. Coming means clocking in that
+ * day (from the app, the kiosk, or Jibble before); an absence sent counts as excused.
  */
 export function RequiredMondaysPanel(props: { range: Range; search: string }) {
   const { meetings, loading, error, reload } = useMondayMeetings(props.range)
@@ -68,7 +68,7 @@ export function RequiredMondaysPanel(props: { range: Range; search: string }) {
       >
         <p className="panel-body note">
           Every Monday meeting on the team calendar is required for the students marked active on the Roster, unless it's marked not
-          required below. Checking in with Jibble counts as coming. An absence someone sends counts as excused. None of
+          required below. Clocking in counts as coming. An absence someone sends counts as excused. None of
           this changes points.
         </p>
         <Loading loading={loading} error={error} reload={reload} />
@@ -296,7 +296,7 @@ export function MyMondays(props: { range: Range }) {
           )}
           {missed.length > 0 && (
             <p className="panel-body note">
-              Were you there, but Jibble missed you? Request the missing hours above instead: a check-in counts as coming.
+              Were you there, but forgot to clock in? Request the missing hours above instead: a check-in counts as coming.
             </p>
           )}
         </>
