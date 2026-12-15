@@ -697,7 +697,7 @@ export interface KioskPerson {
 
 /** The PIN in demo mode, shown on the kiosk's PIN screen there. Not used by the team site. */
 export const DEMO_KIOSK_PIN = '123456'
-const PIN = /^\d{6,12}$/
+const PIN = /^\d{4,12}$/
 
 // The PIN this device remembers, so the kiosk asks only once.
 const kioskPinStore = createStore<string>('attendance-kiosk-pin', 1, () => '', { keepOnReset: true })
@@ -746,11 +746,11 @@ export async function kioskClock(pin: string, personId: string): Promise<Result<
   return result.ok ? ok({ direction, at }) : result
 }
 
-/** Mentors and admins: set or change the kiosk's PIN, 6 to 12 digits. The kiosk asks for the new one. */
+/** Mentors and admins: set or change the kiosk's PIN, 4 to 12 digits. The kiosk asks for the new one. */
 export async function setKioskPin(pin: string): Promise<Result> {
   const me = currentUser()
   if (!me || !isMentor(me.role)) return fail('Only mentors and admins can set the kiosk PIN.')
-  if (!PIN.test(pin)) return fail('Use 6 to 12 digits for the kiosk PIN.')
+  if (!PIN.test(pin)) return fail('Use 4 to 12 digits for the kiosk PIN.')
   if (!isLive) {
     demoPinStore.set({ pin, setAt: new Date().toISOString() })
     return ok(null)

@@ -64,7 +64,7 @@ This is replacing Jibble. Both count the same way while the team switches over.
 For people without their phone: a computer at the shop open to `#/kiosk`
 (`KioskPage.tsx`), the one page in the app that needs no sign-in.
 
-- A mentor sets a **PIN** (6 to 12 digits) under **Shop kiosk** at the bottom
+- A mentor sets a **PIN** (4 to 12 digits) under **Shop kiosk** at the bottom
   of the Attendance tab, opens the link on the shop computer, and types it
   once. That computer remembers it. Changing the PIN makes it ask again.
 - People **tap their name** to clock in, and again to clock out. Marked
@@ -81,6 +81,12 @@ For people without their phone: a computer at the shop open to `#/kiosk`
   After 5 wrong PINs the kiosk locks for 15 minutes; setting the PIN again
   unlocks it.
 - In demo mode the PIN is `123456` until a mentor changes it.
+- **Installing it:** on the kiosk page, use the browser's **Install app** (Chrome,
+  Edge) or **Add to Home Screen** (iPad, Android). It installs as its own app,
+  **Ctrl-Z Kiosk**, that opens straight to the kiosk, full screen, next to the
+  team app (`public/kiosk.webmanifest`, which `index.html` links while the
+  page shows `#/kiosk`). For a computer nobody should leave the kiosk on,
+  start Chrome with `chrome.exe --kiosk https://app.team4096.org/#/kiosk`.
 
 ## The attendance poll in Slack
 

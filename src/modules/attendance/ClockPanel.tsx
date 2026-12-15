@@ -114,7 +114,7 @@ export function KioskSetupPanel() {
         </span>
         <form className="toolbar" onSubmit={save} aria-label="Set the kiosk PIN">
           <label className="field" htmlFor="kiosk-new-pin">
-            {setAt ? 'New PIN' : 'PIN'} (6 to 12 digits)
+            {setAt ? 'New PIN' : 'PIN'} (4 to 12 digits)
             <input
               id="kiosk-new-pin"
               className="input"
@@ -126,7 +126,7 @@ export function KioskSetupPanel() {
               onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
             />
           </label>
-          <button type="submit" className="btn btn-primary" disabled={saving || pin.length < 6}>{saving ? 'Saving…' : setAt ? 'Change PIN' : 'Set PIN'}</button>
+          <button type="submit" className="btn btn-primary" disabled={saving || pin.length < 4}>{saving ? 'Saving…' : setAt ? 'Change PIN' : 'Set PIN'}</button>
         </form>
       </div>
     </Panel>

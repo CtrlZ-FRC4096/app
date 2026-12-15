@@ -19,6 +19,22 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <script>
+      // The shop kiosk (#/kiosk) installs as its own app, "Ctrl-Z Kiosk",
+      // that opens straight to the kiosk: "Install app" or "Add to Home
+      // Screen" reads whichever manifest the page links when you tap it, and
+      // manifest.webmanifest always opens the home page.
+      ;(function () {
+        var link = document.querySelector('link[rel="manifest"]')
+        function pick() {
+          var kiosk = location.hash.indexOf('#/kiosk') === 0
+          link.setAttribute('href', kiosk ? './kiosk.webmanifest' : './manifest.webmanifest')
+          document.title = kiosk ? 'Ctrl-Z Kiosk' : 'Ctrl-Z'
+        }
+        pick()
+        window.addEventListener('hashchange', pick)
+      })()
+    </script>
+    <script>
       // Put the saved colours on the page before anything is drawn, so a dark
       // page never flashes white while the app loads. src/core/theme.ts saves
       // the choice under this name; change both together.
