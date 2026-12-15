@@ -81,6 +81,12 @@ For people without their phone: a computer at the shop open to `#/kiosk`
   After 5 wrong PINs the kiosk locks for 15 minutes; setting the PIN again
   unlocks it.
 - In demo mode the PIN is `123456` until a mentor changes it.
+- **Installing it:** on the kiosk page, use the browser's **Install app** (Chrome,
+  Edge) or **Add to Home Screen** (iPad, Android). It installs as its own app,
+  **Ctrl-Z Kiosk**, that opens straight to the kiosk, full screen, next to the
+  team app (`public/kiosk.webmanifest`, which `index.html` links while the
+  page shows `#/kiosk`). For a computer nobody should leave the kiosk on,
+  start Chrome with `chrome.exe --kiosk https://app.team4096.org/#/kiosk`.
 
 Coming next: the app posting the attendance poll in Slack with buttons, in
 place of Simple Poll.
