@@ -30,18 +30,14 @@ describe('syncPayload', () => {
     { user: 'U0ALEX', text: 'see you tonight', ts: '1768964000.000100' },
   ]
 
-  it('turns channel messages into people, check-ins and answers for the database', () => {
+  it('turns poll answers into people and answers for the database, and leaves Jibble out', () => {
     const payload = syncPayload(users, messages)
-    expect(payload.checks).toEqual([
-      { slack_user_id: 'U0DREW', name: 'Drew Morgan', direction: 'out', at: '2026-01-21T02:40:00.000Z' },
-      { slack_user_id: 'U0DREW', name: 'Drew Morgan', direction: 'in', at: '2026-01-21T00:05:00.000Z' },
-      { slack_user_id: null, name: 'Nobody Known', direction: 'in', at: '2026-01-21T00:06:40.000Z' },
-    ])
+    expect(payload).not.toHaveProperty('checks')
     expect(payload.rsvps).toEqual([
       { slack_user_id: 'U0DREW', day: '2026-01-20', coming: true },
       { slack_user_id: 'U0ALEX', day: '2026-01-20', coming: false },
     ])
-    expect(payload.people).toContainEqual({ slack_user_id: null, name: 'Nobody Known' })
+    expect(payload.people.map((p) => p.name).sort()).toEqual(['Alex Rivera', 'Drew Morgan'])
   })
 
   it('remembers the newest message read, including ordinary messages', () => {

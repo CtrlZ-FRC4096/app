@@ -26,7 +26,7 @@ export function RequestsPanel() {
   return (
     <Panel title="Requests for missing hours" aside={<span className="note">{waiting.length ? `${waiting.length} waiting` : 'None waiting'}</span>}>
       {waiting.length === 0 ? (
-        <p className="panel-body muted">Nothing to approve. When someone asks for hours Jibble missed, it shows here.</p>
+        <p className="panel-body muted">Nothing to approve. When someone asks for missing hours, it shows here.</p>
       ) : (
         <div className="row-list">
           {waiting.map((request) => {
@@ -39,7 +39,7 @@ export function RequestsPanel() {
                   <span className="note">“{request.note}”</span>
                   <br />
                   <span className="note">
-                    Jibble has: {already.length ? already.map((c) => `${c.direction} ${teamClock(c.at)}`).join(', ') : 'nothing that day'}
+                    Already saved: {already.length ? already.map((c) => `${c.direction} ${teamClock(c.at)}`).join(', ') : 'nothing that day'}
                   </span>
                 </span>
                 <span className="toolbar" style={{ marginLeft: 'auto' }}>

@@ -6,6 +6,11 @@
  * payload here, and hands the payload to the database function
  * private.import_attendance, which adds only what's new. The rules are the
  * same as importing an export by hand (resolve() in slack-export.ts).
+ *
+ * It no longer reads Jibble: people clock in with the app and the shop kiosk
+ * now, which save straight to the database. Jibble check-ins already pulled
+ * stay. Importing an export on the Import tab still reads Jibble, for old
+ * history.
  */
 import { parseDay, resolve, type SlackUser } from './slack-export'
 
@@ -13,13 +18,13 @@ export interface SyncPayload {
   /** The newest message read, so the next pull can start a little before it. */
   newest_message_at: string | null
   people: { slack_user_id: string | null; name: string }[]
-  checks: { slack_user_id: string | null; name: string; direction: 'in' | 'out'; at: string }[]
   rsvps: { slack_user_id: string; day: string; coming: boolean }[]
 }
 
 /** Build the payload from Slack's member list and the channel's messages. */
 export function syncPayload(users: SlackUser[], messages: unknown[]): SyncPayload {
-  const found = resolve(users, [parseDay(messages)])
+  // Poll answers only: Jibble's check-ins are left out.
+  const found = resolve(users, [{ ...parseDay(messages), checks: [] }])
   const person = (key: string) => found.people.get(key)!
   const times = messages
     .map((m) => Number((m as { ts?: unknown }).ts))
@@ -27,7 +32,6 @@ export function syncPayload(users: SlackUser[], messages: unknown[]): SyncPayloa
   return {
     newest_message_at: times.length ? new Date(Math.max(...times) * 1000).toISOString() : null,
     people: [...found.people.values()],
-    checks: found.checks.map((c) => ({ ...person(c.key), direction: c.direction, at: c.at })),
     rsvps: found.rsvps.map((r) => ({ slack_user_id: person(r.key).slack_user_id!, day: r.day, coming: r.coming })),
   }
 }

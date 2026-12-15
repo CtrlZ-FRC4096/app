@@ -7,7 +7,7 @@ Who said they'd come, when they checked in and out, and attendance points.
   matched by Slack account, so someone added by name only (a Jibble name
   that matched no Slack account) sees nothing until a mentor fixes it. The
   home page tile shows their points and hours this period.
-- **Requests for missing hours.** Anyone can ask for hours Jibble missed,
+- **Requests for missing hours.** Anyone can ask for hours that are missing,
   from their own attendance: a forgotten check-out, or a whole session they
   didn't check in for, with a note. Mentors and admins see the requests at
   the bottom of the tab and approve or decline them, and the home page
@@ -32,9 +32,12 @@ export into an Excel workbook). It works the same way:
 - **RSVPs** come from the attendance poll in the attendance channel: the app's own (see below), or Simple Poll before it. Votes for
   the first option (:one:) mean yes; any other option means no. The last
   poll posted on a day counts.
-- **Check-ins and check-outs** come from Jibble's "jibbled in / jibbled out"
-  messages. Names are matched to Slack accounts: exactly, then by first two
-  words, then by the closest similar name (like `difflib`).
+- **Check-ins and check-outs** come from clocking in with the app or the
+  shop kiosk (below). Before that they came from Jibble's "jibbled in /
+  jibbled out" messages, which are kept. The nightly pull doesn't read
+  Jibble anymore; importing a Slack export still does, matching names to
+  Slack accounts: exactly, then by first two words, then by the closest
+  similar name (like `difflib`).
 - **Hours** pair each check-in with the next check-out. A double check-in is
   ignored. Someone who never checks out gets no hours that day until a
   mentor adds the check-out.
@@ -51,7 +54,7 @@ Days and times are in Central time, whatever the computer's time zone.
 
 ## Clocking in from the app
 
-This is replacing Jibble. Both count the same way while the team switches over.
+This replaced Jibble, and counts the same way Jibble check-ins did.
 
 - **Clock in / Clock out** at the top of the tab, for everyone. Tap when you
   get to the shop and again when you leave. The database sets the time to
@@ -202,8 +205,8 @@ nightly pull and deploys. Never paste the secrets anywhere else.
 
 Once set up, the **Pull attendance from Slack** workflow reads the
 attendance channel once a day, late in the evening after meetings, and adds
-anything new: poll answers and
-Jibble check-ins and check-outs. It also reads who's in the channel, adds
+anything new: poll answers. It doesn't read Jibble's check-ins anymore
+(`syncPayload()` in `sync.ts` leaves them out). It also reads who's in the channel, adds
 anyone missing, and updates everyone's name from Slack
 (`private.sync_attendance_members`, from `..._attendance_slack_members.sql`). Nobody has to export Slack. The tab shows
 when the last pull ran, and mentors see a warning on the home page once a
@@ -260,8 +263,8 @@ replaces the absence Google Form and reading the Slack channel by hand.
   database. Mentors and admins can mark one **not required** (a holiday
   still on the calendar, say) with an optional reason, and make it required
   again. Those are kept in `attendance_not_required`.
-- **Coming** means checking in with Jibble that day (any check-in that
-  isn't ignored), however long they stayed.
+- **Coming** means clocking in that day (from the app, the kiosk, or
+  Jibble before; any check-in that isn't ignored), however long they stayed.
 - **"I can't make it":** under Your attendance, students and student
   leaders see the required Mondays in the next 4 weeks and say they can't
   make one, with a reason. Mentors and admins don't: the Mondays aren't
@@ -314,5 +317,4 @@ daily pull runs this code with the database password and the Slack token.
 
 ## Next
 
-See issue #13: checking in from the app instead of Jibble, and letting
-students see their own points.
+See issue #13 for what's left from the original plan.
