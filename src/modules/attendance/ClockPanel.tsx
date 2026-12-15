@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { plural } from '../../core/format'
 import { toast } from '../../core/toast'
 import { Panel } from '../../core/ui'
-import { clock, clockEveryoneOut, useMyClock, useWhosHere } from './data'
-import { teamClock } from './time'
+import { clock, clockEveryoneOut, kioskPinSetAt, setKioskPin, useMyClock, useWhosHere } from './data'
+import { ago, teamClock } from './time'
 
 /**
  * Clocking yourself in and out at a meeting. Everyone sees this. It's the
@@ -70,6 +70,65 @@ export function HereNowPanel() {
           ))}
         </div>
       )}
+    </Panel>
+  )
+}
+
+/**
+ * Mentors and admins: the shop kiosk's link, and setting its PIN. Anyone
+ * with the link and the PIN can clock people in and out, and nothing else.
+ */
+export function KioskSetupPanel() {
+  const [setAt, setSetAt] = useState<string | null | undefined>(undefined)
+  const [pin, setPin] = useState('')
+  const [saving, setSaving] = useState(false)
+  const link = typeof location === 'undefined' ? '#/kiosk' : `${location.origin}${location.pathname}#/kiosk`
+
+  useEffect(() => {
+    void kioskPinSetAt().then((result) => setSetAt(result.ok ? result.value : null))
+  }, [])
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setSaving(true)
+    const result = await setKioskPin(pin)
+    setSaving(false)
+    if (!result.ok) {
+      toast(result.error)
+      return
+    }
+    setPin('')
+    setSetAt(new Date().toISOString())
+    toast('Kiosk PIN saved. The shop computer will ask for the new one.')
+  }
+
+  return (
+    <Panel title="Shop kiosk">
+      <div className="panel-body" style={{ display: 'grid', gap: 12 }}>
+        <span>
+          Open <a href={link} style={{ overflowWrap: 'anywhere' }}>{link}</a> on the shop computer and enter the PIN once. People tap their
+          name there to clock in and out, without their phone or signing in.
+        </span>
+        <span className="note">
+          {setAt === undefined ? 'Checking the PIN…' : setAt ? `PIN last set ${ago(setAt)}. Anyone with the link and the PIN can clock people in and out, so keep it to the shop.` : "There's no PIN yet: set one to turn the kiosk on."}
+        </span>
+        <form className="toolbar" onSubmit={save} aria-label="Set the kiosk PIN">
+          <label className="field" htmlFor="kiosk-new-pin">
+            {setAt ? 'New PIN' : 'PIN'} (6 to 12 digits)
+            <input
+              id="kiosk-new-pin"
+              className="input"
+              type="password"
+              inputMode="numeric"
+              autoComplete="new-password"
+              maxLength={12}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+            />
+          </label>
+          <button type="submit" className="btn btn-primary" disabled={saving || pin.length < 6}>{saving ? 'Saving…' : setAt ? 'Change PIN' : 'Set PIN'}</button>
+        </form>
+      </div>
     </Panel>
   )
 }

@@ -15,7 +15,7 @@ import { getCalendarEvents } from '../../core/calendar'
 import { createTable, fail, ok, type Fields, type Result, type Row } from '../../core/table'
 import { createStore, useStore } from '../../core/store'
 import { DEMO_PEOPLE } from '../../core/demo'
-import { isLive } from '../../core/supabase'
+import { isLive, supabase } from '../../core/supabase'
 import { membersTable, type Member } from '../../core/members'
 import { isMentor, type Role } from '../../core/roles'
 import { currentUser, useSession } from '../../core/session'
@@ -30,7 +30,7 @@ import {
 } from './required'
 import { ago, dayLabel, teamClock, teamDay, teamInstant, today } from './time'
 import { nameKey, resolve, slackKey, type ParsedDay, type SlackUser } from './slack-export'
-import { useActiveRosterIds } from '../roster/data'
+import { activeRosterIds, studentsTable, useActiveRosterIds } from '../roster/data'
 
 export interface AttendancePerson extends Row {
   slack_user_id: string | null
@@ -45,8 +45,8 @@ export interface AttendanceCheck extends Row {
   direction: 'in' | 'out'
   /** ISO instant. */
   at: string
-  /** From Jibble's Slack messages, added by a mentor, or clocked in from the app. */
-  source: 'jibble' | 'manual' | 'app'
+  /** From Jibble's Slack messages, added by a mentor, or clocked in from the app or the shop kiosk. */
+  source: 'jibble' | 'manual' | 'app' | 'kiosk'
   /** An imported check a mentor has ignored. Kept so importing again doesn't bring it back. */
   ignored: boolean
   created_by: string | null
@@ -679,6 +679,91 @@ export async function clockEveryoneOut(): Promise<Result<number>> {
   const at = new Date().toISOString()
   const result = await checksTable.insertMany(here.map(({ person }) => ({ person_id: person.id, direction: 'out' as const, at, source: 'app' as const, ignored: false })))
   return result.ok ? ok(here.length) : result
+}
+
+// ---------------------------------------------------------------------------
+// The shop kiosk (KioskPage.tsx, at #/kiosk): a computer at the shop where
+// people tap their name to clock in and out, with no sign-in. A PIN a
+// mentor sets protects it. In the team database, two functions check the
+// PIN and do the work (see ..._attendance_kiosk.sql); demo mode does the
+// same here, with the PIN DEMO_KIOSK_PIN until a mentor changes it.
+
+export interface KioskPerson {
+  id: string
+  name: string
+  /** When they clocked in, if they're here now. */
+  here_since: string | null
+}
+
+/** The PIN in demo mode, shown on the kiosk's PIN screen there. Not used by the team site. */
+export const DEMO_KIOSK_PIN = '123456'
+const PIN = /^\d{6,12}$/
+
+// The PIN this device remembers, so the kiosk asks only once.
+const kioskPinStore = createStore<string>('attendance-kiosk-pin', 1, () => '', { keepOnReset: true })
+// Demo mode's PIN, as a mentor set it.
+const demoPinStore = createStore<{ pin: string; setAt: string | null }>('attendance-kiosk-demo-pin', 1, () => ({ pin: DEMO_KIOSK_PIN, setAt: null }))
+
+export function useKioskPin(): [string, (pin: string) => void] {
+  return [useStore(kioskPinStore), kioskPinStore.set]
+}
+
+/** Who the kiosk lists: people active on the Roster, or until anyone is, everyone not hidden. Same as the database. */
+export function kioskPeople(people: AttendancePerson[], active: Set<string>): AttendancePerson[] {
+  return people.filter((p) => !p.hidden && (active.size === 0 || active.has(p.id))).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function demoKioskPeople(): AttendancePerson[] {
+  return kioskPeople(peopleTable.rows(), activeRosterIds(studentsTable.rows()))
+}
+
+/** Ask the team database to run one of the kiosk's functions. They answer { ok, error } themselves. */
+async function kioskCall<T>(name: string, args: Record<string, unknown>): Promise<Result<T>> {
+  const { data, error } = await supabase!.rpc(name, args)
+  if (error) return fail("Couldn't reach the team database. Check the shop's internet and try again.")
+  const answer = data as { ok: boolean; error?: string } & T
+  return answer.ok ? ok(answer) : fail(answer.error ?? 'Something went wrong. Try again.')
+}
+
+/** Everyone on the kiosk, and whether they're here now. Checks the PIN. */
+export async function kioskList(pin: string): Promise<Result<KioskPerson[]>> {
+  if (isLive) {
+    const result = await kioskCall<{ people: KioskPerson[] }>('kiosk_list', { pin })
+    return result.ok ? ok(result.value.people) : result
+  }
+  if (pin !== demoPinStore.get().pin) return fail('Wrong PIN.')
+  return ok(demoKioskPeople().map((p) => ({ id: p.id, name: p.name, here_since: clockState(checksTable.rows(), p.id).since })))
+}
+
+/** Clock someone in from the kiosk, or out if they're here. Says which. */
+export async function kioskClock(pin: string, personId: string): Promise<Result<{ direction: 'in' | 'out'; at: string }>> {
+  if (isLive) return kioskCall('kiosk_clock', { pin, person: personId })
+  if (pin !== demoPinStore.get().pin) return fail('Wrong PIN.')
+  if (!demoKioskPeople().some((p) => p.id === personId)) return fail("That name isn't on the kiosk. Ask a mentor.")
+  const direction = clockState(checksTable.rows(), personId).here ? 'out' : 'in'
+  const at = new Date().toISOString()
+  const result = await checksTable.insert({ person_id: personId, direction, at, source: 'kiosk', ignored: false })
+  return result.ok ? ok({ direction, at }) : result
+}
+
+/** Mentors and admins: set or change the kiosk's PIN, 6 to 12 digits. The kiosk asks for the new one. */
+export async function setKioskPin(pin: string): Promise<Result> {
+  const me = currentUser()
+  if (!me || !isMentor(me.role)) return fail('Only mentors and admins can set the kiosk PIN.')
+  if (!PIN.test(pin)) return fail('Use 6 to 12 digits for the kiosk PIN.')
+  if (!isLive) {
+    demoPinStore.set({ pin, setAt: new Date().toISOString() })
+    return ok(null)
+  }
+  const { error } = await supabase!.rpc('set_kiosk_pin', { pin })
+  return error ? fail(error.message || "Couldn't save the PIN. Try again.") : ok(null)
+}
+
+/** Mentors and admins: when the kiosk PIN was last set, or null if never. Demo mode always has one. */
+export async function kioskPinSetAt(): Promise<Result<string | null>> {
+  if (!isLive) return ok(demoPinStore.get().setAt ?? DEMO_CREATED)
+  const { data, error } = await supabase!.rpc('kiosk_pin_set_at')
+  return error ? fail("Couldn't check the kiosk PIN.") : ok((data as string | null) ?? null)
 }
 
 // ---------------------------------------------------------------------------

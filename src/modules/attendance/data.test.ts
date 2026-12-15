@@ -11,6 +11,11 @@ import {
   clock,
   clockEveryoneOut,
   clockState,
+  DEMO_KIOSK_PIN,
+  kioskClock,
+  kioskList,
+  kioskPeople,
+  setKioskPin,
   whosHere,
   cancelRequest,
   demoMondayEvents,
@@ -490,5 +495,40 @@ describe('clocking in from the app', () => {
     await expect(clockEveryoneOut()).resolves.toEqual({ ok: true, value: here })
     expect(whosHere(peopleTable.rows(), checksTable.rows())).toEqual([])
     await expect(clockEveryoneOut()).resolves.toEqual({ ok: true, value: 0 })
+  })
+})
+
+describe('the shop kiosk', () => {
+  afterEach(() => setDemoRole('student'))
+
+  it('lists people active on the Roster, or everyone not hidden until anyone is, A to Z', () => {
+    const people = peopleTable.rows()
+    const names = (active: string[]) => kioskPeople(people, new Set(active.map((n) => person(n).id))).map((p) => p.name)
+    expect(names([])).not.toContain('Pat Chen')
+    expect(names([])).toEqual([...names([])].sort())
+    expect(names(['Sam Ortiz', 'Alex Rivera'])).toEqual(['Alex Rivera', 'Sam Ortiz'])
+  })
+
+  it('clocks someone in and out with the PIN, and nothing without it', async () => {
+    const quinn = person('Quinn Patel').id
+    await expect(kioskList('000000')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('Wrong PIN') })
+    await expect(kioskClock('000000', quinn)).resolves.toMatchObject({ ok: false })
+    await expect(kioskClock(DEMO_KIOSK_PIN, quinn)).resolves.toMatchObject({ ok: true, value: { direction: 'in' } })
+    const listed = await kioskList(DEMO_KIOSK_PIN)
+    expect(listed.ok && listed.value.find((p) => p.id === quinn)?.here_since).toBeTruthy()
+    await expect(kioskClock(DEMO_KIOSK_PIN, quinn)).resolves.toMatchObject({ ok: true, value: { direction: 'out' } })
+    expect(checksTable.rows().filter((c) => c.person_id === quinn && c.source === 'kiosk')).toHaveLength(2)
+  })
+
+  it('lets only mentors and admins set the PIN, with 6 to 12 digits, and the old one stops working', async () => {
+    await expect(setKioskPin('24681357')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('mentors') })
+    setDemoRole('mentor')
+    for (const bad of ['12345', '1234567890123', '12ab56']) {
+      await expect(setKioskPin(bad), bad).resolves.toMatchObject({ ok: false, error: expect.stringContaining('6 to 12 digits') })
+    }
+    await expect(setKioskPin('24681357')).resolves.toEqual({ ok: true, value: null })
+    await expect(kioskList(DEMO_KIOSK_PIN)).resolves.toMatchObject({ ok: false })
+    await expect(kioskList('24681357')).resolves.toMatchObject({ ok: true })
+    await setKioskPin(DEMO_KIOSK_PIN)
   })
 })

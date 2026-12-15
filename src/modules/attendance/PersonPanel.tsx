@@ -103,7 +103,7 @@ export function PersonPanel(props: { row: Report<AttendancePerson>['rows'][numbe
                         {checksOn(checks, person.id, d).map((check) => (
                           <span key={check.id} className={check.ignored ? 'check-ignored' : ''}>
                             {check.direction === 'in' ? 'In' : 'Out'} {teamClock(check.at)}
-                            {check.source === 'manual' && <span className="note"> (by hand)</span>}{check.source === 'app' && <span className="note"> (app)</span>}{' '}
+                            {check.source === 'manual' && <span className="note"> (by hand)</span>}{(check.source === 'app' || check.source === 'kiosk') && <span className="note"> ({check.source})</span>}{' '}
                             {check.ignored ? (
                               <button type="button" className="link-btn" onClick={() => void run(restoreCheck(check), 'Counted again.')}>Count it</button>
                             ) : (
