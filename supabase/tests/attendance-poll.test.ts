@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'
-import { answerText, fromSlack, isPollEvent, meetingOn, NO, pollMessage, postRequest, readAnswer, startOfTeamDay, teamDay, testAnswerText, testPollWithCounts, YES } from '../functions/attendance-poll/poll.ts'
+import { answerText, fromSlack, isPollEvent, meetingOn, messageLink, movedMessage, NO, pollMessage, postRequest, readAnswer, reminderDue, startOfTeamDay, tooEarlyToPost, teamDay, testAnswerText, YES } from '../functions/attendance-poll/poll.ts'
 
 const db = setUpTestDatabase()
 const DAY = '2026-01-13'
@@ -86,13 +86,13 @@ describe('reading a tap on the poll', () => {
     })
 
   it('reads Yes and No, with who tapped and which day', () => {
-    expect(readAnswer(tap(YES))).toEqual({ user: 'U0RILEY', name: 'riley', day: DAY, coming: true, responseUrl: 'https://hooks.slack.com/actions/T0/1/abc', channel: 'C0ATTEND', ts: '1.2', test: false, blocks: [] })
+    expect(readAnswer(tap(YES))).toEqual({ user: 'U0RILEY', name: 'riley', day: DAY, coming: true, responseUrl: 'https://hooks.slack.com/actions/T0/1/abc', test: false })
     expect(readAnswer(tap(NO))?.coming).toBe(false)
   })
 
   it('knows a tap on a test poll, which saves nothing', () => {
     const test = form({ type: 'block_actions', user: { id: 'U0RILEY' }, actions: [{ action_id: YES, value: `test:${DAY}` }], message: { ts: '1.2', blocks: [{ type: 'section' }] } })
-    expect(readAnswer(test)).toMatchObject({ day: DAY, test: true, coming: true, blocks: [{ type: 'section' }] })
+    expect(readAnswer(test)).toMatchObject({ day: DAY, test: true, coming: true })
     expect(readAnswer(form({ type: 'block_actions', user: { id: 'U0RILEY' }, actions: [{ action_id: YES, value: 'test:soon' }] }))).toBeNull()
   })
 
@@ -147,12 +147,48 @@ describe('the poll', () => {
     expect(startOfTeamDay('2026-07-13').toISOString()).toBe('2026-07-13T05:00:00.000Z')
   })
 
-  it('asks about the meeting, with Yes and No buttons for the day and the counts', () => {
-    const message = pollMessage({ day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false }, { yes: 12, no: 3 })
+  it("asks about the meeting, with Yes and No buttons for the day, and doesn't say how many are coming", () => {
+    const message = pollMessage({ day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false })
     expect(message.text).toBe('Coming to Shop today? Tuesday, Jan 13 at 6:00 PM')
-    expect(pollMessage({ day: '2026-01-10', title: 'Kickoff', starts_at: '2026-01-10T06:00:00Z', all_day: true }, { yes: 0, no: 0 }).text).toBe('Coming to Kickoff today? Saturday, Jan 10')
+    expect(pollMessage({ day: '2026-01-10', title: 'Kickoff', starts_at: '2026-01-10T06:00:00Z', all_day: true }).text).toBe('Coming to Kickoff today? Saturday, Jan 10')
     expect(JSON.stringify(message.blocks)).toContain(`"action_id":"${YES}","value":"${DAY}"`)
-    expect(JSON.stringify(message.blocks)).toContain('12 coming · 3 can')
+    expect(JSON.stringify(message.blocks)).not.toMatch(/\d+ coming/)
+  })
+
+  it('reminds everyone with the same poll and @channel', () => {
+    const poll = { day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false }
+    const reminder = pollMessage(poll, 'reminder')
+    expect(reminder.text).toBe('<!channel> Reminder: Coming to Shop today? Tuesday, Jan 13 at 6:00 PM')
+    expect(JSON.stringify(reminder.blocks)).toContain(`"value":"${DAY}"`)
+    expect(pollMessage(poll).text).not.toContain('<!channel>')
+    // The morning poll then links to it, with no buttons left to tap.
+    const moved = movedMessage(poll, messageLink('C0ATTEND', '1700000000.123456'))
+    expect(moved.text).toContain('<https://slack.com/archives/C0ATTEND/p1700000000123456|')
+    expect(JSON.stringify(moved.blocks)).not.toContain('button')
+  })
+
+  it('posts reminders at 8 AM and 2 hours before the meeting (noon if all day), each once, and the poll from 7 AM', () => {
+    // Central time is UTC-6 in January. A 6 PM Shop (00:00 UTC) whose poll went out at 7 AM (13:00 UTC).
+    const shop = { day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false, created_at: '2026-01-13T13:00:00Z', reminders_sent: 0 }
+    const kickoff = { day: '2026-01-10', title: 'Kickoff', starts_at: '2026-01-10T06:00:00Z', all_day: true, created_at: '2026-01-10T13:00:00Z', reminders_sent: 0 }
+    const morning = { ...shop, starts_at: '2026-01-13T16:00:00Z' } // a 10 AM meeting
+    // [poll, time, how many reminders should be out if one is due now, or null]
+    const cases: [object, string, number | null][] = [
+      [shop, '2026-01-13T13:30:00Z', null], // 7:30 AM
+      [shop, '2026-01-13T14:00:00Z', 1], // 8 AM
+      [{ ...shop, reminders_sent: 1 }, '2026-01-13T14:30:00Z', null], // 8:30 AM, sent
+      [{ ...shop, reminders_sent: 1 }, '2026-01-13T22:00:00Z', 2], // 4 PM
+      [{ ...shop, reminders_sent: 2 }, '2026-01-13T23:00:00Z', null], // 5 PM, both sent
+      [shop, '2026-01-13T22:30:00Z', 2], // missed 8 AM: just the 4 PM one
+      [{ ...shop, reminders_sent: 1 }, '2026-01-14T00:00:00Z', null], // started
+      [{ ...shop, created_at: '2026-01-13T22:15:00Z' }, '2026-01-13T22:30:00Z', null], // poll posted at 4:15 PM: fresh, no ping
+      [morning, '2026-01-13T14:00:00Z', 1], // 10 AM meeting: 8 AM only
+      [{ ...morning, reminders_sent: 1 }, '2026-01-13T15:30:00Z', null],
+      [{ ...kickoff, reminders_sent: 1 }, '2026-01-10T18:00:00Z', 2], // Kickoff at noon
+      [kickoff, '2026-01-11T06:00:00Z', null], // the next day
+    ]
+    for (const [poll, now, due] of cases) expect(reminderDue(poll as Parameters<typeof reminderDue>[0], Date.parse(now)), `${JSON.stringify(poll)} at ${now}`).toBe(due)
+    expect([tooEarlyToPost(DAY, Date.parse('2026-01-13T12:30:00Z')), tooEarlyToPost(DAY, Date.parse('2026-01-13T13:00:00Z'))]).toEqual([true, false])
   })
 
   it('tells people their answer was saved, kept, or too late', () => {
@@ -174,16 +210,13 @@ describe('the poll', () => {
     for (const [body, expected] of cases) expect(postRequest(body), JSON.stringify(body)).toEqual(expected)
   })
 
-  it("marks a test poll's buttons and says it saves nothing, then shows a tap and says so", () => {
+  it("marks a test poll's buttons and says it saves nothing, and says so when tapped", () => {
     const poll = { day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false }
-    const message = pollMessage(poll, { yes: 0, no: 0 }, true)
+    const message = pollMessage(poll, 'test')
     expect(message.text).toMatch(/^Test: Coming to Shop today\?/)
     expect(JSON.stringify(message.blocks)).toContain(`"value":"test:${DAY}"`)
     expect(JSON.stringify(message.blocks)).toContain('saves nothing')
-    expect(JSON.stringify(pollMessage(poll, { yes: 0, no: 0 }).blocks)).not.toContain('test:')
-    const tapped = testPollWithCounts(message.blocks, { yes: 1, no: 0 })
-    expect(JSON.stringify(tapped)).toContain('1 coming · 0 can')
-    expect(tapped.slice(0, 2)).toEqual(message.blocks.slice(0, 2))
+    expect(JSON.stringify(pollMessage(poll).blocks)).not.toContain('test:')
     expect(testAnswerText(false)).toMatch(/tapped No.*Nothing was saved/)
   })
 })
