@@ -21,7 +21,7 @@ import { isMentor, type Role } from '../../core/roles'
 import { currentUser, useSession } from '../../core/session'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
-import { BASE_POINTS, buildReport, type DayRecord, type PersonReport, type Report } from './points'
+import { BASE_POINTS, buildReport, sessions, type DayRecord, type PersonReport, type Report } from './points'
 import { countRange, type CountRange, type Counting, type Period } from './periods'
 import { checkRequest, type HoursRequestInput, type RequestStatus } from './requests'
 import {
@@ -45,7 +45,8 @@ export interface AttendanceCheck extends Row {
   direction: 'in' | 'out'
   /** ISO instant. */
   at: string
-  source: 'jibble' | 'manual'
+  /** From Jibble's Slack messages, added by a mentor, or clocked in from the app. */
+  source: 'jibble' | 'manual' | 'app'
   /** An imported check a mentor has ignored. Kept so importing again doesn't bring it back. */
   ignored: boolean
   created_by: string | null
@@ -605,6 +606,79 @@ export async function setMondayRequired(day: string, required: boolean, reason =
   if (text.length > MAX_NOT_REQUIRED_REASON) return fail(`Keep the reason under ${MAX_NOT_REQUIRED_REASON} characters.`)
   const result = await notRequiredTable.insert({ day, reason: text })
   return result.ok ? ok(null) : result
+}
+
+// ---------------------------------------------------------------------------
+// Clocking in and out from the app, instead of Jibble. Anyone clocks
+// themselves in and out; the database sets the time to now. Mentors see
+// who's here and clock everyone out at the end of the night.
+
+/**
+ * Whether someone is here right now: they clocked in today (Central time)
+ * and haven't clocked out since. `since` is when they clocked in. Ignored
+ * check-ins don't count, and a double tap counts once, as for hours.
+ */
+export function clockState(checks: AttendanceCheck[], personId: string, now = new Date()): { here: boolean; since: string | null } {
+  const day = teamDay(now.toISOString())
+  const todays = checks.filter((c) => c.person_id === personId && !c.ignored && teamDay(c.at) === day)
+  const last = sessions(todays).pop()
+  return last && last.out === null ? { here: true, since: last.in } : { here: false, since: null }
+}
+
+/** Everyone clocked in right now, longest here first. */
+export function whosHere(people: AttendancePerson[], checks: AttendanceCheck[], now = new Date()): { person: AttendancePerson; since: string }[] {
+  return people
+    .map((person) => ({ person, ...clockState(checks, person.id, now) }))
+    .filter((p) => p.here)
+    .map(({ person, since }) => ({ person, since: since! }))
+    .sort((a, b) => a.since.localeCompare(b.since) || a.person.name.localeCompare(b.person.name))
+}
+
+/** Whether you're clocked in right now, and your attendance row (null until your first time). */
+export function useMyClock(): { person: AttendancePerson | null; here: boolean; since: string | null } {
+  const { id } = useSession()
+  const { people, checks } = useAttendance()
+  const members = membersTable.useRows()
+  const person = findMyPerson(people, members, id)
+  return { person, ...(person ? clockState(checks, person.id) : { here: false, since: null }) }
+}
+
+/** Mentors and admins: everyone clocked in right now. */
+export function useWhosHere(): { person: AttendancePerson; since: string }[] {
+  const { people, checks } = useAttendance()
+  return useMemo(() => whosHere(people, checks), [people, checks])
+}
+
+/** Your attendance row, adding it (matched to your Slack account) the first time you clock in. */
+async function myPersonOrNew(): Promise<Result<AttendancePerson>> {
+  const me = currentUser()
+  const member = me && membersTable.rows().find((m) => m.id === me.id)
+  if (!member) return fail("Couldn't find your account. Reload the app and try again.")
+  const person = findMyPerson(peopleTable.rows(), membersTable.rows(), member.id)
+  if (person) return ok(person)
+  return peopleTable.insert({ slack_user_id: member.slack_user_id, name: member.name, hidden: false })
+}
+
+/** Clock yourself in (`'in'`) or out (`'out'`), now. */
+export async function clock(direction: 'in' | 'out'): Promise<Result<AttendanceCheck>> {
+  const person = await myPersonOrNew()
+  if (!person.ok) return person
+  const { here } = clockState(checksTable.rows(), person.value.id)
+  if (direction === 'in' && here) return fail("You're already clocked in.")
+  if (direction === 'out' && !here) return fail("You're not clocked in today.")
+  // The team database sets the time to now itself, whatever this says.
+  return checksTable.insert({ person_id: person.value.id, direction, at: new Date().toISOString(), source: 'app', ignored: false })
+}
+
+/** Mentors and admins: clock out everyone still here, at the end of the night. Says how many. */
+export async function clockEveryoneOut(): Promise<Result<number>> {
+  const me = currentUser()
+  if (!me || !isMentor(me.role)) return fail('Only mentors and admins can clock everyone out.')
+  const here = whosHere(peopleTable.rows(), checksTable.rows())
+  if (here.length === 0) return ok(0)
+  const at = new Date().toISOString()
+  const result = await checksTable.insertMany(here.map(({ person }) => ({ person_id: person.id, direction: 'out' as const, at, source: 'app' as const, ignored: false })))
+  return result.ok ? ok(here.length) : result
 }
 
 // ---------------------------------------------------------------------------

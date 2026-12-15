@@ -41,6 +41,28 @@ export into an Excel workbook). It works the same way:
 
 Days and times are in Central time, whatever the computer's time zone.
 
+## Clocking in from the app
+
+This is replacing Jibble. Both count the same way while the team switches over.
+
+- **Clock in / Clock out** at the top of the tab, for everyone. Tap when you
+  get to the shop and again when you leave. The database sets the time to
+  now, whatever the phone says, so nobody can clock in for earlier. Someone
+  with no attendance yet gets their row (matched to their Slack account) the
+  first time they clock in.
+- **Here now**, for mentors and admins: who's clocked in, and since when.
+  **Clock everyone out** at the end of the night clocks them all out at once,
+  so nobody loses their hours for forgetting.
+- It's the honor system: people can clock in from anywhere. Mentors ignore a
+  wrong check-in the same way as a Jibble one (choose the name).
+- Check-ins from the app are marked `source = 'app'`. People can only add
+  their own, never change or remove them (`..._attendance_clock_in.sql`,
+  tested in `supabase/tests/attendance-clock-in.test.ts`).
+
+Coming next: a kiosk on a shop computer for people without their phone, and
+the app posting the attendance poll in Slack with buttons, in place of Simple
+Poll.
+
 ## Using it
 
 1. **Import**: a workspace admin exports Slack, unzips it, and a mentor
@@ -159,7 +181,7 @@ Jan 19 is marked not required) and the next few Mondays from today.
 | `time.ts` | Central-time days and times |
 | `required.ts` | Required Mondays: which Mondays count, and who came, was excused or missed |
 | `data.ts` | The tables, importing, fixes, periods, required Mondays and CSV |
-| `AttendancePage.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
+| `AttendancePage.tsx`, `ClockPanel.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
 
 Tables: `attendance_people`, `attendance_checks`, `attendance_rsvps`
 (`supabase/migrations/..._attendance.sql`), and `attendance_syncs` with the
