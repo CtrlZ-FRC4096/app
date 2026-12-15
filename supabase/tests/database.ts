@@ -96,7 +96,7 @@ export class TestDatabase {
    */
   private async makeEmptySql(): Promise<string> {
     const app = await this.sql<{ name: string }>("select format('%I.%I', schemaname, tablename) as name from pg_tables where schemaname = 'public'")
-    const tables = new Set(['auth.users', 'private.settings', ...app.map((t) => t.name)])
+    const tables = new Set(['auth.users', 'private.settings', 'net.http_requests', 'vault.decrypted_secrets', ...app.map((t) => t.name)])
     for (;;) {
       const pointing = await this.sql<{ name: string }>(
         `select distinct format('%I.%I', n.nspname, c.relname) as name
@@ -127,6 +127,18 @@ export class TestDatabase {
     const claims = JSON.stringify(person ? { sub: person, role } : { role })
     return this.db.transaction(async (tx) => {
       await tx.query(`select set_config('role', $1, true), set_config('request.jwt.claims', $2, true)`, [role, claims])
+      return (await tx.query<T>(query, params)).rows
+    })
+  }
+
+  /**
+   * Run SQL as a server function using Supabase's secret key: the
+   * service_role role, which skips permission rules but only has the
+   * table and function grants migrations give it.
+   */
+  async asServer<T = Record<string, unknown>>(query: string, params: Params = []): Promise<T[]> {
+    return this.db.transaction(async (tx) => {
+      await tx.query(`select set_config('role', 'service_role', true), set_config('request.jwt.claims', '{"role":"service_role"}', true)`)
       return (await tx.query<T>(query, params)).rows
     })
   }

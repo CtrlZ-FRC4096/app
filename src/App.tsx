@@ -22,10 +22,25 @@ const CONTRIBUTING = 'https://github.com/CtrlZ-FRC4096/app/blob/main/CONTRIBUTIN
 // gone because a new version went live, loadPage reloads to get it.
 const pages = new Map(modules.map((m) => [m.id, lazy(loadPage(m.load))]))
 
+// The shop kiosk (src/modules/attendance/KioskPage.tsx) is the one page that
+// opens without signing in: the database checks its PIN instead.
+const KioskPage = lazy(loadPage(() => import('./modules/attendance/KioskPage')))
+
 export default function App() {
   const signIn = useSignIn()
+  const route = useRoute()
   let body: ReactNode
-  if (signIn.status === 'checking') body = <Frame><Checking /></Frame>
+  if (route.id === 'kiosk') {
+    body = (
+      <Frame>
+        <Suspense fallback={<Checking />}>
+          <ErrorBoundary moduleName="The kiosk">
+            <KioskPage />
+          </ErrorBoundary>
+        </Suspense>
+      </Frame>
+    )
+  } else if (signIn.status === 'checking') body = <Frame><Checking /></Frame>
   else if (signIn.status === 'signed-out') body = <Frame><SignIn error={signIn.error} /></Frame>
   else {
     // In live mode the member list loads first: it says who you are and what you can open.

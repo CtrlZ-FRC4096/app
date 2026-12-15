@@ -82,7 +82,7 @@ describe('checkServerFunctions', () => {
   it('says which keys are missing, without calling those functions', async () => {
     const checks = await withAnswers({ hello: { ok: true, value: { message: 'Hi Pat', role: 'admin', secrets: { TBA_KEY: false, ONSHAPE_ACCESS_KEY: true } } } })
     expect(checks.map((c) => [c.name, c.ok])).toEqual([
-      ['Server functions', true], ['The Blue Alliance', false], ['Onshape', false], ['Slack', false], ['Google Calendar', false], ['Phone notifications', false], ['Nexus', false],
+      ['Server functions', true], ['The Blue Alliance', false], ['Onshape', false], ['Slack', false], ['Google Calendar', false], ['Phone notifications', false], ['Nexus', false], ['Attendance poll', false],
     ])
     expect(checks[1].text).toMatch(/TBA_KEY/)
     expect(checks[2].text).toBe('No ONSHAPE_SECRET_KEY secret yet. Add it in Supabase: see "Server functions" in supabase/README.md.')
@@ -94,7 +94,7 @@ describe('checkServerFunctions', () => {
 
   it("says the Nexus key is set, since there's nothing harmless to ask Nexus", async () => {
     const checks = await withAnswers({ hello: { ok: true, value: { message: 'Hi Pat', role: 'admin', secrets: { NEXUS_KEY: true } } } })
-    expect(checks.at(-1)).toEqual({ name: 'Nexus', ok: true, text: 'The key is set. The Scouting overview shows live status at events that use Nexus.' })
+    expect(checks.find((c) => c.name === 'Nexus')).toEqual({ name: 'Nexus', ok: true, text: 'The key is set. The Scouting overview shows live status at events that use Nexus.' })
   })
 
   it('has Slack send you a test message, and asks Google which calendar it is', async () => {

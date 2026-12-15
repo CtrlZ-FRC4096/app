@@ -1,6 +1,6 @@
 // Tests for data.ts, in demo mode on the example data. Who can see and
 // change attendance is tested in supabase/tests/attendance.test.ts.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { setDemoRole } from '../../core/demo'
@@ -8,6 +8,15 @@ import { membersTable } from '../../core/members'
 import {
   absencesTable,
   addCheck,
+  clock,
+  clockEveryoneOut,
+  clockState,
+  DEMO_KIOSK_PIN,
+  kioskClock,
+  kioskList,
+  kioskPeople,
+  setKioskPin,
+  whosHere,
   cancelRequest,
   demoMondayEvents,
   loadMondayMeetings,
@@ -398,6 +407,11 @@ describe('required Mondays', () => {
   })
 
   it("shows mentors everyone's Mondays and the absences, and students the Mondays coming up", async () => {
+    // The page shows the weeks around today, so look at it on Jan 20, 2026 (noon in Champaign),
+    // as the other tests here do. Without this, the test breaks once January 2026 is far enough past.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-01-20T18:00:00Z'))
+    onTestFinished(() => { vi.useRealTimers() })
     const { MyMondays, RequiredMondaysPanel } = await import('./RequiredMondays')
     const range = { from: '2026-01-01' }
     await loadMondayMeetings(range)
@@ -429,5 +443,92 @@ describe('required Mondays', () => {
     expect(january().find((m) => m.day === '2026-01-26')).toMatchObject({ required: false, reason: 'Snow day' })
     expect(await setMondayRequired('2026-01-19', true)).toEqual({ ok: true, value: null })
     expect(january().map((m) => m.required)).toEqual([true, true, true, false])
+  })
+})
+
+describe('clocking in from the app', () => {
+  afterEach(() => setDemoRole('student'))
+
+  it("says someone is here when they clocked in today and haven't clocked out since", () => {
+    const alex = person('Alex Rivera').id
+    const now = new Date(teamInstant('2026-02-03', '19:00'))
+    const at = (clock: string, direction: 'in' | 'out', ignored = false, day = '2026-02-03') =>
+      ({ ...checksTable.demoRows[0], person_id: alex, direction, at: teamInstant(day, clock), ignored })
+    const cases: [string, ReturnType<typeof at>[], string | null][] = [
+      ['nothing today', [], null],
+      ['clocked in', [at('18:00', 'in')], '18:00'],
+      ['clocked in twice (a double tap counts once)', [at('18:00', 'in'), at('18:05', 'in')], '18:00'],
+      ['clocked out', [at('18:00', 'in'), at('18:40', 'out')], null],
+      ['back after clocking out', [at('17:00', 'in'), at('17:30', 'out'), at('18:10', 'in')], '18:10'],
+      ['an ignored check-in', [at('18:00', 'in', true)], null],
+      ['clocked in yesterday and never out', [at('18:00', 'in', false, '2026-02-02')], null],
+    ]
+    for (const [what, checks, since] of cases) {
+      expect(clockState(checks, alex, now), what).toEqual({ here: since !== null, since: since && teamInstant('2026-02-03', since) })
+    }
+    expect(whosHere(peopleTable.rows(), cases[4][1], now).map((h) => h.person.name)).toEqual(['Alex Rivera'])
+  })
+
+  it('clocks you in and out, once each', async () => {
+    const alex = person('Alex Rivera').id
+    expect(clockState(checksTable.rows(), alex).here).toBe(false)
+    await expect(clock('out')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('not clocked in') })
+    await expect(clock('in')).resolves.toMatchObject({ ok: true, value: { person_id: alex, direction: 'in', source: 'app' } })
+    await expect(clock('in')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('already clocked in') })
+    expect(clockState(checksTable.rows(), alex).here).toBe(true)
+    await expect(clock('out')).resolves.toMatchObject({ ok: true })
+    expect(clockState(checksTable.rows(), alex).here).toBe(false)
+  })
+
+  it('adds your attendance row the first time you clock in, matched to your Slack account', async () => {
+    await peopleTable.remove(person('Alex Rivera').id)
+    const result = await clock('in')
+    expect(result.ok).toBe(true)
+    expect(peopleTable.rows().filter((p) => p.slack_user_id === 'U0DEMO0001')).toMatchObject([{ name: 'Alex Rivera', hidden: false }])
+  })
+
+  it('lets only mentors and admins clock everyone out, and then nobody is here', async () => {
+    await clock('in')
+    const here = whosHere(peopleTable.rows(), checksTable.rows()).length
+    await expect(clockEveryoneOut()).resolves.toMatchObject({ ok: false, error: expect.stringContaining('mentors') })
+    setDemoRole('mentor')
+    await expect(clockEveryoneOut()).resolves.toEqual({ ok: true, value: here })
+    expect(whosHere(peopleTable.rows(), checksTable.rows())).toEqual([])
+    await expect(clockEveryoneOut()).resolves.toEqual({ ok: true, value: 0 })
+  })
+})
+
+describe('the shop kiosk', () => {
+  afterEach(() => setDemoRole('student'))
+
+  it('lists people active on the Roster, or everyone not hidden until anyone is, A to Z', () => {
+    const people = peopleTable.rows()
+    const names = (active: string[]) => kioskPeople(people, new Set(active.map((n) => person(n).id))).map((p) => p.name)
+    expect(names([])).not.toContain('Pat Chen')
+    expect(names([])).toEqual([...names([])].sort())
+    expect(names(['Sam Ortiz', 'Alex Rivera'])).toEqual(['Alex Rivera', 'Sam Ortiz'])
+  })
+
+  it('clocks someone in and out with the PIN, and nothing without it', async () => {
+    const quinn = person('Quinn Patel').id
+    await expect(kioskList('000000')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('Wrong PIN') })
+    await expect(kioskClock('000000', quinn)).resolves.toMatchObject({ ok: false })
+    await expect(kioskClock(DEMO_KIOSK_PIN, quinn)).resolves.toMatchObject({ ok: true, value: { direction: 'in' } })
+    const listed = await kioskList(DEMO_KIOSK_PIN)
+    expect(listed.ok && listed.value.find((p) => p.id === quinn)?.here_since).toBeTruthy()
+    await expect(kioskClock(DEMO_KIOSK_PIN, quinn)).resolves.toMatchObject({ ok: true, value: { direction: 'out' } })
+    expect(checksTable.rows().filter((c) => c.person_id === quinn && c.source === 'kiosk')).toHaveLength(2)
+  })
+
+  it('lets only mentors and admins set the PIN, with 4 to 12 digits, and the old one stops working', async () => {
+    await expect(setKioskPin('24681357')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('mentors') })
+    setDemoRole('mentor')
+    for (const bad of ['123', '1234567890123', '12ab']) {
+      await expect(setKioskPin(bad), bad).resolves.toMatchObject({ ok: false, error: expect.stringContaining('4 to 12 digits') })
+    }
+    await expect(setKioskPin('24681357')).resolves.toEqual({ ok: true, value: null })
+    await expect(kioskList(DEMO_KIOSK_PIN)).resolves.toMatchObject({ ok: false })
+    await expect(kioskList('24681357')).resolves.toMatchObject({ ok: true })
+    await setKioskPin(DEMO_KIOSK_PIN)
   })
 })

@@ -21,7 +21,7 @@ Who said they'd come, when they checked in and out, and attendance points.
 This replaces the team's attendance notebook (Python, reading a Slack
 export into an Excel workbook). It works the same way:
 
-- **RSVPs** come from the Simple Poll in the attendance channel. Votes for
+- **RSVPs** come from the attendance poll in the attendance channel: the app's own (see below), or Simple Poll before it. Votes for
   the first option (:one:) mean yes; any other option means no. The last
   poll posted on a day counts.
 - **Check-ins and check-outs** come from Jibble's "jibbled in / jibbled out"
@@ -40,6 +40,124 @@ export into an Excel workbook). It works the same way:
   | No answer | 0 | 0 | 1 |
 
 Days and times are in Central time, whatever the computer's time zone.
+
+## Clocking in from the app
+
+This is replacing Jibble. Both count the same way while the team switches over.
+
+- **Clock in / Clock out** at the top of the tab, for everyone. Tap when you
+  get to the shop and again when you leave. The database sets the time to
+  now, whatever the phone says, so nobody can clock in for earlier. Someone
+  with no attendance yet gets their row (matched to their Slack account) the
+  first time they clock in.
+- **Here now**, for mentors and admins: who's clocked in, and since when.
+  **Clock everyone out** at the end of the night clocks them all out at once,
+  so nobody loses their hours for forgetting.
+- It's the honor system: people can clock in from anywhere. Mentors ignore a
+  wrong check-in the same way as a Jibble one (choose the name).
+- Check-ins from the app are marked `source = 'app'`. People can only add
+  their own, never change or remove them (`..._attendance_clock_in.sql`,
+  tested in `supabase/tests/attendance-clock-in.test.ts`).
+
+### The shop kiosk
+
+For people without their phone: a computer at the shop open to `#/kiosk`
+(`KioskPage.tsx`), the one page in the app that needs no sign-in.
+
+- A mentor sets a **PIN** (4 to 12 digits) under **Shop kiosk** at the bottom
+  of the Attendance tab, opens the link on the shop computer, and types it
+  once. That computer remembers it. Changing the PIN makes it ask again.
+- People **tap their name** to clock in, and again to clock out. Marked
+  `source = 'kiosk'`, at the database's time.
+- It lists the people active on the Roster, or everyone not hidden until a
+  mentor marks anyone active.
+- **What it can do:** with the right PIN, list names with whether each is
+  here today, and clock someone in or out. Nothing else: no hours, no
+  points, no other data. Two database functions do this and check the PIN
+  themselves (`kiosk_list`, `kiosk_clock` in `..._attendance_kiosk.sql`,
+  tested in `supabase/tests/attendance-kiosk.test.ts`). They're the only
+  things in the database someone who isn't signed in can use.
+- The PIN is stored only as a salted hash, in a table the app can't read.
+  After 5 wrong PINs the kiosk locks for 15 minutes; setting the PIN again
+  unlocks it.
+- In demo mode the PIN is `123456` until a mentor changes it.
+- **Installing it:** on the kiosk page, use the browser's **Install app** (Chrome,
+  Edge) or **Add to Home Screen** (iPad, Android). It installs as its own app,
+  **Ctrl-Z Kiosk**, that opens straight to the kiosk, full screen, next to the
+  team app (`public/kiosk.webmanifest`, which `index.html` links while the
+  page shows `#/kiosk`). For a computer nobody should leave the kiosk on,
+  start Chrome with `chrome.exe --kiosk https://app.team4096.org/#/kiosk`.
+
+## The attendance poll in Slack
+
+This replaces Simple Poll. On the morning of every Shop or Kickoff day on the
+team calendar, the team app's bot posts in the attendance channel:
+
+> **Coming to Shop today?** Tuesday, Jan 13 at 6:00 PM
+> [Yes, I'll be there] [No, I can't make it]
+> 12 coming · 3 can't make it
+
+- **Which days:** days with a team calendar event named **Shop**, or starting
+  **Shop -** or **Shop-** (like "Shop - Build"), or starting **Kickoff**, in any
+  case (`isPollEvent()` in `supabase/functions/attendance-poll/poll.ts`).
+  Every other event, like mentor calls or outreach, gets no poll; neither
+  does "Shop day" or "Shopping trip". All-day Shop and Kickoff events count
+  too, and their poll shows the date only. The first one that day names the
+  poll.
+- **Tapping a button** saves the answer straight away as that person's RSVP
+  (`source = 'poll'`, the same as Simple Poll's), and they get a private
+  "Got it" only they can see. Tapping the other one changes it, any time
+  that day. The counts on the poll update. Someone new gets an attendance
+  row named from Slack.
+- An answer a mentor **set by hand** stays; they're told to ask the mentor.
+- A poll from an earlier day is **closed**: tapping it changes nothing.
+- **Points** work exactly as before: Yes means :one:, No means any other answer.
+
+**While switching over, don't run Simple Poll on the same days.** The
+nightly pull still reads Simple Poll's messages, and would replace answers
+from the new poll for that day.
+
+How it works: the **Post the attendance poll** workflow
+(`.github/workflows/attendance-poll.yml`) runs every morning at about 7 AM
+and asks the `attendance-poll` server function to post. The function checks
+the calendar and posts once a day. Slack sends button taps to the same
+function, which checks Slack's signature, saves the answer with
+`answer_attendance_poll` (`..._attendance_slack_poll.sql`) and updates the
+counts. The polls are kept in `attendance_polls`, which only mentors can
+read. Tests: `supabase/tests/attendance-poll.test.ts`.
+
+### Set up once (a mentor with the Slack app and Supabase)
+
+1. **Turn on buttons in the Slack app.** At [api.slack.com/apps](https://api.slack.com/apps),
+   open the team app → **Interactivity & Shortcuts** → switch **Interactivity** on,
+   and set the **Request URL** to
+   `https://<project ref>.supabase.co/functions/v1/attendance-poll`
+   (the project ref is the start of the Supabase project's address). **Save Changes**.
+   The bot already has the permissions it needs (`chat:write`, `users:read`)
+   and is in the attendance channel for the nightly pull.
+2. **Give Supabase Slack's signing secret.** In the Slack app, **Basic Information**
+   → **App Credentials** → **Signing Secret** → **Show**, and copy it. In Supabase,
+   **Edge Functions → Secrets**, add `SLACK_SIGNING_SECRET`.
+3. **Make a password for the morning workflow.** Make a long random one,
+   for example `openssl rand -hex 32` in a terminal, or a password manager's
+   generator. Add it in two places, with the same name, `ATTENDANCE_POLL_SECRET`:
+   - Supabase: **Edge Functions → Secrets**.
+   - GitHub: **Settings → Environments → database → Add environment secret**.
+4. **Check:** in the app, **Members → Server functions → Check them** should
+   say the attendance poll's keys are set.
+5. **Test it, privately, any day:** in GitHub, **Actions → Post the attendance
+   poll → Run workflow**, and type your Slack member ID in **test_to** (in
+   Slack: your profile → **⋮** → **Copy member ID**). The bot messages *you*
+   a test poll, for today's Shop or Kickoff event or a made-up Shop at 6 PM.
+   Tap a button: a private "Test worked" reply and the count changing mean
+   Slack's side works. Test polls save nothing. If the tap shows an error
+   instead, check Interactivity's Request URL and `SLACK_SIGNING_SECRET`.
+   (Running it with **test_to** empty posts the real poll, on Shop or Kickoff
+   days only, once a day.)
+6. **Stop Simple Poll** in the attendance channel.
+
+`ATTENDANCE_CHANNEL_ID` and `SUPABASE_URL` are already set in GitHub for the
+nightly pull and deploys. Never paste the secrets anywhere else.
 
 ## Using it
 
@@ -159,7 +277,7 @@ Jan 19 is marked not required) and the next few Mondays from today.
 | `time.ts` | Central-time days and times |
 | `required.ts` | Required Mondays: which Mondays count, and who came, was excused or missed |
 | `data.ts` | The tables, importing, fixes, periods, required Mondays and CSV |
-| `AttendancePage.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
+| `AttendancePage.tsx`, `ClockPanel.tsx`, `KioskPage.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
 
 Tables: `attendance_people`, `attendance_checks`, `attendance_rsvps`
 (`supabase/migrations/..._attendance.sql`), and `attendance_syncs` with the

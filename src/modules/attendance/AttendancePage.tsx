@@ -3,6 +3,7 @@ import { Callout, PageHead, Panel, Pick } from '../../core/ui'
 import { plural } from '../../core/format'
 import { isMentor, useSession } from '../../core/session'
 import { AttendanceGrid } from './AttendanceGrid'
+import { ClockPanel, HereNowPanel, KioskSetupPanel } from './ClockPanel'
 import { ImportPanel } from './ImportPanel'
 import { MyAttendance } from './MyAttendance'
 import { PeriodsPanel } from './PeriodsPanel'
@@ -45,6 +46,8 @@ export default function AttendancePage() {
           ? 'Who came, for how long, and the points from both. Choose a name to fix a mistake.'
           : "Your points and hours, from the Slack poll and your Jibble check-ins. Ask a mentor to fix anything that's wrong."}
       </PageHead>
+      <ClockPanel />
+      {isMentor(role) && <HereNowPanel />}
       <RangePicker range={range} />
       <RangeNote range={range} />
       <MyAttendance range={range} rangeName={rangeName} asking={asking} onAsk={setAsking} jumps={jumps} />
@@ -53,6 +56,7 @@ export default function AttendancePage() {
       {/* No link for someone with no attendance yet: there's no form to open. */}
       <PointsRules onRequest={person ? request : undefined} />
       {isMentor(role) && <RequestsPanel />}
+      {isMentor(role) && <KioskSetupPanel />}
     </>
   )
 }

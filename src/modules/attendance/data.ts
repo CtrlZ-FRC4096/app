@@ -15,13 +15,13 @@ import { getCalendarEvents } from '../../core/calendar'
 import { createTable, fail, ok, type Fields, type Result, type Row } from '../../core/table'
 import { createStore, useStore } from '../../core/store'
 import { DEMO_PEOPLE } from '../../core/demo'
-import { isLive } from '../../core/supabase'
+import { isLive, supabase } from '../../core/supabase'
 import { membersTable, type Member } from '../../core/members'
 import { isMentor, type Role } from '../../core/roles'
 import { currentUser, useSession } from '../../core/session'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
-import { BASE_POINTS, buildReport, type DayRecord, type PersonReport, type Report } from './points'
+import { BASE_POINTS, buildReport, sessions, type DayRecord, type PersonReport, type Report } from './points'
 import { countRange, type CountRange, type Counting, type Period } from './periods'
 import { checkRequest, type HoursRequestInput, type RequestStatus } from './requests'
 import {
@@ -30,7 +30,7 @@ import {
 } from './required'
 import { ago, dayLabel, teamClock, teamDay, teamInstant, today } from './time'
 import { nameKey, resolve, slackKey, type ParsedDay, type SlackUser } from './slack-export'
-import { useActiveRosterIds } from '../roster/data'
+import { activeRosterIds, studentsTable, useActiveRosterIds } from '../roster/data'
 
 export interface AttendancePerson extends Row {
   slack_user_id: string | null
@@ -45,7 +45,8 @@ export interface AttendanceCheck extends Row {
   direction: 'in' | 'out'
   /** ISO instant. */
   at: string
-  source: 'jibble' | 'manual'
+  /** From Jibble's Slack messages, added by a mentor, or clocked in from the app or the shop kiosk. */
+  source: 'jibble' | 'manual' | 'app' | 'kiosk'
   /** An imported check a mentor has ignored. Kept so importing again doesn't bring it back. */
   ignored: boolean
   created_by: string | null
@@ -605,6 +606,164 @@ export async function setMondayRequired(day: string, required: boolean, reason =
   if (text.length > MAX_NOT_REQUIRED_REASON) return fail(`Keep the reason under ${MAX_NOT_REQUIRED_REASON} characters.`)
   const result = await notRequiredTable.insert({ day, reason: text })
   return result.ok ? ok(null) : result
+}
+
+// ---------------------------------------------------------------------------
+// Clocking in and out from the app, instead of Jibble. Anyone clocks
+// themselves in and out; the database sets the time to now. Mentors see
+// who's here and clock everyone out at the end of the night.
+
+/**
+ * Whether someone is here right now: they clocked in today (Central time)
+ * and haven't clocked out since. `since` is when they clocked in. Ignored
+ * check-ins don't count, and a double tap counts once, as for hours.
+ */
+export function clockState(checks: AttendanceCheck[], personId: string, now = new Date()): { here: boolean; since: string | null } {
+  const day = teamDay(now.toISOString())
+  const todays = checks.filter((c) => c.person_id === personId && !c.ignored && teamDay(c.at) === day)
+  const last = sessions(todays).pop()
+  return last && last.out === null ? { here: true, since: last.in } : { here: false, since: null }
+}
+
+/** Everyone clocked in right now, longest here first. */
+export function whosHere(people: AttendancePerson[], checks: AttendanceCheck[], now = new Date()): { person: AttendancePerson; since: string }[] {
+  return people
+    .map((person) => ({ person, ...clockState(checks, person.id, now) }))
+    .filter((p) => p.here)
+    .map(({ person, since }) => ({ person, since: since! }))
+    .sort((a, b) => a.since.localeCompare(b.since) || a.person.name.localeCompare(b.person.name))
+}
+
+/** Whether you're clocked in right now, and your attendance row (null until your first time). */
+export function useMyClock(): { person: AttendancePerson | null; here: boolean; since: string | null } {
+  const { id } = useSession()
+  const { people, checks } = useAttendance()
+  const members = membersTable.useRows()
+  const person = findMyPerson(people, members, id)
+  return { person, ...(person ? clockState(checks, person.id) : { here: false, since: null }) }
+}
+
+/** Mentors and admins: everyone clocked in right now. */
+export function useWhosHere(): { person: AttendancePerson; since: string }[] {
+  const { people, checks } = useAttendance()
+  return useMemo(() => whosHere(people, checks), [people, checks])
+}
+
+/** Your attendance row, adding it (matched to your Slack account) the first time you clock in. */
+async function myPersonOrNew(): Promise<Result<AttendancePerson>> {
+  const me = currentUser()
+  const member = me && membersTable.rows().find((m) => m.id === me.id)
+  if (!member) return fail("Couldn't find your account. Reload the app and try again.")
+  const person = findMyPerson(peopleTable.rows(), membersTable.rows(), member.id)
+  if (person) return ok(person)
+  return peopleTable.insert({ slack_user_id: member.slack_user_id, name: member.name, hidden: false })
+}
+
+/** Clock yourself in (`'in'`) or out (`'out'`), now. */
+export async function clock(direction: 'in' | 'out'): Promise<Result<AttendanceCheck>> {
+  const person = await myPersonOrNew()
+  if (!person.ok) return person
+  const { here } = clockState(checksTable.rows(), person.value.id)
+  if (direction === 'in' && here) return fail("You're already clocked in.")
+  if (direction === 'out' && !here) return fail("You're not clocked in today.")
+  // The team database sets the time to now itself, whatever this says.
+  return checksTable.insert({ person_id: person.value.id, direction, at: new Date().toISOString(), source: 'app', ignored: false })
+}
+
+/** Mentors and admins: clock out everyone still here, at the end of the night. Says how many. */
+export async function clockEveryoneOut(): Promise<Result<number>> {
+  const me = currentUser()
+  if (!me || !isMentor(me.role)) return fail('Only mentors and admins can clock everyone out.')
+  const here = whosHere(peopleTable.rows(), checksTable.rows())
+  if (here.length === 0) return ok(0)
+  const at = new Date().toISOString()
+  const result = await checksTable.insertMany(here.map(({ person }) => ({ person_id: person.id, direction: 'out' as const, at, source: 'app' as const, ignored: false })))
+  return result.ok ? ok(here.length) : result
+}
+
+// ---------------------------------------------------------------------------
+// The shop kiosk (KioskPage.tsx, at #/kiosk): a computer at the shop where
+// people tap their name to clock in and out, with no sign-in. A PIN a
+// mentor sets protects it. In the team database, two functions check the
+// PIN and do the work (see ..._attendance_kiosk.sql); demo mode does the
+// same here, with the PIN DEMO_KIOSK_PIN until a mentor changes it.
+
+export interface KioskPerson {
+  id: string
+  name: string
+  /** When they clocked in, if they're here now. */
+  here_since: string | null
+}
+
+/** The PIN in demo mode, shown on the kiosk's PIN screen there. Not used by the team site. */
+export const DEMO_KIOSK_PIN = '123456'
+const PIN = /^\d{4,12}$/
+
+// The PIN this device remembers, so the kiosk asks only once.
+const kioskPinStore = createStore<string>('attendance-kiosk-pin', 1, () => '', { keepOnReset: true })
+// Demo mode's PIN, as a mentor set it.
+const demoPinStore = createStore<{ pin: string; setAt: string | null }>('attendance-kiosk-demo-pin', 1, () => ({ pin: DEMO_KIOSK_PIN, setAt: null }))
+
+export function useKioskPin(): [string, (pin: string) => void] {
+  return [useStore(kioskPinStore), kioskPinStore.set]
+}
+
+/** Who the kiosk lists: people active on the Roster, or until anyone is, everyone not hidden. Same as the database. */
+export function kioskPeople(people: AttendancePerson[], active: Set<string>): AttendancePerson[] {
+  return people.filter((p) => !p.hidden && (active.size === 0 || active.has(p.id))).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function demoKioskPeople(): AttendancePerson[] {
+  return kioskPeople(peopleTable.rows(), activeRosterIds(studentsTable.rows()))
+}
+
+/** Ask the team database to run one of the kiosk's functions. They answer { ok, error } themselves. */
+async function kioskCall<T>(name: string, args: Record<string, unknown>): Promise<Result<T>> {
+  const { data, error } = await supabase!.rpc(name, args)
+  if (error) return fail("Couldn't reach the team database. Check the shop's internet and try again.")
+  const answer = data as { ok: boolean; error?: string } & T
+  return answer.ok ? ok(answer) : fail(answer.error ?? 'Something went wrong. Try again.')
+}
+
+/** Everyone on the kiosk, and whether they're here now. Checks the PIN. */
+export async function kioskList(pin: string): Promise<Result<KioskPerson[]>> {
+  if (isLive) {
+    const result = await kioskCall<{ people: KioskPerson[] }>('kiosk_list', { pin })
+    return result.ok ? ok(result.value.people) : result
+  }
+  if (pin !== demoPinStore.get().pin) return fail('Wrong PIN.')
+  return ok(demoKioskPeople().map((p) => ({ id: p.id, name: p.name, here_since: clockState(checksTable.rows(), p.id).since })))
+}
+
+/** Clock someone in from the kiosk, or out if they're here. Says which. */
+export async function kioskClock(pin: string, personId: string): Promise<Result<{ direction: 'in' | 'out'; at: string }>> {
+  if (isLive) return kioskCall('kiosk_clock', { pin, person: personId })
+  if (pin !== demoPinStore.get().pin) return fail('Wrong PIN.')
+  if (!demoKioskPeople().some((p) => p.id === personId)) return fail("That name isn't on the kiosk. Ask a mentor.")
+  const direction = clockState(checksTable.rows(), personId).here ? 'out' : 'in'
+  const at = new Date().toISOString()
+  const result = await checksTable.insert({ person_id: personId, direction, at, source: 'kiosk', ignored: false })
+  return result.ok ? ok({ direction, at }) : result
+}
+
+/** Mentors and admins: set or change the kiosk's PIN, 4 to 12 digits. The kiosk asks for the new one. */
+export async function setKioskPin(pin: string): Promise<Result> {
+  const me = currentUser()
+  if (!me || !isMentor(me.role)) return fail('Only mentors and admins can set the kiosk PIN.')
+  if (!PIN.test(pin)) return fail('Use 4 to 12 digits for the kiosk PIN.')
+  if (!isLive) {
+    demoPinStore.set({ pin, setAt: new Date().toISOString() })
+    return ok(null)
+  }
+  const { error } = await supabase!.rpc('set_kiosk_pin', { pin })
+  return error ? fail(error.message || "Couldn't save the PIN. Try again.") : ok(null)
+}
+
+/** Mentors and admins: when the kiosk PIN was last set, or null if never. Demo mode always has one. */
+export async function kioskPinSetAt(): Promise<Result<string | null>> {
+  if (!isLive) return ok(demoPinStore.get().setAt ?? DEMO_CREATED)
+  const { data, error } = await supabase!.rpc('kiosk_pin_set_at')
+  return error ? fail("Couldn't check the kiosk PIN.") : ok((data as string | null) ?? null)
 }
 
 // ---------------------------------------------------------------------------

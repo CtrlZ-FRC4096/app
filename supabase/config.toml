@@ -1,0 +1,16 @@
+# Settings for `supabase functions deploy` (.github/workflows/deploy.yml).
+# Everything not here keeps Supabase's default.
+project_id = "ctrlz-app"
+
+# Supabase only lets signed-in people call a server function. The attendance
+# poll is called by Slack (when someone taps Yes or No) and by the morning
+# workflow, neither signed in, so it checks each request itself: Slack's
+# signature, or the workflow's ATTENDANCE_POLL_SECRET. Every other function
+# keeps the sign-in check.
+[functions.attendance-poll]
+verify_jwt = false
+
+# The purchase push is called by the database (pg_net), which isn't signed
+# in either, so it checks PUSH_WEBHOOK_SECRET before reading anything.
+[functions.push-notification]
+verify_jwt = false

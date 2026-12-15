@@ -1,0 +1,41 @@
+# Grants
+
+A list of grants, sponsorships and other funding the team could apply for,
+and where each one stands. **Student leaders, mentors and admins**:
+students can't open it, and the database doesn't give them the rows.
+
+## How it's used
+
+1. A mentor opens Claude Code in this repo's folder and types
+   `/find-grants` (`.claude/skills/find-grants/SKILL.md`). Claude searches
+   the web with the mentor's own Claude account, checks each grant on the
+   funder's page, and ends with a JSON list.
+2. The mentor pastes the list into **Paste a list from Claude**. Ones
+   already on the page (same link, or same funder and name) are skipped;
+   the rest are added as **New**, followed up by that mentor.
+3. Student leaders and mentors can also add, edit and delete grants by hand, change a grant's
+   status, and change who follows it up.
+4. Every Monday afternoon, each person who follows up a grant gets a Slack
+   message listing theirs that are due in the next 30 days or still New
+   (`reminders.ts`, switched on in `src/modules/reminders.ts`).
+5. The home page shows your grants due in the next two weeks.
+
+Nothing here calls Claude or any other paid service: the search is done by
+a person in Claude Code, and the Slack message uses the team's existing bot.
+
+## Statuses
+
+New → Looking into it → Applied → Won or Not chosen. **Skipped** keeps a
+record that we looked at it and decided not to apply. "Open" means New or
+Looking into it: only those count for deadlines.
+
+## Files
+
+| File | Job |
+|:--|:--|
+| `data.ts` | The `grants` table, its rules, and reading Claude's list. |
+| `GrantsPage.tsx` | The page. |
+| `reminders.ts` | The Monday Slack message. |
+| `supabase/migrations/..._grants.sql` | The table. |
+| `supabase/migrations/..._grants_student_leaders.sql` | Its permission rules. |
+| `supabase/tests/grants.test.ts` | Tests for who can do what. |
