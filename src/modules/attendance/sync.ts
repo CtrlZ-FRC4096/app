@@ -33,6 +33,17 @@ export function syncPayload(users: SlackUser[], messages: unknown[]): SyncPayloa
 }
 
 /**
+ * Everyone's current Slack full name, for the database to keep names up to
+ * date, and whether to add them to Attendance: members of the attendance
+ * channel who aren't bots or deactivated. With no channel member list (the
+ * Slack app can't read it yet), nobody is added; names still update.
+ */
+export function slackMembers(users: SlackUser[], channelMembers: string[] | null): { slack_user_id: string; name: string; add: boolean }[] {
+  const inChannel = new Set(channelMembers ?? [])
+  return users.filter((user) => !user.bot).map((user) => ({ slack_user_id: user.id, name: user.name, add: !user.deleted && inChannel.has(user.id) }))
+}
+
+/**
  * Where the next pull starts: a few days before the newest message already
  * pulled, so votes on recent polls are picked up again. The first pull
  * starts at `firstDay` (ATTENDANCE_SINCE), or 180 days ago. A day typed

@@ -21,6 +21,14 @@ Who said they'd come, when they checked in and out, and attendance points.
 This replaces the team's attendance notebook (Python, reading a Slack
 export into an Excel workbook). It works the same way:
 
+- **Who's listed:** everyone in the attendance channel in Slack (not bots or
+  deactivated accounts), whether or not they've used Jibble, the poll or
+  the app, plus anyone those have mentioned. Mentors hide people who
+  shouldn't count (mentors, parents).
+- **Names** are each person's Slack **full name**, kept up to date every
+  night. To change a name, like adding a last name, change the full name in
+  Slack (the person can, in their profile), and the app follows the next
+  night. Only Jibble names that matched no Slack account keep Jibble's name.
 - **RSVPs** come from the attendance poll in the attendance channel: the app's own (see below), or Simple Poll before it. Votes for
   the first option (:one:) mean yes; any other option means no. The last
   poll posted on a day counts.
@@ -195,7 +203,9 @@ nightly pull and deploys. Never paste the secrets anywhere else.
 Once set up, the **Pull attendance from Slack** workflow reads the
 attendance channel once a day, late in the evening after meetings, and adds
 anything new: poll answers and
-Jibble check-ins and check-outs. Nobody has to export Slack. The tab shows
+Jibble check-ins and check-outs. It also reads who's in the channel, adds
+anyone missing, and updates everyone's name from Slack
+(`private.sync_attendance_members`, from `..._attendance_slack_members.sql`). Nobody has to export Slack. The tab shows
 when the last pull ran, and mentors see a warning on the home page once a
 day and a half goes by without one. It follows the same rules as importing an export: it updates poll
 answers but never ones a mentor set by hand, and never brings back a
@@ -207,6 +217,8 @@ Set up once (needs a Slack workspace admin and a GitHub repo admin):
 1. **Give the Slack app a bot.** At [api.slack.com/apps](https://api.slack.com/apps), open the team app (the one
    used for sign-in) → **OAuth & Permissions** → **Bot Token Scopes**, and add:
    - `channels:history` (or `groups:history` if the attendance channel is private)
+   - `channels:read` (or `groups:read` if private), to see who's in the channel.
+     Without it the pull still runs, but nobody new is added; the run shows a warning.
    - `users:read`
 
    Then **Install to Workspace** (or **Reinstall**), and copy the **Bot User OAuth Token** (`xoxb-...`).
