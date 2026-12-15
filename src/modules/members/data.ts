@@ -75,7 +75,7 @@ interface Hello {
  */
 export async function checkServerFunctions(): Promise<FunctionCheck[]> {
   const demoSecrets = Object.fromEntries(
-    ['TBA_KEY', 'ONSHAPE_ACCESS_KEY', 'ONSHAPE_SECRET_KEY', 'SLACK_BOT_TOKEN', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY'].map((name) => [name, true]),
+    ['TBA_KEY', 'ONSHAPE_ACCESS_KEY', 'ONSHAPE_SECRET_KEY', 'SLACK_BOT_TOKEN', 'GOOGLE_SERVICE_ACCOUNT_KEY', 'GOOGLE_CALENDAR_ID', 'VAPID_PUBLIC_KEY', 'VAPID_PRIVATE_KEY', 'SLACK_SIGNING_SECRET', 'ATTENDANCE_POLL_SECRET'].map((name) => [name, true]),
   )
   const hello = await callFunction<Hello>('hello', {}, () => ({ message: 'Hi', role: 'mentor', secrets: demoSecrets }))
   if (!hello.ok) return [{ name: 'Server functions', ok: false, text: hello.error }]
@@ -161,6 +161,15 @@ export async function checkServerFunctions(): Promise<FunctionCheck[]> {
     noNexus
       ? { name: 'Nexus', ok: false, text: noNexus }
       : { name: 'Nexus', ok: true, text: 'The key is set. The Scouting overview shows live status at events that use Nexus.' },
+  )
+
+  // The attendance poll (src/modules/attendance/README.md) is called by Slack and a
+  // scheduled workflow, not the app, so this only checks its two keys are set.
+  const noPoll = missing(['SLACK_SIGNING_SECRET', 'ATTENDANCE_POLL_SECRET'])
+  checks.push(
+    noPoll
+      ? { name: 'Attendance poll', ok: false, text: noPoll }
+      : { name: 'Attendance poll', ok: true, text: 'The keys are set. The bot posts the poll in the attendance channel on meeting mornings.' },
   )
 
   return checks
