@@ -5,7 +5,8 @@
 //
 //   - Posting today's poll, from the "Post the attendance poll" workflow
 //     (.github/workflows/attendance-poll.yml) every morning. It must send
-//     the ATTENDANCE_POLL_SECRET. If the team calendar has a meeting today
+//     the ATTENDANCE_POLL_SECRET. If the team calendar has a Shop or Kickoff
+//     event today (isPollEvent in poll.ts)
 //     and there's no poll yet, the bot posts one in the channel it names.
 //   - Someone tapping Yes or No, from Slack (the app's Interactivity
 //     Request URL). Slack signs it with the app's SLACK_SIGNING_SECRET.
@@ -43,7 +44,7 @@ const json = (body: unknown, status = 200) => Response.json(body, { status })
 
 /** The day's poll, or null if there isn't one. */
 async function pollFor(day: string): Promise<Poll & { channel: string; message_ts: string } | null> {
-  const { data } = await db.from('attendance_polls').select('day, title, starts_at, channel, message_ts').eq('day', day).maybeSingle()
+  const { data } = await db.from('attendance_polls').select('day, title, starts_at, all_day, channel, message_ts').eq('day', day).maybeSingle()
   return data
 }
 
@@ -64,9 +65,14 @@ async function post(req: Request): Promise<Response> {
   if (!answer.ok) return json({ error: answer.error }, 502)
   const events = ((answer.data as { items?: GoogleEvent[] }).items ?? []).map(fromGoogle).filter((e) => e !== null)
   const meeting = meetingOn(events, today)
-  if (!meeting) return json({ posted: false, reason: 'No meeting on the team calendar today.' })
+  if (!meeting) return json({ posted: false, reason: 'No Shop or Kickoff event on the team calendar today.' })
 
-  const poll: Poll = { day: today, title: meeting.title, starts_at: new Date(meeting.start).toISOString() }
+  const poll: Poll = {
+    day: today,
+    title: meeting.title,
+    starts_at: (meeting.allDay ? from : new Date(meeting.start)).toISOString(),
+    all_day: meeting.allDay,
+  }
   const message = pollMessage(poll, { yes: 0, no: 0 })
   const sent = await slack.call('chat.postMessage', { channel: request.channel, ...message })
   if (!sent.ok) return json({ error: sent.error }, 502)

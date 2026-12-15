@@ -90,16 +90,20 @@ For people without their phone: a computer at the shop open to `#/kiosk`
 
 ## The attendance poll in Slack
 
-This replaces Simple Poll. On the morning of every day with a meeting on the
+This replaces Simple Poll. On the morning of every Shop or Kickoff day on the
 team calendar, the team app's bot posts in the attendance channel:
 
-> **Coming to Team meeting today?** Tuesday, Jan 13 at 6:00 PM
+> **Coming to Shop today?** Tuesday, Jan 13 at 6:00 PM
 > [Yes, I'll be there] [No, I can't make it]
 > 12 coming · 3 can't make it
 
-- **Which days:** any day with an event that has a start time, the same as
-  required Mondays. All-day events, like competitions, get no poll. The
-  first event that day names the poll.
+- **Which days:** days with a team calendar event named **Shop**, or starting
+  **Shop -** or **Shop-** (like "Shop - Build"), or starting **Kickoff**, in any
+  case (`isPollEvent()` in `supabase/functions/attendance-poll/poll.ts`).
+  Every other event, like mentor calls or outreach, gets no poll; neither
+  does "Shop day" or "Shopping trip". All-day Shop and Kickoff events count
+  too, and their poll shows the date only. The first one that day names the
+  poll.
 - **Tapping a button** saves the answer straight away as that person's RSVP
   (`source = 'poll'`, the same as Simple Poll's), and they get a private
   "Got it" only they can see. Tapping the other one changes it, any time

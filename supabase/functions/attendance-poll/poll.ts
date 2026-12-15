@@ -105,15 +105,33 @@ export interface MeetingEvent {
   /** A time like 2026-01-13T18:00:00-06:00, or a day for an all-day event. */
   start: string
   allDay: boolean
+  /** For an all-day event, its last day. */
+  end?: string
 }
 
 /**
- * The meeting a day's poll is for: the first event that day with a start
- * time. All-day events, like competitions, don't get a poll. Same rule as
- * required Mondays (src/modules/attendance/required.ts).
+ * Whether an event gets a poll, by its name: "Shop", or starting "Shop -"
+ * or "Shop-" (like "Shop - Build"), or starting "Kickoff". Any case. Other
+ * events on the team calendar, like mentor calls or outreach, don't.
+ */
+export function isPollEvent(title: string): boolean {
+  const name = title.trim().toLowerCase()
+  return /^shop(\s*-|$)/.test(name) || /^kick-?\s?off/.test(name)
+}
+
+/** Whether an event is on a day: starts that day, or for an all-day event, spans it. */
+function isOn(event: MeetingEvent, day: string): boolean {
+  if (!event.allDay) return teamDay(new Date(event.start)) === day
+  return event.start <= day && day <= (event.end ?? event.start)
+}
+
+/**
+ * The event a day's poll is for: the first one that day that gets a poll
+ * (isPollEvent), or null for no poll.
  */
 export function meetingOn(events: MeetingEvent[], day: string): MeetingEvent | null {
-  return events.filter((e) => !e.allDay && teamDay(new Date(e.start)) === day).sort((a, b) => Date.parse(a.start) - Date.parse(b.start))[0] ?? null
+  const start = (e: MeetingEvent) => (e.allDay ? startOfTeamDay(day).getTime() : Date.parse(e.start))
+  return events.filter((e) => isPollEvent(e.title) && isOn(e, day)).sort((a, b) => start(a) - start(b))[0] ?? null
 }
 
 /** Asking the function to post today's poll, from the scheduled workflow. */
@@ -127,6 +145,8 @@ export interface Poll {
   day: string
   title: string
   starts_at: string
+  /** An all-day event: the poll shows the date only. */
+  all_day: boolean
 }
 
 /** The poll message, with today's counts. Plain text is what notifications and screen readers show. */
@@ -135,7 +155,7 @@ export function pollMessage(poll: Poll, counts: { yes: number; no: number }): { 
   const date = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, weekday: 'long', month: 'short', day: 'numeric' }).format(start)
   // Some systems put a narrow no-break space before PM: use a plain one.
   const time = new Intl.DateTimeFormat('en-US', { timeZone: TEAM_TIME_ZONE, hour: 'numeric', minute: '2-digit' }).format(start).replace(/\s/g, ' ')
-  const when = `${date} at ${time}`
+  const when = poll.all_day ? date : `${date} at ${time}`
   const question = `Coming to ${poll.title} today?`
   return {
     text: `${question} ${when}`,

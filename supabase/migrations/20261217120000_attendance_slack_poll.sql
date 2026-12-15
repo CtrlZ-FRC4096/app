@@ -1,5 +1,5 @@
 -- The attendance poll, posted by the team app's Slack bot instead of
--- Simple Poll. On days with a meeting on the team calendar, the
+-- Simple Poll. On days with a "Shop" or "Kickoff" event on the team calendar, the
 -- attendance-poll server function posts a message with "Yes" and "No"
 -- buttons in the attendance channel. Tapping one records the answer here
 -- straight away, as an RSVP from the poll, the same as Simple Poll's.
@@ -15,6 +15,8 @@ create table public.attendance_polls (
   -- The calendar event it's for, like "Team meeting", and when it starts.
   title text not null check (char_length(title) between 1 and 200),
   starts_at timestamptz not null,
+  -- An all-day event, like Kickoff: the poll shows the date only.
+  all_day boolean not null default false,
   channel text not null,
   message_ts text not null,
   created_at timestamptz not null default now()

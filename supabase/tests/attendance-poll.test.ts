@@ -4,7 +4,7 @@
 import { createHmac } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'
-import { answerText, fromSlack, meetingOn, NO, pollMessage, postRequest, readAnswer, startOfTeamDay, teamDay, YES } from '../functions/attendance-poll/poll.ts'
+import { answerText, fromSlack, isPollEvent, meetingOn, NO, pollMessage, postRequest, readAnswer, startOfTeamDay, teamDay, YES } from '../functions/attendance-poll/poll.ts'
 
 const db = setUpTestDatabase()
 const DAY = '2026-01-13'
@@ -100,16 +100,39 @@ describe('reading a tap on the poll', () => {
 })
 
 describe('the poll', () => {
-  it("finds the day's first meeting with a start time, in Central time", () => {
-    const events = [
-      { title: 'Kickoff', start: '2026-01-13', allDay: true },
-      { title: 'Team meeting', start: '2026-01-13T18:00:00-06:00', allDay: false },
-      { title: 'Mentor call', start: '2026-01-13T12:00:00-06:00', allDay: false },
-      // 11 PM on the 12th in Chicago.
-      { title: 'Late night', start: '2026-01-13T05:00:00Z', allDay: false },
+  it('polls only for Shop and Kickoff events', () => {
+    const cases: [string, boolean][] = [
+      ['Shop', true],
+      ['shop', true],
+      ['Shop - Build', true],
+      ['Shop-Electrical', true],
+      ['  SHOP -  Outreach prep', true],
+      ['Kickoff', true],
+      ['Kickoff 2027: REEFSCAPE', true],
+      ['Kick-off', true],
+      ['Kick off watch party', true],
+      ['Shopping trip', false],
+      ['Shop day', false],
+      ['Mentor call', false],
+      ['Team meeting', false],
+      ['Robotics shop', false],
     ]
-    expect(meetingOn(events, DAY)?.title).toBe('Mentor call')
+    for (const [title, polled] of cases) expect(isPollEvent(title), title).toBe(polled)
+  })
+
+  it("finds the day's first Shop or Kickoff event, in Central time, all-day ones included", () => {
+    const events = [
+      { title: 'Mentor call', start: '2026-01-13T12:00:00-06:00', allDay: false },
+      { title: 'Shop - Build', start: '2026-01-13T18:00:00-06:00', allDay: false },
+      // 11 PM on the 12th in Chicago.
+      { title: 'Shop', start: '2026-01-13T05:00:00Z', allDay: false },
+    ]
+    expect(meetingOn(events, DAY)?.title).toBe('Shop - Build')
     expect(meetingOn(events.slice(0, 1), DAY)).toBeNull()
+    const kickoff = { title: 'Kickoff', start: '2026-01-10', end: '2026-01-11', allDay: true }
+    expect(meetingOn([...events, kickoff], DAY)?.title).toBe('Shop - Build')
+    expect(meetingOn([kickoff], '2026-01-11')?.title).toBe('Kickoff')
+    expect(meetingOn([kickoff], '2026-01-12')).toBeNull()
   })
 
   it('works out Central days and midnights, in winter and summer', () => {
@@ -119,8 +142,9 @@ describe('the poll', () => {
   })
 
   it('asks about the meeting, with Yes and No buttons for the day and the counts', () => {
-    const message = pollMessage({ day: DAY, title: 'Team meeting', starts_at: '2026-01-14T00:00:00Z' }, { yes: 12, no: 3 })
-    expect(message.text).toBe('Coming to Team meeting today? Tuesday, Jan 13 at 6:00 PM')
+    const message = pollMessage({ day: DAY, title: 'Shop', starts_at: '2026-01-14T00:00:00Z', all_day: false }, { yes: 12, no: 3 })
+    expect(message.text).toBe('Coming to Shop today? Tuesday, Jan 13 at 6:00 PM')
+    expect(pollMessage({ day: '2026-01-10', title: 'Kickoff', starts_at: '2026-01-10T06:00:00Z', all_day: true }, { yes: 0, no: 0 }).text).toBe('Coming to Kickoff today? Saturday, Jan 10')
     expect(JSON.stringify(message.blocks)).toContain(`"action_id":"${YES}","value":"${DAY}"`)
     expect(JSON.stringify(message.blocks)).toContain('12 coming · 3 can')
   })
