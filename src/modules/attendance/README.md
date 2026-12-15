@@ -59,9 +59,31 @@ This is replacing Jibble. Both count the same way while the team switches over.
   their own, never change or remove them (`..._attendance_clock_in.sql`,
   tested in `supabase/tests/attendance-clock-in.test.ts`).
 
-Coming next: a kiosk on a shop computer for people without their phone, and
-the app posting the attendance poll in Slack with buttons, in place of Simple
-Poll.
+### The shop kiosk
+
+For people without their phone: a computer at the shop open to `#/kiosk`
+(`KioskPage.tsx`), the one page in the app that needs no sign-in.
+
+- A mentor sets a **PIN** (6 to 12 digits) under **Shop kiosk** at the bottom
+  of the Attendance tab, opens the link on the shop computer, and types it
+  once. That computer remembers it. Changing the PIN makes it ask again.
+- People **tap their name** to clock in, and again to clock out. Marked
+  `source = 'kiosk'`, at the database's time.
+- It lists the people active on the Roster, or everyone not hidden until a
+  mentor marks anyone active.
+- **What it can do:** with the right PIN, list names with whether each is
+  here today, and clock someone in or out. Nothing else: no hours, no
+  points, no other data. Two database functions do this and check the PIN
+  themselves (`kiosk_list`, `kiosk_clock` in `..._attendance_kiosk.sql`,
+  tested in `supabase/tests/attendance-kiosk.test.ts`). They're the only
+  things in the database someone who isn't signed in can use.
+- The PIN is stored only as a salted hash, in a table the app can't read.
+  After 5 wrong PINs the kiosk locks for 15 minutes; setting the PIN again
+  unlocks it.
+- In demo mode the PIN is `123456` until a mentor changes it.
+
+Coming next: the app posting the attendance poll in Slack with buttons, in
+place of Simple Poll.
 
 ## Using it
 
@@ -181,7 +203,7 @@ Jan 19 is marked not required) and the next few Mondays from today.
 | `time.ts` | Central-time days and times |
 | `required.ts` | Required Mondays: which Mondays count, and who came, was excused or missed |
 | `data.ts` | The tables, importing, fixes, periods, required Mondays and CSV |
-| `AttendancePage.tsx`, `ClockPanel.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
+| `AttendancePage.tsx`, `ClockPanel.tsx`, `KioskPage.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
 
 Tables: `attendance_people`, `attendance_checks`, `attendance_rsvps`
 (`supabase/migrations/..._attendance.sql`), and `attendance_syncs` with the

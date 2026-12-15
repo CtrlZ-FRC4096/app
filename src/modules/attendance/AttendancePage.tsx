@@ -3,7 +3,7 @@ import { Callout, PageHead, Panel, Pick } from '../../core/ui'
 import { plural } from '../../core/format'
 import { isMentor, useSession } from '../../core/session'
 import { AttendanceGrid } from './AttendanceGrid'
-import { ClockPanel, HereNowPanel } from './ClockPanel'
+import { ClockPanel, HereNowPanel, KioskSetupPanel } from './ClockPanel'
 import { ImportPanel } from './ImportPanel'
 import { MyAttendance } from './MyAttendance'
 import { PeriodsPanel } from './PeriodsPanel'
@@ -56,6 +56,7 @@ export default function AttendancePage() {
       {/* No link for someone with no attendance yet: there's no form to open. */}
       <PointsRules onRequest={person ? request : undefined} />
       {isMentor(role) && <RequestsPanel />}
+      {isMentor(role) && <KioskSetupPanel />}
     </>
   )
 }
