@@ -31,7 +31,7 @@ import { STAT_COLUMNS, ratingComponents, sortStats, statColumns, statText, statV
 import { MIN_MATCHES, allianceScore, entryPoints, pointsRange, redWinChance, teamAps, teamPoints, upcomingMatches } from './data'
 import {
   EMPTY_PATH, MAX_MARKS, MAX_PATH_POINTS, MAX_STROKES, MIN_STEP, NEW_DRAFT, allianceOf, drawnSummary, editPath, fieldFlipStore, fieldLandmarks, pointerPoint, redOnLeft, simplifyStroke,
-  chartTicks, lineColour, strokePath, teamTrend, trendMetrics, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
+  chartTicks, compareAverages, compareTeamsHref, lineColour, ordinal, showNumber, strokePath, teamTrend, trendMetrics, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
 } from './data'
 import { FIELD, type Field } from './season'
 import { chooseEvent, currentEvent, eventStore, eventWhenWhere, eventsTable, getOurEvents, latestEvent, lookupSeasons, searchEvents, type TbaEvent } from './data'
@@ -2520,6 +2520,26 @@ describe('charts over the matches (#282)', () => {
     const trend = teamTrend(9991, metric('driverSkill'), [entry(9991, 1, { driver_skill: 4 }), entry(9991, 1, { driver_skill: null }), entry(9991, 2, { driver_skill: null })])
     expect(trend.points).toEqual([expect.objectContaining({ match: 1, value: 4, scouts: 1 })])
     expect(teamTrend(9991, metric('points'), [])).toEqual({ points: [], average: null })
+  })
+
+  it("compares teams' averages for every metric, marking the best: highest, or lowest when fewer is better, ties all best", () => {
+    const rows = compareAverages([9991, 9992, 9993], [
+      entry(9991, 1, { counts: { teleopFuel: 20, fuelMissed: 2 } }), entry(9991, 2, { counts: { teleopFuel: 10, fuelMissed: 4 } }),
+      entry(9992, 1, { counts: { teleopFuel: 15, fuelMissed: 1 } }),
+      entry(9993, 1, { counts: { teleopFuel: 10, fuelMissed: 6 } }),
+    ])
+    const row = (key: string) => rows.find((r) => r.metric.key === key)!
+    expect(row('teleopFuel')).toMatchObject({ averages: [15, 15, 10], best: [0, 1] })
+    expect(row('fuelMissed')).toMatchObject({ averages: [3, 1, 6], best: [1] })
+    // Nothing to point out when everyone's the same (driver skill 3), or only one team has numbers.
+    expect(row('driverSkill').best).toEqual([])
+    expect(compareAverages([9991, 9993], [entry(9991, 1)])[0].best).toEqual([])
+  })
+
+  it('writes ordinals, chart numbers and the compare address', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103].map(ordinal)).toEqual(['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '103rd'])
+    expect([18, 18.25, 0].map(showNumber)).toEqual(['18', '18.3', '0'])
+    expect(compareTeamsHref([254, 1678])).toBe('#/scouting/compare/254,1678')
   })
 
   it('picks clean numbers up the side, from 0 to at or above the highest value', () => {

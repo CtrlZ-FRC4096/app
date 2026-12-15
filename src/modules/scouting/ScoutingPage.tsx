@@ -22,6 +22,7 @@ import StatsTable from './StatsTable'
 import TeamPage, { TeamLink } from './TeamPage'
 import TeamPicklist from './TeamPicklist'
 import AssignPage from './assignments/AssignPage'
+import CompareTeams from './CompareTeams'
 import MyMatches from './assignments/MyMatches'
 import { AUTO_SIDES, BREAKDOWN_PARTS, COUNTERS, ENDGAME, RANKING_POINTS, ROLES } from './season'
 
@@ -57,7 +58,7 @@ function ShortAnswer(props: { id: string; label: string; value: string; onChange
 const PATHS: Record<string, string> = {
   Overview: '', Teams: 'team', Prescouting: 'prescouting', Match: 'match', Pit: 'pit', Schedule: 'schedule', Rankings: 'rankings',
   Picklist: 'picklist', 'My picklist': 'my-picklist', 'Team picklist': 'team-picklist', 'Final picklist': 'shared-picklist',
-  Simulator: 'simulate', Stats: 'stats', Assign: 'assign',
+  Simulator: 'simulate', Stats: 'stats', Assign: 'assign', Compare: 'compare',
 }
 /**
  * The switch at the top. The four picklists are one choice, with their own
@@ -105,7 +106,7 @@ export default function ScoutingPage() {
       {/* Prescouting has its own event box (#184), for looking ahead to an event before it's picked. */}
       {view !== 'Prescouting' && <EventPicker />}
       <div style={{ marginBottom: 12, display: 'grid', gap: 8 }}>
-        <Pick label="Which page" options={choices} value={picklist ? 'Picklists' : view} onChange={(v) => navigate('scouting', PATHS[v === 'Picklists' ? 'Picklist' : v])} />
+        <Pick label="Which page" options={choices} value={picklist ? 'Picklists' : view === 'Compare' ? 'Teams' : view} onChange={(v) => navigate('scouting', PATHS[v === 'Picklists' ? 'Picklist' : v])} />
         {picklist && !blocked && <Pick label="Which picklist" options={Object.keys(PICKLISTS)} value={picklist} onChange={(choice) => navigate('scouting', PATHS[PICKLISTS[choice]])} />}
       </div>
       {blocked && (
@@ -126,6 +127,8 @@ export default function ScoutingPage() {
       {!blocked && view === 'Simulator' && <Simulator />}
       {!blocked && view === 'Stats' && <StatsTable />}
       {!blocked && view === 'Assign' && <AssignPage />}
+      {/* #/scouting/compare/254,1678 (#283): reached from Teams, so the switch shows Teams. */}
+      {!blocked && view === 'Compare' && <CompareTeams teams={teamText ?? ''} />}
       {!blocked && view === 'Teams' && <TeamPage team={Number.isInteger(team) && team > 0 ? team : null} />}
     </>
   )

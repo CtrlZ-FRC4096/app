@@ -33,6 +33,7 @@ import { callFunction } from '../../core/functions'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
 import { isLeader, isMentor, type Role } from '../../core/roles'
+import { href } from '../../core/router'
 import { currentUser, onSignedIn } from '../../core/session'
 import { DEMO_PEOPLE } from '../../core/demo'
 import { createStore, useStore, type Store } from '../../core/store'
@@ -251,7 +252,7 @@ export function useIsStrategy(): boolean {
 }
 
 /** The Scouting pages only the strategy team sees, by their address after #/scouting/. '' is the overview. */
-export const STRATEGY_PATHS = ['', 'team', 'picklist', 'my-picklist', 'team-picklist', 'shared-picklist', 'simulate', 'stats', 'assign']
+export const STRATEGY_PATHS = ['', 'team', 'picklist', 'my-picklist', 'team-picklist', 'shared-picklist', 'simulate', 'stats', 'assign', 'compare']
 
 /** What a page off limits says. */
 export const STRATEGY_ONLY = 'Only the strategy team and mentors can see this.'
@@ -2607,13 +2608,15 @@ export interface TrendMetric {
   label: string
   /** What one entry scored for it, or null if the scout didn't say. */
   value: (entry: MatchRow) => number | null
+  /** Fewer is better, like fuel missed: comparing teams (#283) marks the lowest as best. */
+  lowerIsBetter?: boolean
 }
 
 /** What the chart can show: points (worked out like APS), each counter in season.ts, endgame points and driver skill. */
 export function trendMetrics(counters: Counter[] = COUNTERS, endgamePoints: Record<string, number> = ENDGAME_POINTS): TrendMetric[] {
   return [
     { key: 'points', label: 'Points', value: (e) => entryPoints(e, counters, endgamePoints) },
-    ...counters.map((c) => ({ key: c.key, label: c.label, value: (e: MatchRow) => e.counts[c.key] ?? 0 })),
+    ...counters.map((c) => ({ key: c.key, label: c.label, value: (e: MatchRow) => e.counts[c.key] ?? 0, lowerIsBetter: c.lowerIsBetter })),
     { key: 'endgame', label: 'Endgame points', value: (e) => endgamePoints[e.endgame] ?? 0 },
     { key: 'driverSkill', label: 'Driver skill', value: (e) => e.driver_skill },
   ]
@@ -2684,6 +2687,73 @@ export function chartTicks(max: number): number[] {
 export function useTeamTrend(team: number, metric: TrendMetric): Trend {
   const { entries } = useScoutingRows()
   return useMemo(() => teamTrend(team, metric, entries), [team, metric, entries])
+}
+
+// ---------------------------------------------------------------------------
+// Comparing 2 to 4 teams on one chart (#283), at #/scouting/compare/254,1678.
+
+/** The compare page's part of the address: #/scouting/compare/<team>,<team>. Strategy only. */
+export const COMPARE_TEAMS_PATH = 'compare'
+
+/** The address of the compare page for `teams`: [254, 1678] → "#/scouting/compare/254,1678". */
+export function compareTeamsHref(teams: number[]): string {
+  return `${href('scouting', COMPARE_TEAMS_PATH)}/${teams.join(',')}`
+}
+
+/**
+ * Each compared team's colour, by its place in the list, so a team keeps
+ * its colour when another is added or taken off after it. Picked to be
+ * as far apart as the app's colours allow; they can still look alike to
+ * colour-blind scouts, so each team also has its own dot shape
+ * (COMPARE_SHAPES) and is named at the end of its line and in the key.
+ */
+export const COMPARE_COLOURS = ['var(--blue)', 'var(--orange)', 'var(--ok)', 'var(--path-pink)']
+export const COMPARE_SHAPES = ['circle', 'square', 'triangle', 'diamond'] as const
+export type DotShape = (typeof COMPARE_SHAPES)[number]
+
+/** A chart's number: 18 or 18.5. Whole numbers stay whole, others get one decimal place. */
+export function showNumber(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1)
+}
+
+/** "1st", "2nd", "3rd", "4th", "11th", "21st"… */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13
+  const end = teen ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'
+  return `${n}${end}`
+}
+
+/** One team's average for one metric, for comparing, and whether it's the best of them. */
+export interface CompareAverage {
+  metric: TrendMetric
+  /** Each team's average, in the teams' order, or null if they have none. */
+  averages: (number | null)[]
+  /** Which teams have the best average (ties are all best). Empty with fewer than two averages, or all the same. */
+  best: number[]
+}
+
+/** Every metric's average for each of `teams`, with the best marked: the highest, or the lowest when fewer is better. */
+export function compareAverages(teams: number[], entries: MatchRow[], metrics: TrendMetric[] = trendMetrics()): CompareAverage[] {
+  return metrics.map((metric) => {
+    const averages = teams.map((team) => teamTrend(team, metric, entries).average)
+    const known = averages.filter((a): a is number => a !== null)
+    const target = metric.lowerIsBetter ? Math.min(...known) : Math.max(...known)
+    const allSame = known.every((a) => a === known[0])
+    const best = known.length < 2 || allSame ? [] : averages.flatMap((a, i) => (a === target ? [i] : []))
+    return { metric, averages, best }
+  })
+}
+
+/** Each team's chart for `metric`, in the teams' order. */
+export function useCompareTrends(teams: number[], metric: TrendMetric): Trend[] {
+  const { entries } = useScoutingRows()
+  return useMemo(() => teams.map((team) => teamTrend(team, metric, entries)), [teams, metric, entries])
+}
+
+/** Every metric's averages for `teams`, kept up to date. */
+export function useCompareAverages(teams: number[]): CompareAverage[] {
+  const { entries } = useScoutingRows()
+  return useMemo(() => compareAverages(teams, entries), [teams, entries])
 }
 
 /** A team's points per match from our scouting. */
