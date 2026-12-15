@@ -27,9 +27,10 @@ beforeEach(async () => {
 })
 
 describe('setting the kiosk PIN', () => {
-  it('lets only mentors set it, with 6 to 12 digits, and never shows it back', async () => {
+  it('lets only mentors set it, with 4 to 12 digits, and never shows it back', async () => {
     await expect(setPin(student, PIN)).rejects.toThrow(/Only mentors/)
-    await expect(setPin(mentor, '1234')).rejects.toThrow(/6 to 12 digits/)
+    await expect(setPin(mentor, '123')).rejects.toThrow(/4 to 12 digits/)
+    await setPin(mentor, '4096')
     await setPin(mentor, PIN)
     expect(await db.sql('select pin_hash from private.attendance_kiosk')).not.toContainEqual({ pin_hash: PIN })
     await expect(db.as(mentor, 'select * from private.attendance_kiosk')).rejects.toThrow(PERMISSION_DENIED)

@@ -520,11 +520,11 @@ describe('the shop kiosk', () => {
     expect(checksTable.rows().filter((c) => c.person_id === quinn && c.source === 'kiosk')).toHaveLength(2)
   })
 
-  it('lets only mentors and admins set the PIN, with 6 to 12 digits, and the old one stops working', async () => {
+  it('lets only mentors and admins set the PIN, with 4 to 12 digits, and the old one stops working', async () => {
     await expect(setKioskPin('24681357')).resolves.toMatchObject({ ok: false, error: expect.stringContaining('mentors') })
     setDemoRole('mentor')
-    for (const bad of ['12345', '1234567890123', '12ab56']) {
-      await expect(setKioskPin(bad), bad).resolves.toMatchObject({ ok: false, error: expect.stringContaining('6 to 12 digits') })
+    for (const bad of ['123', '1234567890123', '12ab']) {
+      await expect(setKioskPin(bad), bad).resolves.toMatchObject({ ok: false, error: expect.stringContaining('4 to 12 digits') })
     }
     await expect(setKioskPin('24681357')).resolves.toEqual({ ok: true, value: null })
     await expect(kioskList(DEMO_KIOSK_PIN)).resolves.toMatchObject({ ok: false })

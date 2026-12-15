@@ -64,7 +64,7 @@ This is replacing Jibble. Both count the same way while the team switches over.
 For people without their phone: a computer at the shop open to `#/kiosk`
 (`KioskPage.tsx`), the one page in the app that needs no sign-in.
 
-- A mentor sets a **PIN** (6 to 12 digits) under **Shop kiosk** at the bottom
+- A mentor sets a **PIN** (4 to 12 digits) under **Shop kiosk** at the bottom
   of the Attendance tab, opens the link on the shop computer, and types it
   once. That computer remembers it. Changing the PIN makes it ask again.
 - People **tap their name** to clock in, and again to clock out. Marked
