@@ -19,7 +19,7 @@ import { DEMO_PEOPLE } from '../../core/demo'
 import { plural } from '../../core/format'
 import { membersTable, nameMatches, type Member } from '../../core/members'
 import { currentUser, isLeader, useSession, type Role } from '../../core/session'
-import type { Notice } from '../../core/registry'
+import type { AssignedItem, Notice } from '../../core/registry'
 
 /** The subteams, in the board's order. The same names as the pit checklist's PIT_SUBGROUPS, so the team names them the same everywhere. */
 export const SUBTEAMS = ['General', 'Mechanical', 'Electrical', 'Programming', 'Drive team'] as const
@@ -365,4 +365,29 @@ export function taskNotices(tasks: Task[], personId: string, day: string = today
 
 export function useTaskAttention(): Notice[] {
   return taskNotices(useTasks(), useSession().id)
+}
+
+/** How many of your tasks "Assigned to you" on the home page lists before "N more on the Task board". */
+export const HOME_TASKS = 5
+
+/**
+ * "Assigned to you" on the home page: your unfinished tasks, soonest due
+ * first (so late ones come first), like "Sweep the shop · Late · Due Nov 15".
+ * After the first few, one line says how many more there are.
+ */
+export function assignedTasks(tasks: Task[], personId: string, day: string = today()): AssignedItem[] {
+  const mine = myTasks(tasks, personId)
+  const items: AssignedItem[] = mine.slice(0, HOME_TASKS).map((task) => {
+    const late = isLate(task, day)
+    const note = [late && 'Late', task.status === 'in_progress' && STATUS_NAMES.in_progress, dueText(task.due_date, day)]
+      .filter(Boolean).join(' · ')
+    return { id: task.id, tone: late ? 'warn' : 'plain', text: task.title, ...(note && { note }) }
+  })
+  const more = mine.length - HOME_TASKS
+  if (more > 0) items.push({ id: 'more', tone: 'plain', text: `${more} more on the Task board` })
+  return items
+}
+
+export function useAssignedTasks(): AssignedItem[] {
+  return assignedTasks(useTasks(), useSession().id)
 }

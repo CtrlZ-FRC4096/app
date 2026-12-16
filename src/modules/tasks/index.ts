@@ -1,6 +1,6 @@
 // Tells the app about this module. It's listed in src/modules/index.ts.
 import type { ModuleDefinition } from '../../core/registry'
-import { useTaskAttention, useTaskSummary } from './data'
+import { useAssignedTasks, useTaskAttention, useTaskSummary } from './data'
 
 export const tasks: ModuleDefinition = {
   id: 'tasks',
@@ -10,4 +10,5 @@ export const tasks: ModuleDefinition = {
   load: () => import('./TasksPage'),
   useSummary: useTaskSummary,
   useAttention: useTaskAttention,
+  useAssigned: useAssignedTasks,
 }

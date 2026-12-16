@@ -44,7 +44,7 @@ enough for them to understand and for a mentor to review.
 - If you change the shape of a table's rows, raise its `version` option, and
   add a migration that changes the database table to match.
 - Summaries and attention items for the home page are hooks in `data.ts`
-  (like `useNoteSummary`), set as `useSummary` / `useAttention` in `index.ts`.
+  (like `useNoteSummary`), set as `useSummary` / `useAttention` / `useAssigned` in `index.ts`.
 - Pages use the components in `src/core/ui.tsx` and the classes in
   `src/core/styles.css`. Don't add new colours; use the CSS variables.
 - A form that opens away from the button that opened it (above a long

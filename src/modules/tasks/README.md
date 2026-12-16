@@ -27,6 +27,10 @@ menu.
   warning colour if any are late. A student leader, mentor or admin with no
   tasks of their own sees how many are open on the board. **Needs
   attention** lists your own late tasks.
+- **Assigned to you**, on the home page, lists your unfinished tasks,
+  soonest due first, like "Sweep the shop · Late · Due Nov 15". It shows the
+  first five (`HOME_TASKS`), then "2 more on the Task board". Each opens the
+  Task board (`assignedTasks()` in `data.ts`, set as `useAssigned`).
 
 ## Who can do what
 

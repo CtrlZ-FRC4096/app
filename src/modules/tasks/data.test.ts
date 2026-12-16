@@ -6,7 +6,7 @@ import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
 import { PIT_SUBGROUPS } from '../status/data'
 import {
-  SUBTEAMS, addTask, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
+  HOME_TASKS, SUBTEAMS, addTask, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
   taskSummary, tasksTable, type Task, type TaskFields,
 } from './data'
 
@@ -237,5 +237,26 @@ describe('the home page', () => {
       [{ tone: 'warn', text: '2 of your tasks are late' }],
       [],
     ])
+  })
+
+  it('lists your unfinished tasks under Assigned to you, late first, then how many more', () => {
+    const mine = (fields: Partial<Task>) => task({ assignee_ids: [alex], ...fields })
+    const few = [
+      mine({ title: 'Mop', due_date: DAY, status: 'in_progress' }),
+      mine({ title: 'Sweep', due_date: '2026-11-15' }),
+      mine({ title: 'Dust' }),
+      mine({ title: 'Done already', status: 'done' }),
+      task({ title: 'Not mine', assignee_ids: [jordan] }),
+    ]
+    expect(assignedTasks(few, alex, DAY).map(({ text, tone, note }) => ({ text, tone, note }))).toEqual([
+      { text: 'Sweep', tone: 'warn', note: 'Late · Due Nov 15' },
+      { text: 'Mop', tone: 'plain', note: 'In progress · Due today' },
+      { text: 'Dust', tone: 'plain', note: undefined },
+    ])
+    const many = Array.from({ length: HOME_TASKS + 2 }, () => mine({}))
+    const items = assignedTasks(many, alex, DAY)
+    expect(items).toHaveLength(HOME_TASKS + 1)
+    expect(items.at(-1)?.text).toBe('2 more on the Task board')
+    expect(assignedTasks(few, sam, DAY)).toEqual([])
   })
 })
