@@ -28,6 +28,7 @@ import { membersTable, type Member } from '../../core/members'
 import { isLeader, type Role } from '../../core/roles'
 import { currentUser } from '../../core/session'
 import { isLive } from '../../core/supabase'
+import { href } from '../../core/router'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
 import type { OnshapeBom, OnshapeImportPlan } from './onshape'
@@ -161,6 +162,16 @@ export function useRobots(): Robot[] {
 /** The systems in one robot, in the order they were added. */
 export function useSystems(robotId: string | undefined): BomSystem[] {
   return systemsTable.useRows().filter((s) => s.robot_id === robotId)
+}
+
+/** Every system on every robot, like "Intake", for other modules to link to. */
+export function useAllSystems(): BomSystem[] {
+  return systemsTable.useRows()
+}
+
+/** The address that opens one system's parts on the BOM page, like #/bom/system/<id>. */
+export function systemHref(systemId: string): string {
+  return href('bom', 'system', systemId)
 }
 
 /** The parts in one system, by part number. */

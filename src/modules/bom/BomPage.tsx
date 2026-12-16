@@ -7,7 +7,7 @@ import { Callout, InView, PageHead, Panel, Pick, Pill, Stepper } from '../../cor
 import {
   PART_FILTERS, addPart, addRobot, addSystem, applyOnshapeImport, canEditRobotsAndParts, changePart, changeSystem, filterParts, getOnshapeBom, kindChangeWarning, kindLabel,
   nextPartNumber, numberParts, partCountText, partsForOnshape, partsWithoutTeamNumber, removePart, removeSystem, renameRobot, shelfText, shortageFor, shortages, toOrder, toOrderCsv, useParts, useRobotParts, useRobots, useSystems,
-  useCounters, writePartNumbersToOnshape,
+  systemsTable, useCounters, writePartNumbersToOnshape,
   type Shortage, type VendorOrder,
   type BomSystem, type Part, type PartFilter, type PartKind, type Robot,
 } from './data'
@@ -20,7 +20,7 @@ import { assignWholePart } from './work'
 import { MyWork } from './MyWork'
 import { planImport, type OnshapeImportPlan } from './onshape'
 import { Dashboard } from './Dashboard'
-import { href } from '../../core/router'
+import { href, useRoute } from '../../core/router'
 import { useItems, type Item } from '../inventory/data'
 import { arrivalText, isLate, statusOf, useRequestsByBomPart, type PurchaseItem } from '../purchasing/data'
 import { camStockFor, markReadyToCam, shapesTable, useOnBoard, useStock, type CamStock } from '../cnc/data'
@@ -52,15 +52,25 @@ const INTRO = 'The parts in each system of the robot: what we make in the shop, 
 // along and assign stages. Only student leaders, mentors and admins see the
 // buttons to add and rename robots, add, change and delete parts, import
 // from Onshape, and delete a system (canEditRobotsAndParts in data.ts).
+/** The system a link like #/bom/system/<id> points at, if it's on the BOM. */
+function useLinkedSystem(): BomSystem | undefined {
+  const { rest } = useRoute()
+  const all = systemsTable.useRows()
+  return rest[0] === 'system' ? all.find((s) => s.id === rest[1]) : undefined
+}
+
 export default function BomPage() {
   const user = useSession()
   const leader = canEditRobotsAndParts(user.role)
   const robots = useRobots()
+  // A link like #/bom/system/<id> (from a Task board project) opens that system,
+  // until someone picks another robot or system.
+  const linked = useLinkedSystem()
   const [robotId, setRobotId] = useState<string>()
-  const robot = robots.find((r) => r.id === robotId) ?? robots[0]
+  const robot = robots.find((r) => r.id === (robotId ?? linked?.robot_id)) ?? robots[0]
   const systems = useSystems(robot?.id)
   const [systemId, setSystemId] = useState<string>()
-  const system = systems.find((s) => s.id === systemId) ?? systems[0]
+  const system = systems.find((s) => s.id === (systemId ?? linked?.id)) ?? systems[0]
   const parts = useParts(system?.id)
   const [filter, setFilter] = useState<PartFilter>('All')
   const steps = useSteps()
