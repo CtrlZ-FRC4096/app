@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { href, navigate } from '../../core/router'
 import { PageHead, Panel } from '../../core/ui'
+import EventChart from './EventChart'
 import { savedWhen, sortStats, statColumns, statText, statValue, useRatings } from './data'
 
 // Every team's Match 13 numbers in one table (#152), at #/scouting/stats.
@@ -28,7 +29,7 @@ export default function StatsTable() {
   return (
     <>
       <PageHead title="Stats">
-        Every team's Match 13 numbers at the event. Tap a heading to sort by it, and a team to see everything we scouted about them. Variation, the RP chances and the game parts are our reading of Match 13's names: check them on match13.com.
+        Every team's Match 13 numbers at the event, and under them a chart of every team from our own scouting. Tap a heading to sort by it, and a team to see everything we scouted about them. Variation, the RP chances and the game parts are our reading of Match 13's names: check them on match13.com.
       </PageHead>
       <Panel
         title="Teams"
@@ -72,6 +73,8 @@ export default function StatsTable() {
           </button>
         </div>
       </Panel>
+      {/* Every team from our own scouting (#284). */}
+      <EventChart />
     </>
   )
 }
