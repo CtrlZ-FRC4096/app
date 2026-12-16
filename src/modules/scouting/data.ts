@@ -2756,6 +2756,43 @@ export function useCompareAverages(teams: number[]): CompareAverage[] {
   return useMemo(() => compareAverages(teams, entries), [teams, entries])
 }
 
+// ---------------------------------------------------------------------------
+// Every team at the event on one chart (#284), on the Stats page.
+
+/** One team's bar: their average for a metric, and their lowest and highest match. */
+export interface EventSpreadRow {
+  team: number
+  average: number
+  low: number
+  high: number
+  /** How many matches it's from. Fewer than MIN_MATCHES is a shaky average. */
+  matches: number
+}
+
+/**
+ * Every scouted team's average for `metric`, with its range (lowest to
+ * highest match), best first: highest average, or lowest when fewer is
+ * better. Ties go to the steadier team (the smaller range), then the lower
+ * team number. Teams with no numbers for it are left out.
+ */
+export function eventSpread(teams: number[], entries: MatchRow[], metric: TrendMetric): EventSpreadRow[] {
+  const rows: EventSpreadRow[] = []
+  for (const team of teams) {
+    const { points, average } = teamTrend(team, metric, entries)
+    if (average === null) continue
+    const values = points.map((p) => p.value)
+    rows.push({ team, average, low: Math.min(...values), high: Math.max(...values), matches: points.length })
+  }
+  const better = metric.lowerIsBetter ? 1 : -1
+  return rows.sort((a, b) => better * (a.average - b.average) || (a.high - a.low) - (b.high - b.low) || a.team - b.team)
+}
+
+/** Every scouted team's bar for `metric`, kept up to date. */
+export function useEventSpread(metric: TrendMetric): EventSpreadRow[] {
+  const { entries, pitEntries } = useScoutingRows()
+  return useMemo(() => eventSpread(scoutedTeams(entries, pitEntries), entries, metric), [entries, pitEntries, metric])
+}
+
 /** A team's points per match from our scouting. */
 export interface Aps {
   /** Average points per match. */

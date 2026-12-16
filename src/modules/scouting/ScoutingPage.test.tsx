@@ -79,7 +79,16 @@ describe('the team page', () => {
     }
   })
 
-  it('compares 2 to 4 teams (#283): a chart with a key, averages with the best marked, and a way in from the team page and the list', async () => {
+  it('charts every scouted team on the Stats page (#284), best first, each linking to its page, with a way to compare', async () => {
+    const { default: EventChart } = await import('./EventChart')
+    const html = renderToString(<EventChart />)
+    expect(html).toContain('Every team, from our scouting')
+    expect(html).toContain('href="#/scouting/team/9991"')
+    expect(html).toContain('Pick teams to compare')
+    expect(html.indexOf('Team 999')).toBeGreaterThan(-1)
+  })
+
+    it('compares 2 to 4 teams (#283): a chart with a key, averages with the best marked, and a way in from the team page and the list', async () => {
     const { default: CompareTeams } = await import('./CompareTeams')
     const html = renderToString(<CompareTeams teams="9991,9992" />)
     expect(html).toContain('Over their matches')

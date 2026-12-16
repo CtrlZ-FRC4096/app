@@ -31,7 +31,7 @@ import { STAT_COLUMNS, ratingComponents, sortStats, statColumns, statText, statV
 import { MIN_MATCHES, allianceScore, entryPoints, pointsRange, redWinChance, teamAps, teamPoints, upcomingMatches } from './data'
 import {
   EMPTY_PATH, MAX_MARKS, MAX_PATH_POINTS, MAX_STROKES, MIN_STEP, NEW_DRAFT, allianceOf, drawnSummary, editPath, fieldFlipStore, fieldLandmarks, pointerPoint, redOnLeft, simplifyStroke,
-  chartTicks, compareAverages, compareTeamsHref, lineColour, ordinal, showNumber, strokePath, teamTrend, trendMetrics, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
+  chartTicks, compareAverages, compareTeamsHref, eventSpread, lineColour, ordinal, showNumber, strokePath, teamTrend, trendMetrics, teamAutoPaths, viewPoint, type AutoPath, type PathDraft, type PathEdit, type PathPoint,
 } from './data'
 import { FIELD, type Field } from './season'
 import { chooseEvent, currentEvent, eventStore, eventWhenWhere, eventsTable, getOurEvents, latestEvent, lookupSeasons, searchEvents, type TbaEvent } from './data'
@@ -2534,6 +2534,26 @@ describe('charts over the matches (#282)', () => {
     // Nothing to point out when everyone's the same (driver skill 3), or only one team has numbers.
     expect(row('driverSkill').best).toEqual([])
     expect(compareAverages([9991, 9993], [entry(9991, 1)])[0].best).toEqual([])
+  })
+
+  it("charts every team's average and range, best first: fewer first when fewer is better, then the steadier team, then the lower number (#284)", () => {
+    const entries = [
+      entry(9991, 1, { counts: { teleopFuel: 20, fuelMissed: 2 } }), entry(9991, 2, { counts: { teleopFuel: 10, fuelMissed: 4 } }),
+      entry(9992, 1, { counts: { teleopFuel: 14, fuelMissed: 1 } }), entry(9992, 2, { counts: { teleopFuel: 16, fuelMissed: 1 } }),
+      entry(9993, 1, { counts: { teleopFuel: 15, fuelMissed: 6 } }),
+      entry(9994, 1, { counts: { teleopFuel: 4, fuelMissed: 0 } }),
+    ]
+    const metric = (key: string) => trendMetrics().find((m) => m.key === key)!
+    const teams = [9994, 9993, 9992, 9991, 9995]
+    // 9991, 9992 and 9993 all average 15: the steadiest first. 9995 has nothing scouted, so it's left out.
+    expect(eventSpread(teams, entries, metric('teleopFuel'))).toEqual([
+      { team: 9993, average: 15, low: 15, high: 15, matches: 1 },
+      { team: 9992, average: 15, low: 14, high: 16, matches: 2 },
+      { team: 9991, average: 15, low: 10, high: 20, matches: 2 },
+      { team: 9994, average: 4, low: 4, high: 4, matches: 1 },
+    ])
+    expect(eventSpread(teams, entries, metric('fuelMissed')).map((r) => r.team)).toEqual([9994, 9992, 9991, 9993])
+    expect(eventSpread(teams, [], metric('points'))).toEqual([])
   })
 
   it('writes ordinals, chart numbers and the compare address', () => {
