@@ -32,6 +32,18 @@ export function Home() {
         <p className="panel-body muted attention-empty">Nothing needs attention right now.</p>
       </Panel>
 
+      <Panel title="Assigned to you">
+        {/* The same kind of list as Needs attention: each module adds what's been given to you to do. */}
+        <div className="row-list attention-list">
+          {groups.flatMap((group) => group.modules.map((m) => m.useAssigned && (
+            <QuietBoundary key={m.id}>
+              <Assigned module={m} role={role} />
+            </QuietBoundary>
+          )))}
+        </div>
+        <p className="panel-body muted attention-empty">Nothing assigned to you right now.</p>
+      </Panel>
+
       {groups.map((group) => (
         <section className="home-group" key={group.id}>
           <div className="home-group-head">
@@ -114,6 +126,20 @@ function Attention({ module, role }: { module: ModuleDefinition; role: Role }) {
     <a key={notice.text} href={href(module.id)}>
       <Pill tone={notice.tone}>{module.name}</Pill>
       <span className="attention-text">{notice.text}</span>
+      <span className="note open">Open →</span>
+    </a>
+  ))
+}
+
+function Assigned({ module, role }: { module: ModuleDefinition; role: Role }) {
+  const items = module.useAssigned!(role)
+  return items.map((item) => (
+    <a key={item.id} href={href(module.id)}>
+      <Pill tone={item.tone}>{module.name}</Pill>
+      <span className="attention-text">
+        {item.text}
+        {item.note && <span className="note"> · {item.note}</span>}
+      </span>
       <span className="note open">Open →</span>
     </a>
   ))

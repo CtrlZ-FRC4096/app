@@ -70,7 +70,7 @@ every role that can open it.
 
 | File | Job |
 |:--|:--|
-| `index.ts` | Tells the app about the module, including which menu it sits under (`group`). Optional `useSummary` puts a status on the home page tile; optional `useAttention` adds lines to "Needs attention". Both are hooks from `data.ts`. Optional `notifications` lists the kinds of notification it sends (see below). |
+| `index.ts` | Tells the app about the module, including which menu it sits under (`group`). Optional `useSummary` puts a status on the home page tile; optional `useAttention` adds lines to "Needs attention"; optional `useAssigned` lists what's been given to the signed-in person to do under "Assigned to you". All three are hooks from `data.ts`. Optional `notifications` lists the kinds of notification it sends (see below). |
 | `data.ts` | The module's table (`createTable`), its rules, and the functions that change it. Pages never save anything themselves. |
 | `data.test.ts` | Tests for every function in `data.ts`. They run in demo mode. |
 | `SomethingPage.tsx` | The page. Reads rows with a `use...()` hook and changes them with functions from `data.ts`. |

@@ -8,7 +8,7 @@ import { modules } from '.'
 import { ROLES, canOpen, type Role } from '../core/session'
 import { groupModules } from '../core/registry'
 import { setDemoRole } from '../core/demo'
-import type { Notice } from '../core/registry'
+import type { AssignedItem, Notice } from '../core/registry'
 
 afterAll(() => setDemoRole('student'))
 
@@ -81,16 +81,21 @@ describe.each(modules.map((m) => [m.id, m] as const))('module %s', (_id, m) => {
     })
   })
 
-  it('gives the home page a status and attention items for everyone, without crashing', () => {
+  it('gives the home page a status, attention and assigned items for everyone, without crashing', () => {
     asEach(ROLES, (role) => {
       let summary: Notice | undefined
       let attention: Notice[] = []
+      let assigned: AssignedItem[] = []
       function Summary() {
         summary = m.useSummary!(role)
         return null
       }
       function Attention() {
         attention = m.useAttention!(role)
+        return null
+      }
+      function Assigned() {
+        assigned = m.useAssigned!(role)
         return null
       }
       if (m.useSummary) {
@@ -100,6 +105,11 @@ describe.each(modules.map((m) => [m.id, m] as const))('module %s', (_id, m) => {
       if (m.useAttention) {
         renderToString(<Attention />)
         for (const notice of attention) expect(notice.text.trim()).not.toBe('')
+      }
+      if (m.useAssigned) {
+        renderToString(<Assigned />)
+        for (const item of assigned) expect(item.text.trim()).not.toBe('')
+        expect(new Set(assigned.map((item) => item.id)).size).toBe(assigned.length)
       }
     })
   })

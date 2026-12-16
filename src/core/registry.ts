@@ -16,6 +16,17 @@ export interface Notice {
 }
 
 /**
+ * One thing that's the signed-in person's to do, like a task given to them,
+ * listed under "Assigned to you" on the home page.
+ */
+export interface AssignedItem extends Notice {
+  /** Different for each item from the same module, like the task's id. */
+  id: string
+  /** Shown after the text, like "In progress · Due today". */
+  note?: string
+}
+
+/**
  * The menus in the top bar, in the order they appear. A module says which one
  * it belongs to with `group` below, and both the top bar and the home page
  * build themselves from this list.
@@ -68,6 +79,13 @@ export interface ModuleDefinition {
   useSummary?: (role: Role) => Notice
   /** Anything that needs someone's attention, shown under "Needs attention" on the home page. A hook, like useSummary. */
   useAttention?: (role: Role) => Notice[]
+  /**
+   * What's been given to the signed-in person to do, listed under "Assigned
+   * to you" on the home page, like the Task board's own tasks. Keep it short:
+   * show the first few and end with an item like "3 more on the Task board".
+   * A hook, like useSummary. Each item opens the module.
+   */
+  useAssigned?: (role: Role) => AssignedItem[]
   /**
    * The kinds of notification this module sends. Each gets its own switch
    * under "What to notify me about" on the Notifications page, for people
