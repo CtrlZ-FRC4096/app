@@ -18,8 +18,16 @@ menu.
   that system's parts (`#/bom/system/<id>`). Projects still going come
   first, soonest due first. A student leader or mentor marks one done when
   it's finished, which tucks it away under **Show done**. Deleting a project
-  keeps its tasks: they move to Other tasks. The start date is kept so the
-  board can draw a timeline later.
+  keeps its tasks: they move to Other tasks.
+- **Timeline**, above the project cards: a bar for each project from its
+  start date (or the day it was added) to its due date, filled in as far as
+  its tasks are done, with a line for today and the months along the top.
+  Late projects are in the warning colour with "Late", and done ones grey
+  with "Done". With no due date, the bar runs to today and fades out.
+  Projects with no dates are listed underneath. Tap a name to jump to its
+  card. It uses the same filters as the cards, and it's drawn with
+  percentages, so it never scrolls sideways; on a phone each name sits
+  above its bar (`projectTimeline()` in `data.ts`, drawn by `Timeline.tsx`).
 - **Other tasks**: the tasks in no project, in a column for each subteam
   (General, Mechanical, Electrical, Programming, Drive team), side by side
   on a wide screen and stacked on a phone. Each task shows its status, who it's for ("Nobody yet" if nobody),

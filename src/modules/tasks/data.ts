@@ -357,6 +357,88 @@ export function projectSections(
   })
 }
 
+/** The id of a project's card on the page, so the timeline can jump to it. */
+export function projectCardId(projectId: string): string {
+  return `project-${projectId}`
+}
+
+/** How many days from `a` to `b` (negative if `b` is earlier). */
+function daysBetween(a: string, b: string): number {
+  // Noon, so changing to or from daylight saving time can't add or lose a day.
+  return Math.round((new Date(`${b}T12:00:00`).getTime() - new Date(`${a}T12:00:00`).getTime()) / 86_400_000)
+}
+
+/** One project's bar on the timeline. `left` and `width` are percentages of the timeline's width. */
+export interface TimelineRow {
+  project: Project
+  /** The first and last day the bar covers, like 2026-12-10. */
+  start: string
+  end: string
+  left: number
+  width: number
+  /** No due date: the bar runs to today (or its start) and fades out. */
+  open: boolean
+  done: number
+  total: number
+  late: boolean
+}
+
+export interface Timeline {
+  rows: TimelineRow[]
+  /** A label on the 1st of each month in view, like "Jan" (or "Jan 2027" for January). */
+  months: { label: string; left: number }[]
+  /** Where today's line goes. */
+  today: number
+  /** Projects with no start or due date, so they have no bar. */
+  undated: Project[]
+}
+
+/** The timeline is at least four weeks wide, so a short project isn't stretched across the screen. */
+export const TIMELINE_MIN_DAYS = 28
+
+/**
+ * The projects on a timeline, in the same order as their cards. A bar runs
+ * from the start date (or the day the project was added) to the due date.
+ * With no due date, it runs to today and is drawn fading out. The view
+ * covers every bar and today, with a few days either side.
+ */
+export function projectTimeline(sections: ProjectSection[], day: string = today()): Timeline {
+  const dated = sections.filter(({ project }) => project.start_date || project.due_date)
+  const undated = sections.filter(({ project }) => !project.start_date && !project.due_date).map(({ project }) => project)
+  const spans = dated.map(({ project, done, total }) => {
+    const open = project.due_date === null
+    const begin = project.start_date ?? today(new Date(project.created_at))
+    const end = project.due_date ?? (begin > day ? begin : day)
+    return { project, done, total, open, start: begin > end ? end : begin, end }
+  })
+  const from = dayFrom([day, ...spans.map((s) => s.start)].sort()[0], -3)
+  let to = dayFrom([day, ...spans.map((s) => s.end)].sort().at(-1)!, 3)
+  if (daysBetween(from, to) + 1 < TIMELINE_MIN_DAYS) to = dayFrom(from, TIMELINE_MIN_DAYS - 1)
+  const length = daysBetween(from, to) + 1
+  const at = (d: string) => (daysBetween(from, d) / length) * 100
+
+  const months: Timeline['months'] = []
+  for (let first = `${from.slice(0, 8)}01`; first <= to; first = dayFrom(first, 32).slice(0, 8) + '01') {
+    if (first <= from) continue
+    const date = new Date(`${first}T12:00:00`)
+    const label = date.toLocaleDateString('en-US', first.slice(5, 7) === '01' ? { month: 'short', year: 'numeric' } : { month: 'short' })
+    months.push({ label, left: at(first) })
+  }
+
+  return {
+    rows: spans.map((s) => ({
+      ...s,
+      left: at(s.start),
+      width: ((daysBetween(s.start, s.end) + 1) / length) * 100,
+      late: isProjectLate(s.project, day),
+    })),
+    months,
+    // The middle of today.
+    today: at(day) + 50 / length,
+    undated,
+  }
+}
+
 /** The tasks in no project (or in one that's gone), for Other tasks. */
 export function otherTasks(tasks: Task[], projects: Project[]): Task[] {
   const ids = new Set(projects.map((project) => project.id))

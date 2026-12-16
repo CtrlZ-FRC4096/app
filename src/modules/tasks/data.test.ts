@@ -7,7 +7,7 @@ import { membersTable } from '../../core/members'
 import { PIT_SUBGROUPS } from '../status/data'
 import {
   HOME_TASKS, SUBTEAMS, addTask, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
-  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectsTable, removeProject, startText, taskSummary, tasksTable, type Project, type ProjectFields, type Task, type TaskFields,
+  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectTimeline, projectsTable, removeProject, startText, taskSummary, tasksTable, type Project, type ProjectFields, type Task, type TaskFields,
 } from './data'
 
 const { alex, jordan, casey, pat, sam } = DEMO_PEOPLE
@@ -328,6 +328,37 @@ describe('projects', () => {
     // A search for a project's name keeps it even with no matching tasks.
     expect(view([], { filtering: true, search: 'later' })).toEqual([['Later', [], '0/1']])
     expect(otherTasks(all, projects).map((t) => t.title)).toEqual(['Loose', 'Orphan'])
+  })
+
+  it('puts projects on a timeline from start (or the day added) to due date, covering today, and lists undated ones', () => {
+    const section = (fields: Partial<Project>, done = 0, total = 0) => ({ project: project(fields), tasks: [], done, total })
+    // DAY is 2026-11-19.
+    const sections = [
+      section({ name: 'Both', start_date: '2026-11-10', due_date: '2026-12-09' }, 1, 4),
+      section({ name: 'Due only', due_date: '2026-11-17', created_at: '2026-11-12T18:00:00Z' }),
+      section({ name: 'Start only', start_date: '2026-11-25' }),
+      section({ name: 'Due before added', due_date: '2026-11-01', created_at: '2026-11-12T18:00:00Z' }),
+      section({ name: 'No dates' }),
+    ]
+    const timeline = projectTimeline(sections, DAY)
+    expect(timeline.rows.map((r) => [r.project.name, r.start, r.end, r.open, r.late])).toEqual([
+      ['Both', '2026-11-10', '2026-12-09', false, false],
+      ['Due only', '2026-11-12', '2026-11-17', false, true],
+      ['Start only', '2026-11-25', '2026-11-25', true, false],
+      ['Due before added', '2026-11-01', '2026-11-01', false, true],
+    ])
+    expect(timeline.undated.map((p) => p.name)).toEqual(['No dates'])
+    // The view runs from Oct 29 to Dec 12 (three days either side): 45 days.
+    const both = timeline.rows[0]
+    expect(both.left).toBeCloseTo((12 / 45) * 100)
+    expect(both.width).toBeCloseTo((30 / 45) * 100)
+    expect(timeline.today).toBeCloseTo((21.5 / 45) * 100)
+    expect(timeline.months.map((m) => m.label)).toEqual(['Nov', 'Dec'])
+    expect(timeline.months[0].left).toBeCloseTo((3 / 45) * 100)
+    // A short project is drawn on at least four weeks, and January shows its year.
+    const short = projectTimeline([section({ start_date: '2026-12-30', due_date: '2027-01-02' })], '2026-12-30')
+    expect(short.rows[0].width).toBeCloseTo((4 / 28) * 100)
+    expect(short.months.map((m) => m.label)).toEqual(['Jan 2027'])
   })
 
   it('lets only student leaders, mentors and admins add, edit, finish and delete projects, keeping the tasks of a deleted one', async () => {
