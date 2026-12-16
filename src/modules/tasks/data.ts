@@ -19,6 +19,7 @@ import { DEMO_PEOPLE } from '../../core/demo'
 import { plural } from '../../core/format'
 import { membersTable, nameMatches, type Member } from '../../core/members'
 import { currentUser, isLeader, useSession, type Role } from '../../core/session'
+import { isLive } from '../../core/supabase'
 import type { AssignedItem, Notice } from '../../core/registry'
 
 /** The subteams, in the board's order. The same names as the pit checklist's PIT_SUBGROUPS, so the team names them the same everywhere. */
@@ -57,6 +58,8 @@ export interface Task extends Row {
   done_at: string | null
   /** Who added it. Show their name with useMemberNames(). */
   created_by: string | null
+  /** The project it's part of, or null for Other tasks. */
+  project_id: string | null
 }
 
 /** What a student leader fills in on the Add a task form. */
@@ -67,6 +70,38 @@ export interface TaskFields {
   assignee_ids: string[]
   /** '' or null for no due date. */
   due_date: string | null
+  /** The project it's part of, or null for none. */
+  project_id: string | null
+}
+
+/**
+ * One row of the task_projects table: a bigger job, like "Intake v2", made
+ * of tasks. Its bar shows how many of its tasks are done.
+ */
+export interface Project extends Row {
+  name: string
+  /** Optional: '' when there are none. */
+  details: string
+  /** Like 2027-01-05, or null. Kept for a timeline later. */
+  start_date: string | null
+  /** Like 2027-01-20, or null. */
+  due_date: string | null
+  /** The BOM system it's about, such as Intake, or null. */
+  bom_system_id: string | null
+  /** When a leader marked it done; null while it's going. The database sets the time. */
+  done_at: string | null
+  created_by: string | null
+}
+
+/** What a student leader fills in on the project form. */
+export interface ProjectFields {
+  name: string
+  details: string
+  /** '' or null for none. */
+  start_date: string | null
+  /** '' or null for none. */
+  due_date: string | null
+  bom_system_id: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -106,6 +141,12 @@ export function dueText(due_date: string | null, day: string = today()): string 
   return 'Due ' + new Date(`${due_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+/** A project's start date as it's written on the page: "Starts Jan 5", "Started Jan 5", or nothing with none. */
+export function startText(start_date: string | null, day: string = today()): string {
+  if (!start_date) return ''
+  return (start_date > day ? 'Starts ' : 'Started ') + new Date(`${start_date}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+}
+
 /** The soonest due date first, tasks with no due date last, then oldest first. */
 function bySoonestDue(a: Task, b: Task): number {
   const dueA = a.due_date ?? '9999-12-31'
@@ -124,7 +165,7 @@ function byNewestDone(a: Task, b: Task): number {
 
 const DEMO_DAY = today()
 
-function example(n: number, title: string, subteam: Subteam, assignee_ids: string[], dueInDays: number | null, status: TaskStatus, details = ''): Task {
+function example(n: number, title: string, subteam: Subteam, assignee_ids: string[], dueInDays: number | null, status: TaskStatus, details = '', project_id: string | null = null): Task {
   const due_date = dueInDays === null ? null : dayFrom(DEMO_DAY, dueInDays)
   return {
     id: `00000000-0000-4000-8000-0000000a5${String(n).padStart(3, '0')}`,
@@ -138,23 +179,67 @@ function example(n: number, title: string, subteam: Subteam, assignee_ids: strin
     done_at: status === 'done' ? `${due_date ?? DEMO_DAY}T20:00:00Z` : null,
     created_at: '2026-11-10T18:00:00Z',
     created_by: DEMO_PEOPLE.casey,
+    project_id,
   }
 }
 
 const { alex, jordan, casey } = DEMO_PEOPLE
+
+const INTAKE_PROJECT = '00000000-0000-4000-8000-0000000a6001'
+const PRACTICE_PROJECT = '00000000-0000-4000-8000-0000000a6002'
+const OUTREACH_PROJECT = '00000000-0000-4000-8000-0000000a6003'
+/** The BOM's example Intake system (EXAMPLE_SYSTEMS in src/modules/bom/data.ts). */
+const DEMO_INTAKE_SYSTEM = '00000000-0000-4000-8000-0000000b0101'
+
+function exampleProject(id: string, name: string, details: string, startInDays: number | null, dueInDays: number | null, bom_system_id: string | null, done = false): Project {
+  return {
+    id,
+    name,
+    details,
+    start_date: startInDays === null ? null : dayFrom(DEMO_DAY, startInDays),
+    due_date: dueInDays === null ? null : dayFrom(DEMO_DAY, dueInDays),
+    bom_system_id,
+    done_at: done ? `${dayFrom(DEMO_DAY, -3)}T20:00:00Z` : null,
+    created_at: '2026-11-10T18:00:00Z',
+    created_by: casey,
+  }
+}
+
+const EXAMPLE_PROJECTS: Project[] = [
+  exampleProject(INTAKE_PROJECT, 'Intake v2', 'Wider rollers and new belts, so it picks up from the side too.', -7, 20, DEMO_INTAKE_SYSTEM),
+  exampleProject(PRACTICE_PROJECT, 'Driver practice', 'A plan and field time for the drive team before the first event.', null, 10, null),
+  exampleProject(OUTREACH_PROJECT, 'Library robot demo', '', -20, -3, null, true),
+]
 
 const EXAMPLE_TASKS: Task[] = [
   example(1, 'Re-crimp the PDH connectors', 'Electrical', [alex], -2, 'in_progress', 'Use the red ferrules in the electrical drawer.'),
   example(2, 'Put the new drill bits away', 'General', [alex], 0, 'todo'),
   example(3, 'Sort the hardware bins', 'General', [alex, jordan], 3, 'todo', 'Bolts by length, then nuts and washers by size.'),
   example(4, 'Update the drive code README', 'Programming', [jordan], null, 'todo'),
-  example(5, 'Replace the worn intake belts', 'Mechanical', [], 5, 'todo'),
-  example(6, 'Write the driver practice plan', 'Drive team', [casey], 1, 'in_progress'),
+  example(5, 'Replace the worn intake belts', 'Mechanical', [], 5, 'todo', '', INTAKE_PROJECT),
+  example(6, 'Write the driver practice plan', 'Drive team', [casey], 1, 'in_progress', '', PRACTICE_PROJECT),
   example(7, 'Label the spare motor controllers', 'Electrical', [jordan], -4, 'done'),
   example(8, 'Sweep the shop floor', 'General', [alex], -1, 'done'),
+  example(9, 'Cut the new side plates', 'Mechanical', [jordan], -2, 'done', 'On the CNC router, from 1/4 in aluminum.', INTAKE_PROJECT),
+  example(10, 'Order the wider rollers', 'Mechanical', [casey], 2, 'in_progress', '', INTAKE_PROJECT),
+  example(11, 'Assemble the intake', 'Mechanical', [alex, jordan], 14, 'todo', '', INTAKE_PROJECT),
+  example(12, 'Book field time at the school', 'Drive team', [], 6, 'todo', '', PRACTICE_PROJECT),
+  example(13, 'Pack the demo robot and batteries', 'General', [alex], -3, 'done', '', OUTREACH_PROJECT),
 ]
 
-export const tasksTable = createTable<Task>('tasks', { demo: EXAMPLE_TASKS, sort: bySoonestDue })
+export const tasksTable = createTable<Task>('tasks', { demo: EXAMPLE_TASKS, sort: bySoonestDue, version: 2 })
+
+/** Open projects soonest due first (none last), then oldest first. */
+function byProjectDue(a: Project, b: Project): number {
+  return (a.due_date ?? '9999-12-31').localeCompare(b.due_date ?? '9999-12-31') || a.created_at.localeCompare(b.created_at)
+}
+
+export const projectsTable = createTable<Project>('task_projects', { demo: EXAMPLE_PROJECTS, sort: byProjectDue })
+
+/** Every project, soonest due first. */
+export function useProjects(): Project[] {
+  return projectsTable.useRows()
+}
 
 /** Every task, soonest due first. */
 export function useTasks(): Task[] {
@@ -215,6 +300,69 @@ export function checkTask(fields: TaskFields, members: Member[], already: string
   return null
 }
 
+/** Why a project can't be saved like this, or null if it can. */
+export function checkProject(fields: ProjectFields): string | null {
+  const name = fields.name.trim()
+  if (!name) return 'Give the project a name first.'
+  if (name.length > TITLE_LIMIT) return `Keep the name under ${TITLE_LIMIT} characters. Put the rest in Details.`
+  if (fields.details.trim().length > DETAILS_LIMIT) return `Keep the details under ${DETAILS_LIMIT} characters.`
+  if (fields.start_date && !isDay(fields.start_date)) return 'Pick the start date from the calendar, or leave it empty.'
+  if (fields.due_date && !isDay(fields.due_date)) return 'Pick the due date from the calendar, or leave it empty.'
+  if (fields.start_date && fields.due_date && fields.start_date > fields.due_date) return 'The start date is after the due date. Change one of them.'
+  return null
+}
+
+/** Late: not marked done, and its due date has passed. */
+export function isProjectLate(project: Pick<Project, 'done_at' | 'due_date'>, day: string = today()): boolean {
+  return project.done_at === null && project.due_date !== null && project.due_date < day
+}
+
+/** How many of a project's tasks are done, for its bar: all of its tasks, whatever the filters show. */
+export function projectProgress(projectId: string, tasks: Task[]): { done: number; total: number } {
+  const mine = tasks.filter((task) => task.project_id === projectId)
+  return { done: mine.filter((task) => task.status === 'done').length, total: mine.length }
+}
+
+export interface ProjectSection {
+  project: Project
+  /** The tasks to show: open ones soonest due first, then (with Show done) done ones, newest first. */
+  tasks: Task[]
+  /** For the bar: all of its tasks. */
+  done: number
+  total: number
+}
+
+/**
+ * The projects part of the page. `shown` is the tasks the filters keep (the
+ * subteam and the search); `all` is every task, for the bars. Projects still
+ * going come first, soonest due first; done ones only with Show done,
+ * newest first. While filtering, a project with no matching tasks is left
+ * out, unless the search matches its own name or details.
+ */
+export function projectSections(
+  projects: Project[], all: Task[], shown: Task[], options: { showDone: boolean; filtering: boolean; search: string },
+): ProjectSection[] {
+  const going = projects.filter((project) => project.done_at === null).sort(byProjectDue)
+  const done = options.showDone
+    ? projects.filter((project) => project.done_at !== null).sort((a, b) => (b.done_at ?? '').localeCompare(a.done_at ?? ''))
+    : []
+  return [...going, ...done].flatMap((project) => {
+    const mine = shown.filter((task) => task.project_id === project.id)
+    const open = mine.filter((task) => task.status !== 'done').sort(bySoonestDue)
+    const finished = options.showDone ? mine.filter((task) => task.status === 'done').sort(byNewestDone) : []
+    const tasks = [...open, ...finished]
+    const nameMatch = options.search.trim() !== '' && (nameMatches(project.name, options.search) || nameMatches(project.details, options.search))
+    if (options.filtering && tasks.length === 0 && !nameMatch) return []
+    return [{ project, tasks, ...projectProgress(project.id, all) }]
+  })
+}
+
+/** The tasks in no project (or in one that's gone), for Other tasks. */
+export function otherTasks(tasks: Task[], projects: Project[]): Task[] {
+  const ids = new Set(projects.map((project) => project.id))
+  return tasks.filter((task) => task.project_id === null || !ids.has(task.project_id))
+}
+
 /** The tasks whose title, details or people's names contain the search, ignoring capitals. An empty search keeps everything. */
 export function findTasks(tasks: Task[], search: string, nameOf: (id: string) => string): Task[] {
   if (!search.trim()) return tasks
@@ -260,7 +408,7 @@ function leaderProblem(what: string): string | null {
   return user && canManageTasks(user.role) ? null : `Ask a student leader or mentor to ${what}.`
 }
 
-/** Trims the text, lists each person once, and saves an empty due date as none. */
+/** Trims the text, lists each person once, and saves an empty due date or project as none. */
 function tidy(fields: TaskFields): TaskFields {
   return {
     title: fields.title.trim(),
@@ -268,12 +416,19 @@ function tidy(fields: TaskFields): TaskFields {
     subteam: fields.subteam,
     assignee_ids: [...new Set(fields.assignee_ids)],
     due_date: fields.due_date || null,
+    project_id: fields.project_id || null,
   }
+}
+
+/** Why a task can't go in this project, or null if it can. */
+function projectProblem(projectId: string | null | undefined): string | null {
+  if (!projectId) return null
+  return projectsTable.rows().some((project) => project.id === projectId) ? null : 'That project is no longer on the board. Pick another, or none.'
 }
 
 /** Add a task, at To do. Student leaders, mentors and admins only. */
 export async function addTask(fields: TaskFields): Promise<Result<Task>> {
-  const problem = leaderProblem('add tasks') ?? checkTask(fields, membersTable.rows())
+  const problem = leaderProblem('add tasks') ?? checkTask(fields, membersTable.rows()) ?? projectProblem(fields.project_id)
   if (problem) return fail(problem)
   return tasksTable.insert({ ...tidy(fields), status: 'todo', done_at: null })
 }
@@ -284,7 +439,7 @@ export async function editTask(id: string, fields: TaskFields): Promise<Result<T
   if (notLeader) return fail(notLeader)
   const task = findTask(id)
   if (!task) return fail(MISSING)
-  const problem = checkTask(fields, membersTable.rows(), task.assignee_ids)
+  const problem = checkTask(fields, membersTable.rows(), task.assignee_ids) ?? (fields.project_id === task.project_id ? null : projectProblem(fields.project_id))
   if (problem) return fail(problem)
   return tasksTable.update(id, tidy(fields))
 }
@@ -329,6 +484,54 @@ export async function moveBack(id: string): Promise<Result<Task>> {
   const previous = previousStatus(task.status)
   if (!previous) return fail(`“${task.title}” hasn't been started yet.`)
   return setStatus(id, previous)
+}
+
+// ---------------------------------------------------------------------------
+// Changing projects. Student leaders, mentors and admins only.
+
+const PROJECT_MISSING = 'That project is no longer on the board.'
+const findProject = (id: string) => projectsTable.rows().find((project) => project.id === id)
+
+function tidyProject(fields: ProjectFields): ProjectFields {
+  return {
+    name: fields.name.trim(),
+    details: fields.details.trim(),
+    start_date: fields.start_date || null,
+    due_date: fields.due_date || null,
+    bom_system_id: fields.bom_system_id || null,
+  }
+}
+
+export async function addProject(fields: ProjectFields): Promise<Result<Project>> {
+  const problem = leaderProblem('add projects') ?? checkProject(fields)
+  if (problem) return fail(problem)
+  return projectsTable.insert({ ...tidyProject(fields), done_at: null })
+}
+
+export async function editProject(id: string, fields: ProjectFields): Promise<Result<Project>> {
+  const problem = leaderProblem('edit projects') ?? (findProject(id) ? null : PROJECT_MISSING) ?? checkProject(fields)
+  if (problem) return fail(problem)
+  return projectsTable.update(id, tidyProject(fields))
+}
+
+/** Mark a project done, or (with `done` false) going again. Its tasks stay as they are. */
+export async function markProjectDone(id: string, done = true): Promise<Result<Project>> {
+  const problem = leaderProblem(done ? 'mark projects done' : 'reopen projects') ?? (findProject(id) ? null : PROJECT_MISSING)
+  if (problem) return fail(problem)
+  // The database keeps its own time; this is for demo mode.
+  return projectsTable.update(id, { done_at: done ? new Date().toISOString() : null })
+}
+
+/** Delete a project. Its tasks stay, under Other tasks. */
+export async function removeProject(id: string): Promise<Result> {
+  const problem = leaderProblem('delete projects') ?? (findProject(id) ? null : PROJECT_MISSING)
+  if (problem) return fail(problem)
+  const result = await projectsTable.remove(id)
+  // The database moves the tasks itself. In demo mode there's no database, so do it here.
+  if (result.ok && !isLive) {
+    for (const task of tasksTable.rows().filter((t) => t.project_id === id)) await tasksTable.update(task.id, { project_id: null })
+  }
+  return result
 }
 
 // ---------------------------------------------------------------------------

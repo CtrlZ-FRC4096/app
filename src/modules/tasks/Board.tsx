@@ -8,8 +8,8 @@ import { boardSections, canManageTasks, canMoveAlong, findTasks, removeTask, typ
 import { MoveButton, SubteamTag, TaskStatusLine } from './TaskBits'
 
 /**
- * The board: one column for each subteam (stacked on a phone), with the
- * tasks that match the filter and search. Done tasks only show with
+ * Other tasks: the ones in no project, in one column for each subteam
+ * (stacked on a phone), with the tasks that match the filter and search. Done tasks only show with
  * "Show done", the most recently done first.
  */
 export function Board(props: { tasks: Task[]; subteam: string; search: string; showDone: boolean; onEdit: (task: Task) => void }) {
@@ -19,7 +19,7 @@ export function Board(props: { tasks: Task[]; subteam: string; search: string; s
     .filter((section) => !searching || section.open.length > 0 || (props.showDone && section.done.length > 0))
 
   if (searching && sections.length === 0) {
-    return <p className="note">No tasks match “{props.search.trim()}”. Try another word{!props.showDone && ', or turn on Show done'}.</p>
+    return <p className="note">No other tasks match “{props.search.trim()}”. Try another word{!props.showDone && ', or turn on Show done'}.</p>
   }
 
   return (
@@ -37,7 +37,7 @@ export function Board(props: { tasks: Task[]; subteam: string; search: string; s
             {shown.length === 0 ? (
               <p className="note tasks-empty">
                 {section.done.length === 0
-                  ? 'No tasks yet.'
+                  ? 'No other tasks.'
                   : `Nothing left to do. Turn on Show done to see the ${section.done.length} done.`}
               </p>
             ) : (
@@ -52,8 +52,8 @@ export function Board(props: { tasks: Task[]; subteam: string; search: string; s
   )
 }
 
-/** One task on the board. Students see it read-only unless it's theirs. */
-function TaskCard(props: { task: Task; onEdit: (task: Task) => void }) {
+/** One task on the board or in a project. Students see it read-only unless it's theirs. */
+export function TaskCard(props: { task: Task; onEdit: (task: Task) => void }) {
   const { task } = props
   const me = useSession()
   const nameOf = useMemberNames()

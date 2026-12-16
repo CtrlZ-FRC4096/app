@@ -2,43 +2,67 @@ import { useState } from 'react'
 import { useMemberNames } from '../../core/members'
 import { useSession } from '../../core/session'
 import { InView, PageHead, Panel, Pick } from '../../core/ui'
-import { ALL, SUBTEAMS, canManageTasks, findTasks, useTasks, type Task } from './data'
+import { ALL, SUBTEAMS, canManageTasks, findTasks, otherTasks, projectSections, useProjects, useTasks, type Project, type Task } from './data'
 import { Board } from './Board'
 import { MyTasks } from './MyTasks'
+import { ProjectForm } from './ProjectForm'
+import { Projects } from './Projects'
 import { TaskForm } from './TaskForm'
 import './tasks.css'
 
 /**
- * The Task board (#157): My tasks at the top, then the board, with a column
- * for each subteam. Student leaders, mentors and admins add, edit and delete
- * tasks; everyone moves their own along.
+ * The Task board (#157): My tasks at the top, then the projects (each with
+ * a bar and its tasks), then Other tasks, in a column for each subteam.
+ * Student leaders, mentors and admins add, edit and delete projects and
+ * tasks; everyone moves their own tasks along.
  */
 export default function TasksPage() {
   const { role } = useSession()
   const tasks = useTasks()
+  const projects = useProjects()
   const nameOf = useMemberNames()
   const [subteam, setSubteam] = useState<string>(ALL)
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
-  // The task being edited, 'new' while adding one, or null when the form is closed.
-  const [editing, setEditing] = useState<Task | 'new' | null>(null)
-  // The task as it is now. If someone deletes it while the form is open, this
-  // is undefined and the form closes.
-  const editingTask = editing === 'new' || editing === null ? editing : tasks.find((task) => task.id === editing.id)
-  // Done tasks the board would show with Show done on: the same subteam and search.
-  const doneCount = findTasks(tasks, search, nameOf).filter((task) => task.status === 'done' && (subteam === ALL || task.subteam === subteam)).length
+  // The open form, if any: a task or project being edited, or a new one
+  // (a new task can start in a project).
+  const [editing, setEditing] = useState<Task | { project: string | null } | null>(null)
+  const [editingProject, setEditingProject] = useState<Project | 'new' | null>(null)
+  // The task or project as it is now. If someone deletes it while the form is
+  // open, this is undefined and the form closes.
+  const editingTask = editing && 'id' in editing ? tasks.find((task) => task.id === editing.id) : editing
+  const projectNow = editingProject === 'new' || editingProject === null ? editingProject : projects.find((p) => p.id === editingProject.id)
+
+  const filtering = subteam !== ALL || search.trim() !== ''
+  const shown = findTasks(tasks, search, nameOf).filter((task) => subteam === ALL || task.subteam === subteam)
+  const sections = projectSections(projects, tasks, shown, { showDone, filtering, search })
+  const others = otherTasks(tasks, projects)
+  // What Show done would add: done tasks the filters keep, and done projects.
+  const doneCount = shown.filter((task) => task.status === 'done').length + projects.filter((p) => p.done_at !== null).length
+
+  function openTask(task: Task | { project: string | null }) {
+    setEditingProject(null)
+    setEditing(task)
+  }
+  function openProject(project: Project | 'new') {
+    setEditing(null)
+    setEditingProject(project)
+  }
 
   return (
     <>
       <PageHead title="Task board">
-        Jobs for each subteam that aren't on the BOM or the pit checklist. Move yours along as you go.
+        Projects and jobs for each subteam that aren't on the BOM or the pit checklist. Move yours along as you go.
       </PageHead>
 
       <MyTasks />
 
-      <Panel title="The board"
+      <Panel title="Find a task"
         aside={canManageTasks(role) && (
-          <button type="button" className="btn btn-primary tasks-tap" onClick={() => setEditing('new')}>Add a task</button>
+          <div className="toolbar">
+            <button type="button" className="btn tasks-tap" onClick={() => openProject('new')}>Add a project</button>
+            <button type="button" className="btn btn-primary tasks-tap" onClick={() => openTask({ project: null })}>Add a task</button>
+          </div>
         )}>
         <div className="panel-body tasks-filters">
           <div className="field">
@@ -46,7 +70,7 @@ export default function TasksPage() {
             <Pick label="Subteam" options={[ALL, ...SUBTEAMS]} value={subteam} onChange={setSubteam} />
           </div>
           <label className="field" htmlFor="tasks-search">
-            Find a task
+            Find a task or project
             <input id="tasks-search" className="input" type="search" value={search} placeholder="A word, or someone's name"
               onChange={(e) => setSearch(e.target.value)} />
           </label>
@@ -57,14 +81,25 @@ export default function TasksPage() {
         </div>
       </Panel>
 
-      {/* The form opens away from Edit on a card far down the page, so it scrolls into view. */}
+      {/* The forms open away from the buttons far down the page, so they scroll into view. */}
       {editingTask && (
-        <InView key={editingTask === 'new' ? 'new' : editingTask.id}>
-          <TaskForm task={editingTask === 'new' ? null : editingTask} startSubteam={subteam} onDone={() => setEditing(null)} />
+        <InView key={'id' in editingTask ? editingTask.id : `new-${editingTask.project ?? ''}`}>
+          <TaskForm task={'id' in editingTask ? editingTask : null} startSubteam={subteam}
+            startProject={'id' in editingTask ? null : editingTask.project} onDone={() => setEditing(null)} />
+        </InView>
+      )}
+      {projectNow && (
+        <InView key={projectNow === 'new' ? 'new-project' : projectNow.id}>
+          <ProjectForm project={projectNow === 'new' ? null : projectNow} onDone={() => setEditingProject(null)} />
         </InView>
       )}
 
-      <Board tasks={tasks} subteam={subteam} search={search} showDone={showDone} onEdit={setEditing} />
+      <h2 className="tasks-heading">Projects</h2>
+      <Projects sections={sections} filtering={filtering}
+        onEditProject={openProject} onAddTask={(project) => openTask({ project: project.id })} onEditTask={openTask} />
+
+      <h2 className="tasks-heading">Other tasks</h2>
+      <Board tasks={others} subteam={subteam} search={search} showDone={showDone} onEdit={openTask} />
     </>
   )
 }

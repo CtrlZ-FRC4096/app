@@ -7,7 +7,7 @@ import { membersTable } from '../../core/members'
 import { PIT_SUBGROUPS } from '../status/data'
 import {
   HOME_TASKS, SUBTEAMS, addTask, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
-  taskSummary, tasksTable, type Task, type TaskFields,
+  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectsTable, removeProject, startText, taskSummary, tasksTable, type Project, type ProjectFields, type Task, type TaskFields,
 } from './data'
 
 const { alex, jordan, casey, pat, sam } = DEMO_PEOPLE
@@ -21,7 +21,7 @@ function task(fields: Partial<Task>): Task {
   count += 1
   return {
     id: `task-${count}`, title: `Task ${count}`, details: '', subteam: 'General', assignee_ids: [], due_date: null, status: 'todo', done_at: null,
-    created_at: `2026-11-10T18:00:${String(count % 60).padStart(2, '0')}Z`, created_by: casey, ...fields,
+    created_at: `2026-11-10T18:00:${String(count % 60).padStart(2, '0')}Z`, created_by: casey, project_id: null, ...fields,
   }
 }
 
@@ -29,12 +29,13 @@ function task(fields: Partial<Task>): Task {
 const named = (title: string) => tasksTable.rows().find((t) => t.title === title)!
 
 const fields = (changes: Partial<TaskFields> = {}): TaskFields => ({
-  title: 'Sweep the shop floor', details: '', subteam: 'General', assignee_ids: [alex], due_date: '2026-11-20', ...changes,
+  title: 'Sweep the shop floor', details: '', subteam: 'General', assignee_ids: [alex], due_date: '2026-11-20', project_id: null, ...changes,
 })
 
 beforeEach(() => {
   setDemoRole('student')
   tasksTable.reset()
+  projectsTable.reset()
   membersTable.reset()
 })
 
@@ -153,7 +154,8 @@ describe('managing tasks (student leaders, mentors and admins)', () => {
   it('edits everything about a task but its status', async () => {
     setDemoRole('leader')
     const { id } = named('Re-crimp the PDH connectors')
-    const changes = { title: 'Re-crimp the PDP', details: 'Ask Pat first.', subteam: 'Mechanical', assignee_ids: [jordan], due_date: '2026-12-01' }
+    const project = projectsTable.rows().find((p) => p.name === 'Intake v2')!
+    const changes = { title: 'Re-crimp the PDP', details: 'Ask Pat first.', subteam: 'Mechanical', assignee_ids: [jordan], due_date: '2026-12-01', project_id: project.id }
     await editTask(id, changes)
     expect(tasksTable.rows().find((t) => t.id === id)).toMatchObject({ ...changes, status: 'in_progress' })
   })
@@ -174,7 +176,7 @@ describe('the board', () => {
     expect(['BINS', 'ferrules', 'jordan', 'zzz'].map(titles)).toEqual([
       ['Sort the hardware bins'],
       ['Re-crimp the PDH connectors'],
-      ['Label the spare motor controllers', 'Sort the hardware bins', 'Update the drive code README'],
+      ['Assemble the intake', 'Cut the new side plates', 'Label the spare motor controllers', 'Sort the hardware bins', 'Update the drive code README'],
       [],
     ])
     expect(findTasks(tasksTable.rows(), '  ', () => '')).toHaveLength(tasksTable.rows().length)
@@ -258,5 +260,94 @@ describe('the home page', () => {
     expect(items).toHaveLength(HOME_TASKS + 1)
     expect(items.at(-1)?.text).toBe('2 more on the Task board')
     expect(assignedTasks(few, sam, DAY)).toEqual([])
+  })
+})
+
+/** A made-up project with only the fields a test cares about. */
+function project(fields: Partial<Project>): Project {
+  count += 1
+  return {
+    id: `project-${count}`, name: `Project ${count}`, details: '', start_date: null, due_date: null, bom_system_id: null, done_at: null,
+    created_at: `2026-11-10T18:00:${String(count % 60).padStart(2, '0')}Z`, created_by: casey, ...fields,
+  }
+}
+
+const projectFields = (changes: Partial<ProjectFields> = {}): ProjectFields => ({
+  name: 'Intake v3', details: '', start_date: null, due_date: null, bom_system_id: null, ...changes,
+})
+
+describe('projects', () => {
+  it('checks a project before saving it', () => {
+    const cases: [Partial<ProjectFields>, string | null][] = [
+      [{}, null],
+      [{ name: '  ' }, 'name'],
+      [{ name: 'x'.repeat(121) }, 'under 120'],
+      [{ details: 'x'.repeat(1001) }, 'under 1000'],
+      [{ start_date: '2027-02-30' }, 'start date'],
+      [{ due_date: 'soon' }, 'due date'],
+      [{ start_date: '2027-02-01', due_date: '2027-01-01' }, 'after the due date'],
+      [{ start_date: '2027-01-01', due_date: '2027-01-01' }, null],
+    ]
+    for (const [changes, words] of cases) {
+      const problem = checkProject(projectFields(changes))
+      if (words === null) expect(problem).toBeNull()
+      else expect(problem).toContain(words)
+    }
+  })
+
+  it('says when a project is late, and writes its start date', () => {
+    expect([
+      isProjectLate({ done_at: null, due_date: '2026-11-18' }, DAY),
+      isProjectLate({ done_at: null, due_date: DAY }, DAY),
+      isProjectLate({ done_at: '2026-11-17T20:00:00Z', due_date: '2026-11-18' }, DAY),
+      isProjectLate({ done_at: null, due_date: null }, DAY),
+    ]).toEqual([true, false, false, false])
+    expect([startText('2026-11-25', DAY), startText('2026-11-05', DAY), startText(null, DAY)]).toEqual(['Starts Nov 25', 'Started Nov 5', ''])
+  })
+
+  it('lists projects going first, soonest due, with their bars counting every task, and leaves out the ones the filters miss', () => {
+    const later = project({ name: 'Later', due_date: '2026-12-20' })
+    const soon = project({ name: 'Soon', due_date: '2026-11-25' })
+    const finished = project({ name: 'Finished', done_at: '2026-11-15T20:00:00Z' })
+    const all = [
+      task({ title: 'Plates', project_id: soon.id, status: 'done', subteam: 'Mechanical' }),
+      task({ title: 'Wiring', project_id: soon.id, subteam: 'Electrical' }),
+      task({ title: 'Plan', project_id: later.id }),
+      task({ title: 'Packed', project_id: finished.id, status: 'done' }),
+      task({ title: 'Loose' }),
+      task({ title: 'Orphan', project_id: 'gone' }),
+    ]
+    const projects = [later, finished, soon]
+    const view = (shown: Task[], options: { showDone?: boolean; filtering?: boolean; search?: string } = {}) =>
+      projectSections(projects, all, shown, { showDone: false, filtering: false, search: '', ...options })
+        .map((s) => [s.project.name, s.tasks.map((t) => t.title), `${s.done}/${s.total}`])
+    expect(view(all)).toEqual([['Soon', ['Wiring'], '1/2'], ['Later', ['Plan'], '0/1']])
+    expect(view(all, { showDone: true })).toEqual([['Soon', ['Wiring', 'Plates'], '1/2'], ['Later', ['Plan'], '0/1'], ['Finished', ['Packed'], '1/1']])
+    // Only Electrical: Soon still counts both its tasks; Later has no match, so it's left out.
+    expect(view(all.filter((t) => t.subteam === 'Electrical'), { filtering: true })).toEqual([['Soon', ['Wiring'], '1/2']])
+    // A search for a project's name keeps it even with no matching tasks.
+    expect(view([], { filtering: true, search: 'later' })).toEqual([['Later', [], '0/1']])
+    expect(otherTasks(all, projects).map((t) => t.title)).toEqual(['Loose', 'Orphan'])
+  })
+
+  it('lets only student leaders, mentors and admins add, edit, finish and delete projects, keeping the tasks of a deleted one', async () => {
+    setDemoRole('student')
+    expect(await addProject(projectFields())).toMatchObject({ ok: false, error: expect.stringContaining('student leader or mentor') })
+    setDemoRole('leader')
+    const added = await addProject(projectFields({ name: '  Intake v3 ', start_date: '', due_date: '2027-01-20' }))
+    if (!added.ok) throw new Error(added.error)
+    expect(added.value).toMatchObject({ name: 'Intake v3', start_date: null, due_date: '2027-01-20', done_at: null })
+    expect((await editProject(added.value.id, projectFields({ name: 'Intake v4' }))).ok).toBe(true)
+    expect((await markProjectDone(added.value.id)).ok).toBe(true)
+    expect(projectsTable.rows().find((p) => p.id === added.value.id)?.done_at).not.toBeNull()
+    expect((await markProjectDone(added.value.id, false)).ok).toBe(true)
+    expect(projectsTable.rows().find((p) => p.id === added.value.id)?.done_at).toBeNull()
+
+    const intake = projectsTable.rows().find((p) => p.name === 'Intake v2')!
+    const inIt = tasksTable.rows().filter((t) => t.project_id === intake.id).map((t) => t.id)
+    expect(inIt.length).toBeGreaterThan(0)
+    expect((await removeProject(intake.id)).ok).toBe(true)
+    expect(tasksTable.rows().filter((t) => inIt.includes(t.id)).map((t) => t.project_id)).toEqual(inIt.map(() => null))
+    expect(await addTask(fields({ project_id: intake.id }))).toMatchObject({ ok: false, error: expect.stringContaining('no longer on the board') })
   })
 })

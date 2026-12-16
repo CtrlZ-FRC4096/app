@@ -10,17 +10,29 @@ menu.
 - **My tasks**, at the top: your own unfinished tasks, soonest due first
   (late ones come first), each with a big button to move it along: **Start**,
   then **Mark done**. With none, it says "Nothing assigned to you".
-- **The board**: a column for each subteam (General, Mechanical, Electrical,
-  Programming, Drive team), side by side on a wide screen and stacked on a
-  phone. Each task shows its status, who it's for ("Nobody yet" if nobody),
+- **Projects**: bigger jobs, like "Intake v2", each a card with its tasks.
+  Its bar shows how many of its tasks are done ("4 of 7 tasks done"),
+  counting all of them whatever the filters show. A project has a name,
+  details, and an optional start and due date ("Late" once the due date has
+  passed). It can point at a BOM system: its card then links straight to
+  that system's parts (`#/bom/system/<id>`). Projects still going come
+  first, soonest due first. A student leader or mentor marks one done when
+  it's finished, which tucks it away under **Show done**. Deleting a project
+  keeps its tasks: they move to Other tasks. The start date is kept so the
+  board can draw a timeline later.
+- **Other tasks**: the tasks in no project, in a column for each subteam
+  (General, Mechanical, Electrical, Programming, Drive team), side by side
+  on a wide screen and stacked on a phone. Each task shows its status, who it's for ("Nobody yet" if nobody),
   its due date, and who added it.
 - **Late** shows on any task that isn't done and is past its due date. Due
   today isn't late yet.
 - **Show done** shows the finished tasks too, the most recently done first.
   They're tucked away to start with. **Not done yet** moves a done task back
   to In progress, to undo a mis-tap.
-- **Subteam** picks one column, and **Find a task** searches titles,
-  details and people's names.
+- **Subteam** picks one column, and **Find a task or project** searches
+  titles, details and people's names. Both apply to projects' tasks too: a
+  project with no matching tasks is hidden, unless the search matches its
+  own name or details.
 - Student leaders, mentors and admins get **Add a task**, and **Edit** and
   **Delete** on every task. Delete takes two presses.
 - **The home page tile** says "3 tasks for you · 1 due today", in the
@@ -39,6 +51,7 @@ menu.
 | See tasks | Yes, all of them | Yes |
 | Change the status of a task **assigned to them** | Yes | Yes, any task |
 | Add, edit, assign, delete tasks | No | Yes |
+| Add, edit, finish, delete projects, and put tasks in them | No | Yes |
 
 Students can't take a task nobody has yet: a student leader or mentor gives
 it to them. A student who tries something else is told who to ask, like
@@ -64,7 +77,21 @@ The `tasks` table, made by `supabase/migrations/20261121100000_tasks.sql`:
 - A title is at most 120 characters and details at most 1000, in the
   database and in the form (`TITLE_LIMIT` and `DETAILS_LIMIT`).
 
-The tests in `supabase/tests/tasks.test.ts` show who can and can't do each
+Projects are in the `task_projects` table, made by
+`supabase/migrations/20261221120000_task_projects.sql`, which also adds
+`project_id` to tasks:
+
+- Everyone on the team sees every project. Only student leaders, mentors
+  and admins add, change and delete them.
+- `done_at` uses the database's own time when a project is marked done.
+- A start date after the due date is refused.
+- Deleting a project sets its tasks' `project_id` to empty, and deleting a
+  BOM system empties `bom_system_id`, so nothing else is lost.
+- Students still only change their tasks' status, so they can't move a
+  task to another project.
+
+The tests in `supabase/tests/tasks.test.ts` and
+`supabase/tests/task-projects.test.ts` show who can and can't do each
 thing.
 
 **Needs a mentor's approval:** the migration and its tests, and registering
