@@ -37,3 +37,34 @@ h2 .tasks-subteam-tag { font-size: 14px; padding: 2px 10px; }
 .tasks-project-done .panel-head h2 { color: var(--muted); }
 .tasks-bom-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; justify-self: start; }
 .tasks-form-dates { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+
+/* The projects' timeline: a name, then a track the width of the view with a
+   bar for each project. Positions are percentages, so it never scrolls
+   sideways. On a phone the name sits above its track. */
+.tasks-project-anchor { scroll-margin-top: 160px; min-width: 0; }
+.tasks-timeline { display: grid; padding: 8px 16px 14px; min-width: 0; }
+.tasks-timeline-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr); gap: 4px 12px; align-items: center; min-width: 0; }
+.tasks-timeline-row + .tasks-timeline-row { border-top: 1px solid var(--line); }
+.tasks-timeline-scale { border-top: 0; min-height: 22px; }
+.tasks-timeline-track { position: relative; height: 28px; min-width: 0; }
+.tasks-timeline-scale .tasks-timeline-track { height: 22px; }
+.tasks-timeline-month, .tasks-timeline-today-label { position: absolute; top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; padding-left: 3px; }
+.tasks-timeline-today-label { translate: -50% 0; padding: 0; color: var(--ink); font-weight: 600; }
+.tasks-timeline-line, .tasks-timeline-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+.tasks-timeline-today { background: var(--ink); opacity: 0.55; }
+.tasks-timeline-name { display: grid; gap: 2px; min-height: 44px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.tasks-timeline-name strong { overflow-wrap: anywhere; }
+.tasks-timeline-name:hover strong { color: var(--blue); }
+.tasks-timeline-bar { position: absolute; top: 8px; height: 12px; min-width: 6px; border-radius: 4px; overflow: hidden; background: var(--blue-soft); box-shadow: inset 0 0 0 1px var(--blue); }
+.tasks-timeline-fill { display: block; height: 100%; background: var(--blue); }
+.tasks-timeline-bar.late { background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn); }
+.tasks-timeline-bar.late .tasks-timeline-fill { background: var(--warn); }
+.tasks-timeline-bar.done { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.tasks-timeline-bar.done .tasks-timeline-fill { background: var(--muted); opacity: 0.6; }
+/* No due date: the bar fades out at its end. */
+.tasks-timeline-bar.open { mask-image: linear-gradient(to right, #000 60%, transparent); }
+@media (max-width: 560px) {
+  .tasks-timeline-row { grid-template-columns: minmax(0, 1fr); }
+  .tasks-timeline-scale > span:first-child { display: none; }
+  .tasks-timeline-row:not(.tasks-timeline-scale) .tasks-timeline-track { margin-bottom: 6px; }
+}

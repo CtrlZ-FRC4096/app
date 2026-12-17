@@ -8,11 +8,12 @@ import { MyTasks } from './MyTasks'
 import { ProjectForm } from './ProjectForm'
 import { Projects } from './Projects'
 import { TaskForm } from './TaskForm'
+import { Timeline } from './Timeline'
 import './tasks.css'
 
 /**
- * The Task board (#157): My tasks at the top, then the projects (each with
- * a bar and its tasks), then Other tasks, in a column for each subteam.
+ * The Task board (#157): My tasks at the top, then the projects (on a
+ * timeline, then a card each with a bar and its tasks), then Other tasks, in a column for each subteam.
  * Student leaders, mentors and admins add, edit and delete projects and
  * tasks; everyone moves their own tasks along.
  */
@@ -95,6 +96,7 @@ export default function TasksPage() {
       )}
 
       <h2 className="tasks-heading">Projects</h2>
+      <Timeline sections={sections} />
       <Projects sections={sections} filtering={filtering}
         onEditProject={openProject} onAddTask={(project) => openTask({ project: project.id })} onEditTask={openTask} />
 

@@ -3,7 +3,7 @@ import { useSession } from '../../core/session'
 import { toast } from '../../core/toast'
 import { Bar, Panel, Pill } from '../../core/ui'
 import { systemHref, useAllSystems } from '../bom/data'
-import { canManageTasks, dueText, isProjectLate, markProjectDone, removeProject, startText, type Project, type ProjectSection, type Task } from './data'
+import { canManageTasks, dueText, projectCardId, isProjectLate, markProjectDone, removeProject, startText, type Project, type ProjectSection, type Task } from './data'
 import { TaskCard } from './Board'
 
 /**
@@ -33,8 +33,11 @@ export function Projects(props: {
   return (
     <div className="tasks-projects">
       {props.sections.map((section) => (
-        <ProjectCard key={section.project.id} section={section} filtering={props.filtering}
-          onEdit={props.onEditProject} onAddTask={props.onAddTask} onEditTask={props.onEditTask} />
+        // The id lets the timeline jump here.
+        <div key={section.project.id} id={projectCardId(section.project.id)} className="tasks-project-anchor">
+          <ProjectCard section={section} filtering={props.filtering}
+            onEdit={props.onEditProject} onAddTask={props.onAddTask} onEditTask={props.onEditTask} />
+        </div>
       ))}
     </div>
   )
