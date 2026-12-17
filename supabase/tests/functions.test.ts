@@ -103,6 +103,22 @@ describe('push notification webhook', () => {
     expect(purchasePush(reminder, now)).toMatchObject({ message: { url: './#/scouting/match' }, ttl: 10 * 60 })
     expect(purchasePush({ ...reminder, created_at: '2026-11-21T11:30:00Z' }, now)).toBeNull()
   })
+
+  it('pushes a new task (Task board) for a few days', () => {
+    const now = Date.parse('2026-11-21T12:00:00Z')
+    const task: PurchaseNotification = {
+      id: ID,
+      member_id: '00000000-0000-4000-8000-000000000002',
+      title: 'New task: Cut the side plates',
+      body: 'Intake v2 · Mechanical · Due Jan 5',
+      url: './#/tasks',
+      topic: 'tasks.assigned',
+      created_at: '2026-11-21T11:00:00Z',
+      pushed_at: null,
+    }
+    expect(purchasePush(task, now)).toMatchObject({ message: { title: 'New task: Cut the side plates', url: './#/tasks' }, ttl: (3 * 24 - 1) * 60 * 60 })
+    expect(purchasePush({ ...task, created_at: '2026-11-17T11:00:00Z' }, now)).toBeNull()
+  })
 })
 
 describe('testMessage', () => {
