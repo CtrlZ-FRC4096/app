@@ -11,4 +11,8 @@ export const tasks: ModuleDefinition = {
   useSummary: useTaskSummary,
   useAttention: useTaskAttention,
   useAssigned: useAssignedTasks,
+  // Sent by the database (..._task_assigned_notifications.sql), which uses the same key and default.
+  notifications: [
+    { key: 'tasks.assigned', name: 'Tasks given to me', description: 'When a student leader or mentor gives you a task.', on: true },
+  ],
 }

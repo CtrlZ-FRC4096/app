@@ -121,6 +121,23 @@ someone**, so the list isn't the whole team. Someone already on a task stays
 on it if their access is switched off later, until a leader takes them off.
 A removed member shows as "A former member".
 
+## Notifications
+
+When a student leader or mentor gives you a task, you get a notification in
+the app and on your phone: "New task: Cut the side plates", with "Intake v2
+· Mechanical · Due Jan 5" under it. Tapping it opens the Task board. You can
+switch it off under **Task board → Tasks given to me** on the Notifications
+page (`notifications` in `index.ts`; it's on unless you do).
+
+Only people newly added to a task get one, so editing a task never sends a
+second. Nobody gets one for adding themselves, for a task that's already
+done, or if their access is off. The database sends them:
+`private.notify_task_assignees()` in
+`supabase/migrations/20261222120000_task_assigned_notifications.sql`,
+tested in `supabase/tests/task-notifications.test.ts`. Phones get them
+through the same push function as purchase updates (`tasks.assigned` in
+`PUSH_TOPICS`, `supabase/functions/push/push.ts`), for up to three days.
+
 ## Demo mode
 
 Made-up tasks for the made-up people in `DEMO_PEOPLE`, with due dates
@@ -130,8 +147,7 @@ as Student leader to add, edit and delete.
 
 ## Later, not built yet
 
-- A Task board switch on the Notifications page (#155), for when you're
-  given a task or one is due.
+- A reminder the day before a task or project is due.
 - Saving who's in each subteam, so "give it to the whole Electrical
   subteam" works.
 - More subteams (Business, Outreach, CAD, …): decide with a mentor.
