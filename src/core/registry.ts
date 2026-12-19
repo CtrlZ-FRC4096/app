@@ -110,6 +110,12 @@ export interface NotificationKind {
   description: string
   /** Whether it's on for people who haven't chosen. The trigger must pass the same to wants_notification(). */
   on: boolean
+  /**
+   * Who it's sent to, when that's fewer people than can open the module,
+   * like ['admin']. Nobody else sees the switch. The trigger decides who
+   * really gets one, and must match.
+   */
+  roles?: Role[]
 }
 
 /** A page inside a module, shown under the module's name in the menu. */

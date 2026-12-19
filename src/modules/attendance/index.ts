@@ -11,4 +11,14 @@ export const attendance: ModuleDefinition = {
   load: () => import('./AttendancePage'),
   useSummary: useAttendanceSummary,
   useAttention: useAttendanceAttention,
+  notifications: [
+    {
+      key: 'attendance.absence_requests',
+      name: 'Monday off requests',
+      description: 'When a student asks for a required Monday off, or says why they missed one.',
+      on: true,
+      // Must match notify_admins_of_absence() in ..._attendance_absence_approval.sql.
+      roles: ['admin'],
+    },
+  ],
 }

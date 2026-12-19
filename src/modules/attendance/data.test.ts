@@ -3,10 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { setDemoRole } from '../../core/demo'
+import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
 import {
   absencesTable,
+  decideAbsence,
   addCheck,
   clock,
   clockEveryoneOut,
@@ -33,6 +34,7 @@ import {
   requestsTable,
   sortRows,
   useAttendanceSummary,
+  lateAbsences,
   lateRequests,
   pullIsLate,
   applyImport,
@@ -346,6 +348,22 @@ describe('what Attendance puts on the home page', () => {
     expect(lateRequests([sentHoursAgo(2), sentHoursAgo(40), sentHoursAgo(50)], now)).toHaveLength(2)
   })
 
+  it('speaks up about a Monday off request once it has waited a day, or its Monday is tomorrow or sooner', () => {
+    // On Tuesday Jan 20, about a waiting request: [sent hours ago, its Monday, late?]
+    const cases: [hours: number, day: string, late: boolean][] = [
+      [3, '2026-01-26', false],
+      [30, '2026-01-26', true],
+      [3, '2026-01-21', true],
+      [3, '2026-01-19', true],
+    ]
+    const waiting = absencesTable.demoRows.find((a) => a.status === 'pending')!
+    for (const [hours, day, late] of cases) {
+      const absence = { ...waiting, day, created_at: new Date(now - hours * 3_600_000).toISOString() }
+      expect(lateAbsences([absence], now), `${hours} h, ${day}`).toHaveLength(late ? 1 : 0)
+      expect(lateAbsences([{ ...absence, status: 'approved' }], now)).toEqual([])
+    }
+  })
+
   it("says nothing about last night's pull, or when it has never run (a setup job, not an alarm), and speaks up when one stopped", () => {
     const pulledHoursAgo = (hours: number) => ({ ...syncsTable.demoRows[0], created_at: new Date(now - hours * 3_600_000).toISOString() })
     expect(pullIsLate(pulledHoursAgo(10), now)).toBe(false)
@@ -360,7 +378,7 @@ describe('required Mondays', () => {
   // January 2026's Monday meetings in demo mode, looked at on Jan 20: Jan 26 is still to come.
   const january = () => mondayMeetings(demoMondayEvents('2026-01-01', '2026-01-31', '2026-01-20'), notRequiredTable.rows(), {})
 
-  it("shows who came, who sent an absence and who missed each required Monday, leaving out the one a mentor marked", () => {
+  it("shows who came, who was excused, who's waiting and who missed each required Monday, leaving out the one a mentor marked", () => {
     expect(january().map((m) => [m.day, m.required])).toEqual([
       ['2026-01-05', true],
       ['2026-01-12', true],
@@ -375,12 +393,12 @@ describe('required Mondays', () => {
     expect(statuses).toEqual({
       'Quinn Patel': 'missed missed upcoming',
       'Taylor Brooks': 'missed missed upcoming',
-      'Jordan Kim': 'missed came upcoming',
+      'Jordan Kim': 'missed came waiting',
       'Alex Rivera': 'came came upcoming',
       'Casey Nguyen': 'excused came upcoming',
     })
-    // Sam's was sent ahead of time; Casey's the day after.
-    expect(absencesTable.rows().map((a) => sentLate(a))).toEqual([false, true])
+    // Sam's was sent ahead of time; Casey's the day after; Jordan's is ahead of time and waiting.
+    expect(absencesTable.rows().map((a) => sentLate(a))).toEqual([false, true, false])
   })
 
   it('is only for the people marked active on the Roster, with or without an app account', async () => {
@@ -393,17 +411,31 @@ describe('required Mondays', () => {
     expect(required()).toEqual(['Alex Rivera', 'Casey Nguyen', 'Quinn Patel', 'Taylor Brooks'])
   })
 
-  it("lets people say they can't make a required Monday, once, and take it back", async () => {
+  it('lets people ask for a required Monday off, once, and take it back while it waits', async () => {
     const alex = person('Alex Rivera')
     const required = requiredDays(january())
     const sent = await sendAbsence(alex, { day: '2026-01-26', reason: ' Robotics camp ' }, required)
-    expect(sent.ok && sent.value).toMatchObject({ person_id: alex.id, day: '2026-01-26', reason: 'Robotics camp' })
-    expect(await sendAbsence(alex, { day: '2026-01-26', reason: 'Again' }, required)).toMatchObject({ ok: false, error: /already said/ })
+    expect(sent.ok && sent.value).toMatchObject({ person_id: alex.id, day: '2026-01-26', reason: 'Robotics camp', status: 'pending' })
+    expect(await sendAbsence(alex, { day: '2026-01-26', reason: 'Again' }, required)).toMatchObject({ ok: false, error: /already asked/ })
     expect(await sendAbsence(alex, { day: '2026-01-19', reason: 'Holiday' }, required)).toMatchObject({ ok: false, error: /isn't a required Monday/ })
     expect(sent.ok && (await takeBackAbsence(sent.value))).toEqual({ ok: true, value: null })
     // Mentors and admins don't send them (the database refuses them too).
     setDemoRole('mentor')
     expect(await sendAbsence(alex, { day: '2026-01-26', reason: 'Away' }, required)).toMatchObject({ ok: false, error: /mentors and admins don't send/ })
+  })
+
+  it('lets mentors and admins approve or decline a request, and change their mind; after that, only a mentor removes it', async () => {
+    const jordans = () => absencesTable.rows().find((a) => a.reason === 'Band concert')!
+    // The database refuses a student too (supabase/tests/attendance-required-mondays.test.ts). Here, they're told who can.
+    expect(await decideAbsence(jordans(), true)).toMatchObject({ ok: false, error: /Only mentors and admins/ })
+    setDemoRole('mentor')
+    expect(await decideAbsence(jordans(), false)).toMatchObject({ ok: true, value: { status: 'declined', decided_by: DEMO_PEOPLE.pat } })
+    expect(await decideAbsence(jordans(), true)).toMatchObject({ ok: true, value: { status: 'approved' } })
+    const people = requiredPeople(peopleTable.rows(), activeRosterIds(studentsTable.rows()))
+    const jordan = requiredReport(people, checksTable.rows(), absencesTable.rows(), requiredDays(january()), '2026-01-20').find((r) => r.person.name === 'Jordan Kim')!
+    expect(jordan.days.get('2026-01-26')).toBe('excused')
+    setDemoRole('student')
+    expect(await takeBackAbsence(jordans())).toMatchObject({ ok: false, error: /already approved/ })
   })
 
   it("shows mentors everyone's Mondays and the absences, and students the Mondays coming up", async () => {
@@ -420,7 +452,11 @@ describe('required Mondays', () => {
     const mentors = text(renderToString(createElement(RequiredMondaysPanel, { range, search: '' })))
     // Jan 5 and 12 are required; Jan 19 is marked not required.
     // Taylor has no app account but is active on the Roster.
-    for (const text of ['Mon, Jan 5', 'Mon, Jan 12', 'Jordan Kim', 'Taylor Brooks', 'Missed', 'Excused', 'MLK Day, no meeting', 'Make required', 'Was sick', 'Sent after']) {
+    for (const text of [
+      'Mon, Jan 5', 'Mon, Jan 12', 'Jordan Kim', 'Taylor Brooks', 'Missed', 'Excused', 'MLK Day, no meeting', 'Make required', 'Was sick', 'Sent after',
+      // The request waiting to be decided, and the link to send out.
+      'Monday off requests', '1 waiting', 'Band concert', 'Approve', 'Decline', 'Copy link', '#/attendance/mondays',
+    ]) {
       expect(mentors, text).toContain(text)
     }
     // Only people active on the Roster: not Sam, or Sam's absence.
@@ -428,7 +464,7 @@ describe('required Mondays', () => {
     setDemoRole('student')
     const alex = text(renderToString(createElement(MyMondays, { range })))
     expect(alex).toContain('Came 2 · Excused 0 · Missed 0')
-    expect(alex).toContain("I can't make it")
+    expect(alex).toContain('Ask for it off')
     // Mentors and admins don't get the panel at all.
     setDemoRole('mentor')
     expect(renderToString(createElement(MyMondays, { range }))).toBe('')

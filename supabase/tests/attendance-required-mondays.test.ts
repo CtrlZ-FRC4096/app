@@ -1,7 +1,8 @@
-// Permission rules for required Mondays: students and student leaders say
-// they can't make it for their own attendance, mentors and admins see and
-// remove everyone's but don't send any, and only mentors and admins mark a
-// Monday not required.
+// Permission rules for required Mondays: students and student leaders ask
+// for a Monday off for their own attendance, mentors and admins see,
+// approve, decline and remove everyone's but don't send any, admins hear
+// about each new request, and only mentors and admins mark a Monday not
+// required.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'
 
@@ -88,5 +89,62 @@ describe('Mondays that are not required', () => {
   it('keeps each day once', async () => {
     await notRequired(mentor)
     await expect(notRequired(mentor)).rejects.toThrow('duplicate key')
+  })
+})
+
+describe('approving and declining', () => {
+  it('starts waiting, and only mentors and admins approve or decline it, recording who and when', async () => {
+    const [absence] = await away(student, mine)
+    const status = () => db.sql<{ status: string; decided: boolean; decided_by: string | null }>('select status, decided_at is not null as decided, decided_by from public.attendance_absences where id = $1', [absence.id])
+    expect(await status()).toEqual([{ status: 'pending', decided: false, decided_by: null }])
+    // A student's update changes no rows: there's no rule letting them.
+    expect(await db.as(student, "update public.attendance_absences set status = 'approved' where id = $1 returning id", [absence.id])).toEqual([])
+    expect(await db.as(mentor, "update public.attendance_absences set status = 'approved' where id = $1 returning id", [absence.id])).toEqual([absence])
+    expect(await status()).toEqual([{ status: 'approved', decided: true, decided_by: mentor }])
+  })
+
+  it("can't be sent already approved", async () => {
+    await expect(
+      db.as(student, "insert into public.attendance_absences (person_id, day, reason, status) values ($1, $2, 'Away', 'approved')", [mine, MONDAY]),
+    ).rejects.toThrow(PERMISSION_DENIED)
+  })
+
+  it('lets a mentor change their mind, but never puts one back to waiting', async () => {
+    const [absence] = await away(student, mine)
+    await db.as(mentor, "update public.attendance_absences set status = 'declined' where id = $1", [absence.id])
+    await db.as(mentor, "update public.attendance_absences set status = 'approved' where id = $1", [absence.id])
+    await expect(db.as(mentor, "update public.attendance_absences set status = 'pending' where id = $1", [absence.id])).rejects.toThrow('already approved')
+  })
+
+  it('lets people take back their own only while it waits', async () => {
+    const [absence] = await away(student, mine)
+    await db.as(mentor, "update public.attendance_absences set status = 'declined' where id = $1", [absence.id])
+    expect(await db.as(student, 'delete from public.attendance_absences where id = $1 returning id', [absence.id])).toEqual([])
+    expect(await db.as(mentor, 'delete from public.attendance_absences where id = $1 returning id', [absence.id])).toEqual([absence])
+  })
+})
+
+describe('telling admins', () => {
+  const notifications = () => db.sql<{ member_id: string; title: string; body: string; url: string; topic: string }>('select member_id, title, body, url, topic from public.notifications order by member_id')
+
+  it('tells each admin who wants it about a new request, saying when it was sent after the Monday', async () => {
+    const admin = await db.member('Ari Admin', 'admin')
+    const quiet = await db.member('Quinn Admin', 'admin')
+    const away2 = await db.member('Sky Admin', 'admin')
+    await db.as(quiet, "insert into public.notification_settings (key, enabled) values ('attendance.absence_requests', false)")
+    await db.switchOff(away2)
+    await away(student, mine, '2099-01-05', 'Family trip')
+    expect(await notifications()).toEqual([
+      { member_id: admin, title: 'Monday off: Riley Park', body: 'Mon, Jan 5 · Family trip', url: './#/attendance/mondays', topic: 'attendance.absence_requests' },
+    ])
+    await db.sql('delete from public.notifications')
+    await away(student, mine)
+    expect((await notifications()).map((n) => n.title)).toEqual(['Missed Monday: Riley Park'])
+  })
+
+  it("doesn't tell mentors, or anyone about a decision", async () => {
+    const [absence] = await away(student, mine)
+    await db.as(mentor, "update public.attendance_absences set status = 'approved' where id = $1", [absence.id])
+    expect(await notifications()).toEqual([])
   })
 })

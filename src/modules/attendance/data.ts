@@ -26,7 +26,7 @@ import { countRange, type CountRange, type Counting, type Period } from './perio
 import { checkRequest, type HoursRequestInput, type RequestStatus } from './requests'
 import {
   addDays, calendarWindow, checkAbsence, DAYS_AHEAD, isRequiredWeekday, MAX_NOT_REQUIRED_REASON, mondayMeetings, requiredReport,
-  type AbsenceInput, type Meeting, type MeetingEvent, type RequiredRow,
+  type AbsenceInput, type AbsenceStatus, type Meeting, type MeetingEvent, type RequiredRow,
 } from './required'
 import { ago, dayLabel, teamClock, teamDay, teamInstant, today } from './time'
 import { nameKey, resolve, slackKey, type ParsedDay, type SlackUser } from './slack-export'
@@ -82,7 +82,7 @@ export interface AttendanceRequest extends Row {
   decided_by: string | null
 }
 
-/** Someone saying they can't make a required Monday. It counts as excused straight away (see required.ts). */
+/** Someone asking for a required Monday off. Only an approved one counts as excused (see required.ts). */
 export interface AttendanceAbsence extends Row {
   person_id: string
   /** The Monday, like "2026-01-12". */
@@ -90,6 +90,10 @@ export interface AttendanceAbsence extends Row {
   reason: string
   /** Who sent it. */
   created_by: string | null
+  /** Waiting for a mentor or admin, until one approves or declines it. */
+  status: AbsenceStatus
+  decided_at: string | null
+  decided_by: string | null
 }
 
 /** A Monday a mentor said isn't required, like a holiday that's still on the calendar. */
@@ -189,14 +193,27 @@ export const requestsTable = createTable<AttendanceRequest>('attendance_requests
 // but Sam, whose access is switched off). Jordan, Taylor and Quinn missed
 // Jan 5, and Casey missed it too but said why the day after. Taylor and
 // Quinn missed Jan 12 as well. Sam's absence is left out of the mentors'
-// view. Jan 19 is MLK Day: still on the calendar, but a mentor marked it
-// not required.
+// view. Jordan has asked for Jan 26 off, and it's waiting for a mentor.
+// Jan 19 is MLK Day: still on the calendar, but a mentor marked it not
+// required.
 export const absencesTable = createTable<AttendanceAbsence>('attendance_absences', {
   demo: [
-    { id: demoId(0xa7, 1), person_id: demoId(0xa1, 3), day: '2026-01-05', reason: 'Family trip over winter break', created_at: '2026-01-02T16:00:00Z', created_by: DEMO_PEOPLE.sam },
-    { id: demoId(0xa7, 2), person_id: demoId(0xa1, 4), day: '2026-01-05', reason: 'Was sick', created_at: '2026-01-06T15:00:00Z', created_by: DEMO_PEOPLE.casey },
+    {
+      id: demoId(0xa7, 1), person_id: demoId(0xa1, 3), day: '2026-01-05', reason: 'Family trip over winter break', created_at: '2026-01-02T16:00:00Z',
+      created_by: DEMO_PEOPLE.sam, status: 'approved', decided_at: '2026-01-02T20:00:00Z', decided_by: DEMO_PEOPLE.pat,
+    },
+    {
+      id: demoId(0xa7, 2), person_id: demoId(0xa1, 4), day: '2026-01-05', reason: 'Was sick', created_at: '2026-01-06T15:00:00Z',
+      created_by: DEMO_PEOPLE.casey, status: 'approved', decided_at: '2026-01-06T18:00:00Z', decided_by: DEMO_PEOPLE.pat,
+    },
+    {
+      id: demoId(0xa7, 3), person_id: demoId(0xa1, 2), day: '2026-01-26', reason: 'Band concert', created_at: '2026-01-19T22:00:00Z',
+      created_by: DEMO_PEOPLE.jordan, status: 'pending', decided_at: null, decided_by: null,
+    },
   ],
   sort: (a, b) => a.day.localeCompare(b.day) || a.created_at.localeCompare(b.created_at),
+  // 2: requests wait for a mentor to approve them (status, decided_at, decided_by).
+  version: 2,
 })
 export const notRequiredTable = createTable<AttendanceNotRequired>('attendance_not_required', {
   demo: [{ id: demoId(0xa8, 1), day: '2026-01-19', reason: 'MLK Day, no meeting', created_at: DEMO_CREATED, created_by: DEMO_PEOPLE.pat }],
@@ -312,6 +329,15 @@ export function lateRequests(requests: AttendanceRequest[], now: number): Attend
   return requests.filter((request) => hoursSince(request.created_at, now) > REQUEST_WAITING_HOURS)
 }
 
+/**
+ * Monday off requests that need deciding soon: waiting more than a day, or
+ * for a Monday that's tomorrow or sooner (or already past).
+ */
+export function lateAbsences(absences: AttendanceAbsence[], now: number): AttendanceAbsence[] {
+  const soon = addDays(teamDay(new Date(now).toISOString()), 1)
+  return absences.filter((a) => a.status === 'pending' && (hoursSince(a.created_at, now) > REQUEST_WAITING_HOURS || a.day <= soon))
+}
+
 /** Whether the nightly pull from Slack looks like it stopped. */
 export function pullIsLate(lastPull: AttendanceSync | null, now: number): boolean {
   return lastPull !== null && hoursSince(lastPull.created_at, now) > PULL_OVERDUE_HOURS
@@ -319,13 +345,16 @@ export function pullIsLate(lastPull: AttendanceSync | null, now: number): boolea
 
 /**
  * "Needs attention" on the home page, for mentors and admins only, and only
- * when something is late: requests nobody has answered in a day, and a
+ * when something is late: requests nobody has answered in a day, Monday off
+ * requests waiting a day or for a Monday that's nearly here, and a
  * nightly pull from Slack that stopped. Anything still on time belongs on
  * the Attendance page, not here.
  */
 export function useAttendanceAttention(role: Role): Notice[] {
   const lastPull = useLastPull()
   const waiting = useWaitingRequests()
+  const absences = absencesTable.useRows()
+  const required = useRequiredPeople()
   // Fixed when the page opens, so the list doesn't change while you read it.
   const [openedAt] = useState(() => Date.now())
   if (!isMentor(role)) return []
@@ -336,6 +365,14 @@ export function useAttendanceAttention(role: Role): Notice[] {
     notices.push({
       tone: 'warn',
       text: `${plural(late.length, 'request', 'requests')} for missing hours waiting since ${ago(oldest.created_at, new Date(openedAt))}. Approve or decline them at the bottom of Attendance.`,
+    })
+  }
+  const active = new Set(required.map((p) => p.id))
+  const mondays = lateAbsences(absences.filter((a) => active.has(a.person_id)), openedAt)
+  if (mondays.length > 0) {
+    notices.push({
+      tone: 'warn',
+      text: `${plural(mondays.length, 'Monday off request', 'Monday off requests')} waiting. Approve or decline them under Attendance → Required Mondays.`,
     })
   }
   if (isLive && lastPull && pullIsLate(lastPull, openedAt)) {
@@ -573,10 +610,11 @@ export function sentLate(absence: Pick<AttendanceAbsence, 'day' | 'created_at'>)
 }
 
 /**
- * Say you can't make a required Monday, for `person` (your own attendance
- * row). It counts as excused straight away. `required` are the required
- * Mondays you can pick from. Students and student leaders only: mentors
- * and admins don't send absences (the database refuses them too).
+ * Ask for a required Monday off, for `person` (your own attendance row). It
+ * waits for a mentor or admin to approve it, and admins get a notification
+ * (from the database). `required` are the required Mondays you can pick
+ * from. Students and student leaders only: mentors and admins don't send
+ * them (the database refuses them too).
  */
 export async function sendAbsence(person: AttendancePerson, input: AbsenceInput, required: string[]): Promise<Result<AttendanceAbsence>> {
   const me = currentUser()
@@ -584,15 +622,40 @@ export async function sendAbsence(person: AttendancePerson, input: AbsenceInput,
   const problem = checkAbsence(input, required)
   if (problem) return fail(problem)
   if (absencesTable.rows().some((a) => a.person_id === person.id && a.day === input.day)) {
-    return fail(`You already said you can't make ${dayLabel(input.day)}. Take that back first to change the reason.`)
+    return fail(`You already asked about ${dayLabel(input.day)}. Take that back first to change the reason.`)
   }
-  return absencesTable.insert({ person_id: person.id, day: input.day, reason: input.reason.trim() })
+  const fields = { person_id: person.id, day: input.day, reason: input.reason.trim() }
+  // The team database fills in the status and the rest, and doesn't let
+  // anyone set them; demo mode needs them here.
+  const row = isLive ? fields : { ...fields, status: 'pending' as const, decided_at: null, decided_by: null }
+  return absencesTable.insert(row as Fields<AttendanceAbsence>)
 }
 
-/** Take back an absence you sent, or (mentors) remove anyone's. */
-export function takeBackAbsence(absence: AttendanceAbsence): Promise<Result> {
+/** Take back a request you sent while it's waiting, or (mentors) remove anyone's. */
+export async function takeBackAbsence(absence: AttendanceAbsence): Promise<Result> {
+  const me = currentUser()
+  if (me && !isMentor(me.role) && absence.status !== 'pending') {
+    return fail(`A mentor already ${absence.status} that. Ask a mentor if it needs changing.`)
+  }
   return absencesTable.remove(absence.id)
 }
+
+/**
+ * Approve or decline a request for a Monday off. Mentors and admins. A
+ * mentor can change their mind later; it never goes back to waiting. The
+ * database records who decided and when; demo mode does the same here.
+ */
+export async function decideAbsence(absence: AttendanceAbsence, approve: boolean): Promise<Result<AttendanceAbsence>> {
+  const me = currentUser()
+  if (!me || !isMentor(me.role)) return fail('Only mentors and admins can approve Monday off requests.')
+  const status = approve ? 'approved' : 'declined'
+  if (absence.status === status) return ok(absence)
+  if (isLive) return absencesTable.update(absence.id, { status })
+  return absencesTable.update(absence.id, { status, decided_at: new Date().toISOString(), decided_by: me.id })
+}
+
+/** The address of the Monday off form, to send to students and parents. Mentors see everyone's requests there instead. */
+export const MONDAYS_PATH = 'mondays'
 
 /** Mark a Monday required again, or not required with an optional reason, like "MLK Day". Mentors and admins. */
 export async function setMondayRequired(day: string, required: boolean, reason = ''): Promise<Result> {

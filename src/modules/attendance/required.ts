@@ -1,8 +1,8 @@
 /**
  * Required Mondays. Students have to come to the Monday meetings on the
  * team calendar, unless a mentor marks a Monday not required. Someone who
- * can't make it says so with a reason, and that absence counts as excused
- * straight away: nobody approves it.
+ * can't make it asks for the Monday off with a reason, and a mentor or
+ * admin approves or declines it. Only an approved one counts as excused.
  *
  * Coming means checking in with Jibble that day. None of this changes
  * hours or points (points.ts).
@@ -94,18 +94,28 @@ export function calendarWindow(range: { from?: string; to?: string }, today: str
   return { from, to }
 }
 
-export type MondayStatus = 'came' | 'excused' | 'missed' | 'upcoming'
+/** Where a request for a Monday off is: waiting for a mentor, or decided. */
+export type AbsenceStatus = 'pending' | 'approved' | 'declined'
 
-export const MONDAY_LABEL: Record<MondayStatus, string> = { came: 'Came', excused: 'Excused', missed: 'Missed', upcoming: 'Coming up' }
-export const MONDAY_TONE: Record<MondayStatus, Tone> = { came: 'ok', excused: 'info', missed: 'crit', upcoming: 'plain' }
+export const ABSENCE_LABEL: Record<AbsenceStatus, string> = { pending: 'Waiting', approved: 'Approved', declined: 'Declined' }
+export const ABSENCE_TONE: Record<AbsenceStatus, Tone> = { pending: 'warn', approved: 'ok', declined: 'crit' }
+
+/** `waiting`: they asked for it off, and no mentor has decided yet. */
+export type MondayStatus = 'came' | 'excused' | 'waiting' | 'missed' | 'upcoming'
+
+export const MONDAY_LABEL: Record<MondayStatus, string> = { came: 'Came', excused: 'Excused', waiting: 'Waiting', missed: 'Missed', upcoming: 'Coming up' }
+export const MONDAY_TONE: Record<MondayStatus, Tone> = { came: 'ok', excused: 'info', waiting: 'warn', missed: 'crit', upcoming: 'plain' }
 
 /**
- * Someone's status for one required Monday. Today counts as coming up:
+ * Someone's status for one required Monday, from whether they came and
+ * their request for it off, if any. Only an approved request excuses them; a
+ * declined one is as if they never asked. Today counts as coming up:
  * check-ins are pulled from Slack overnight, so nobody has missed it yet.
  */
-export function mondayStatus(came: boolean, excused: boolean, day: string, today: string): MondayStatus {
+export function mondayStatus(came: boolean, request: AbsenceStatus | null, day: string, today: string): MondayStatus {
   if (came) return 'came'
-  if (excused) return 'excused'
+  if (request === 'approved') return 'excused'
+  if (request === 'pending') return 'waiting'
   return day >= today ? 'upcoming' : 'missed'
 }
 
@@ -116,6 +126,7 @@ export interface RequiredRow<P> {
   days: Map<string, MondayStatus>
   came: number
   excused: number
+  waiting: number
   missed: number
 }
 
@@ -126,18 +137,18 @@ export interface RequiredRow<P> {
 export function requiredReport<P extends { id: string; name: string }>(
   people: P[],
   checks: { person_id: string; at: string; ignored: boolean }[],
-  absences: { person_id: string; day: string }[],
+  absences: { person_id: string; day: string; status: AbsenceStatus }[],
   mondays: string[],
   today: string,
 ): RequiredRow<P>[] {
   const wanted = new Set(mondays)
   const came = new Set(checks.filter((c) => !c.ignored).map((c) => `${c.person_id} ${teamDay(c.at)}`).filter((key) => wanted.has(key.split(' ')[1])))
-  const away = new Set(absences.map((a) => `${a.person_id} ${a.day}`))
+  const away = new Map(absences.map((a) => [`${a.person_id} ${a.day}`, a.status]))
   return people
     .map((person) => {
-      const row: RequiredRow<P> = { person, days: new Map(), came: 0, excused: 0, missed: 0 }
+      const row: RequiredRow<P> = { person, days: new Map(), came: 0, excused: 0, waiting: 0, missed: 0 }
       for (const day of mondays) {
-        const status = mondayStatus(came.has(`${person.id} ${day}`), away.has(`${person.id} ${day}`), day, today)
+        const status = mondayStatus(came.has(`${person.id} ${day}`), away.get(`${person.id} ${day}`) ?? null, day, today)
         row.days.set(day, status)
         if (status !== 'upcoming') row[status]++
       }
