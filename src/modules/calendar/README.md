@@ -1,7 +1,8 @@
 # Calendar
 
 What's coming up on the team's Google Calendar: build sessions, outreach
-and competitions, for the next 8 weeks. The home page tile shows the next
+and competitions, up to a year ahead. The list shows the next 8 weeks, with
+**Show later events** for the rest. The home page tile shows the next
 event, like "Next: Build session, Tue 6 PM". This is #12 and #95.
 The month is at the top, above the list (#227).
 
@@ -77,10 +78,15 @@ id, never with a `#` link, because the part of the address after `#` says
 which page is open.
 
 **Previous**, **Next** and **Today** change the month. The page only loads
-events from now to 8 weeks ahead (`WEEKS_AHEAD` in `data.ts`), so days
-before today show nothing ("Events before today aren't shown"), and a
-month that goes past the 8 weeks says so: "Events after Jan 13 aren't
-loaded".
+events from now to a year ahead (`WEEKS_AHEAD` in `data.ts`, 52 weeks: the
+calendar server function gives at most 366 days at once), so days before
+today show nothing ("Events before today aren't shown"), and a month that
+goes past the year says so: "Events after Jan 13 aren't loaded".
+
+The list under the month shows the next 8 weeks (`LIST_WEEKS`), so it
+stays short on a phone; **Show later events** adds the rest of the year
+(`splitList()` in `data.ts`). Tapping a later day in the month shows them
+first, then goes to it.
 
 On a phone or any touch screen, like a tablet, each square shows a dot per
 event instead of titles (blue, or orange for all-day events), and tapping
