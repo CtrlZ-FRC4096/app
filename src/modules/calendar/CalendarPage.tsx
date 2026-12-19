@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { canChangeEvent, canSetSignUps, EVENT_LIMITS, type CalendarEvent } from '../../core/calendar'
 import { plural } from '../../core/format'
 import { useMemberNames, useMembers } from '../../core/members'
@@ -10,8 +11,9 @@ import {
   MAX_SIGN_UP_LINKS,
   SIGN_UP_KINDS,
   SIGN_UP_NAME_LIMIT,
-  WEEKS_AHEAD,
+  LIST_WEEKS,
   addEvent,
+  splitList,
   blankEventForm,
   blankLink,
   canManageSignUps,
@@ -53,12 +55,21 @@ export default function CalendarPage() {
   const [adding, setAdding] = useState(false)
   // The event whose Change form is open, if any.
   const [changing, setChanging] = useState<string | null>(null)
-  const days = eventsByDay(events)
+  // The list shows the next few weeks until someone asks for the rest of the year.
+  const [showLater, setShowLater] = useState(false)
+  const { soon, later } = splitList(eventsByDay(events))
+  const days = showLater ? [...soon, ...later] : soon
+
+  // Tapping a day in the month that's past the first few weeks shows the rest first, so there's a day to go to.
+  function pickDay(day: string) {
+    if (!showLater && later.some((d) => d.day === day)) flushSync(() => setShowLater(true))
+    goToDay(day)
+  }
 
   return (
     <>
       <PageHead title="Calendar">
-        What's coming up in the next {WEEKS_AHEAD} weeks. Student leaders and mentors add events here or in Google Calendar, and everyone sees them.
+        What's coming up on the team calendar, up to a year ahead. Student leaders and mentors add events here or in Google Calendar, and everyone sees them.
       </PageHead>
       <div className="toolbar">
         <button type="button" className="btn btn-sm" disabled={loading} onClick={() => void loadEvents()}>
@@ -92,11 +103,11 @@ export default function CalendarPage() {
           </span>
         </Callout>
       )}
-      <MonthView events={events} loadedAt={loadedAt} onPickDay={goToDay} />
+      <MonthView events={events} loadedAt={loadedAt} onPickDay={pickDay} />
       {days.length === 0 ? (
         <Panel>
           <p className="panel-body muted">
-            {loadedAt ? `Nothing on the team calendar in the next ${WEEKS_AHEAD} weeks.` : loading ? 'Loading the team calendar…' : 'No events loaded yet.'}
+            {loadedAt ? `Nothing on the team calendar in the next ${later.length > 0 ? `${LIST_WEEKS} weeks` : 'year'}.` : loading ? 'Loading the team calendar…' : 'No events loaded yet.'}
           </p>
         </Panel>
       ) : (
@@ -125,6 +136,13 @@ export default function CalendarPage() {
             </div>
           </Panel>
         ))
+      )}
+      {later.length > 0 && (
+        <div className="toolbar">
+          <button type="button" className="btn" style={TAP} onClick={() => setShowLater((shown) => !shown)}>
+            {showLater ? `Show only the next ${LIST_WEEKS} weeks` : `Show later events (${plural(later.length, 'more day', 'more days')})`}
+          </button>
+        </div>
       )}
     </>
   )

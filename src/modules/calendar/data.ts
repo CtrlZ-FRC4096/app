@@ -48,8 +48,15 @@ import { currentUser, isLeader, type User } from '../../core/session'
 import { createStore, useStore } from '../../core/store'
 import { createTable, fail, ok, type Fields, type Result, type Row } from '../../core/table'
 
-/** How far ahead the calendar shows. */
-export const WEEKS_AHEAD = 8
+/**
+ * How far ahead the calendar loads: a year, so the month can go through
+ * competition season and the summer. The calendar server function gives at
+ * most 366 days at once.
+ */
+export const WEEKS_AHEAD = 52
+
+/** How far ahead the list under the month shows before "Show later events", so it stays short on a phone. */
+export const LIST_WEEKS = 8
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Load again when the events on this device are older than this. */
@@ -162,6 +169,15 @@ export interface DayOfEvents {
  * The events still to come, by day, in order. One that's already going
  * (a competition that started yesterday) shows under today.
  */
+/**
+ * The list's days split in two: the next LIST_WEEKS weeks, shown straight
+ * away, and the later ones, shown after "Show later events".
+ */
+export function splitList(days: DayOfEvents[], now: Date = new Date()): { soon: DayOfEvents[]; later: DayOfEvents[] } {
+  const last = addDays(chicagoDay(now), LIST_WEEKS * 7)
+  return { soon: days.filter((d) => d.day < last), later: days.filter((d) => d.day >= last) }
+}
+
 export function eventsByDay(events: CalendarEvent[], now: Date = new Date()): DayOfEvents[] {
   const today = chicagoDay(now)
   const days = new Map<string, CalendarEvent[]>()
@@ -685,5 +701,5 @@ export function useCalendarSummary(): Notice {
   if (next) return { tone: 'info', text: `Next: ${nextEventText(next)}${next.signUps || signUpLinks(next.description).length > 0 ? ' · Sign-up open' : ''}` }
   if (error && !loadedAt) return { tone: 'warn', text: "Couldn't load the team calendar" }
   if (!loadedAt) return { tone: 'plain', text: 'Loading the team calendar…' }
-  return { tone: 'plain', text: `Nothing in the next ${WEEKS_AHEAD} weeks` }
+  return { tone: 'plain', text: 'Nothing in the next year' }
 }

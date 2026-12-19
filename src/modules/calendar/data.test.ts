@@ -23,6 +23,7 @@ import {
   dayLabel,
   eventFromForm,
   eventsByDay,
+  splitList,
   formFromEvent,
   hasEnded,
   loadEvents,
@@ -88,6 +89,14 @@ describe('eventsByDay', () => {
       ['Thu, Nov 5', ['thu']],
     ])
     expect(eventsByDay([morning], now)).toEqual([])
+  })
+
+  it('shows the next 8 weeks in the list straight away, and the rest of the year after "Show later events"', () => {
+    // On Tue, Nov 3: 8 weeks later is Tue, Dec 29, the first day of the later ones.
+    const days = ['2026-11-05', '2026-12-28', '2026-12-29', '2027-06-01']
+    const events = days.map((day) => event(day, { start: `${day}T18:00:00-06:00`, end: `${day}T21:00:00-06:00` }))
+    const { soon, later } = splitList(eventsByDay(events, now), now)
+    expect([soon.map((d) => d.day), later.map((d) => d.day)]).toEqual([['2026-11-05', '2026-12-28'], ['2026-12-29', '2027-06-01']])
   })
 })
 
@@ -157,15 +166,16 @@ describe('monthGrid', () => {
 
   it("moves a month at a time, and says when past days are empty or a month's events aren't all loaded", () => {
     expect([addMonths('2026-12', 1), addMonths('2027-01', -1), addMonths('2026-11', -11)]).toEqual(['2027-01', '2026-12', '2025-12'])
-    // Loaded at 3 PM on Nov 3, 8 weeks ahead: every event through Dec 28.
+    // Loaded at 3 PM on Nov 3, a year (52 weeks) ahead: every event through Nov 1, 2027.
     const sunday = new Date('2026-11-01T18:00:00Z')
     // [what, month, now, when the events were loaded, the note]
     const notes: [string, string, Date, string | null, RegExp | null][] = [
       ['this month, with past days', '2026-11', now, null, /^Events before today aren't shown\.$/],
       ['a month that starts today, all loaded', '2026-11', sunday, null, null],
-      ['past the 8 weeks', '2026-12', now, null, /^Events after Dec 28 aren't loaded/],
-      ['loaded 2 days earlier', '2026-12', now, '2026-11-01T21:00:00Z', /^Events after Dec 26/],
-      ['loaded a month ago, so both', '2026-11', now, '2026-10-01T15:00:00Z', /before today.*after Nov 25/],
+      ['months later, all loaded', '2027-06', now, null, null],
+      ['past the year', '2027-11', now, null, /^Events after Nov 1 aren't loaded/],
+      ['loaded 2 days earlier', '2027-10', now, '2026-11-01T21:00:00Z', /^Events after Oct 30/],
+      ['loaded a year ago, so both', '2026-11', now, '2025-11-10T15:00:00Z', /before today.*after Nov 8/],
       ['a past month', '2026-10', now, null, /before today/],
     ]
     for (const [what, month, at, loadedAt, note] of notes) {
@@ -346,11 +356,21 @@ describe('sign-ups in demo mode', () => {
     await loadEvents()
   }
 
+  it('keeps events past the first 8 weeks out of the list until someone asks for them', async () => {
+    const at = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+    const page = await pageWith([event('soon', { start: at(2), end: at(2.1) }), event('summer', { title: 'Summer camp demo', start: at(150), end: at(150.1) })])
+    expect(page).toContain('Build session')
+    expect(page).not.toContain('Summer camp demo')
+    expect(page).toContain('Show later events (1 more day)')
+  })
+
   // The build session has no link, so this also checks that it gets no button.
   it('shows a Sign up button for each link, only on the event with links, and not the sign-up lines', async () => {
     await addOutreachWithSignUp()
     const outreach = calendarNow().events.find((e) => e.title === 'Outreach: robot demo (made up)')!
-    const page = await pageWith([event('build', { start: '2099-11-03T18:00:00-06:00', end: '2099-11-03T21:00:00-06:00' }), outreach])
+    // In two days, like the outreach tomorrow: both in the list's first 8 weeks.
+    const build = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000)
+    const page = await pageWith([event('build', { start: build.toISOString(), end: new Date(build.getTime() + 3 * 60 * 60 * 1000).toISOString() }), outreach])
     expect(page).toContain('Outreach: robot demo (made up)')
     expect(page).toContain('Build session')
     // Two buttons: "Sign up: Travel" for the named link, and plain "Sign up" for the other.
