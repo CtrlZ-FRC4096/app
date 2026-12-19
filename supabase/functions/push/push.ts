@@ -58,11 +58,15 @@ export const SCOUTING_REMINDER_TTL = 15 * 60
 /** "New task: …" is still worth seeing for a few days, like over a weekend. */
 export const TASK_ASSIGNED_TTL = 3 * 24 * 60 * 60
 
+/** A Monday off request waits for an admin over a weekend too. */
+export const ABSENCE_REQUEST_TTL = 3 * 24 * 60 * 60
+
 /** The kinds of saved notification the database sends to phones, and how long each is worth delivering, in seconds. */
 export const PUSH_TOPICS: Record<string, number> = {
   'purchasing.request_updates': PURCHASE_TTL,
   'scouting.match_reminders': SCOUTING_REMINDER_TTL,
   'tasks.assigned': TASK_ASSIGNED_TTL,
+  'attendance.absence_requests': ABSENCE_REQUEST_TTL,
 }
 
 export interface PurchaseNotification {
@@ -99,7 +103,7 @@ export function pushWebhookAuthorized(provided: string | null, expected: string)
   return difference === 0
 }
 
-/** A push can only be made from a recent, unpushed notification row of a kind in PUSH_TOPICS (purchase updates, scouting reminders, new tasks). */
+/** A push can only be made from a recent, unpushed notification row of a kind in PUSH_TOPICS (purchase updates, scouting reminders, new tasks, Monday off requests). */
 export function purchasePush(notification: PurchaseNotification, now = Date.now()): PurchasePush | null {
   const topic = notification.topic
   const lifetime = topic !== null && Object.hasOwn(PUSH_TOPICS, topic) ? PUSH_TOPICS[topic] : 0

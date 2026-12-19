@@ -119,6 +119,21 @@ describe('push notification webhook', () => {
     expect(purchasePush(task, now)).toMatchObject({ message: { title: 'New task: Cut the side plates', url: './#/tasks' }, ttl: (3 * 24 - 1) * 60 * 60 })
     expect(purchasePush({ ...task, created_at: '2026-11-17T11:00:00Z' }, now)).toBeNull()
   })
+
+  it('pushes a Monday off request (Attendance) for a few days', () => {
+    const now = Date.parse('2026-11-21T12:00:00Z')
+    const request: PurchaseNotification = {
+      id: ID,
+      member_id: '00000000-0000-4000-8000-000000000002',
+      title: 'Monday off: Riley Park',
+      body: 'Mon, Jan 12 · Family trip',
+      url: './#/attendance/mondays',
+      topic: 'attendance.absence_requests',
+      created_at: '2026-11-21T11:00:00Z',
+      pushed_at: null,
+    }
+    expect(purchasePush(request, now)).toMatchObject({ message: { title: 'Monday off: Riley Park', url: './#/attendance/mondays' }, ttl: (3 * 24 - 1) * 60 * 60 })
+  })
 })
 
 describe('testMessage', () => {

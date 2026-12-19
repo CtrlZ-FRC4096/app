@@ -141,10 +141,13 @@ describe('what to notify me about', () => {
       module('none', {}),
       module('empty', { notifications: [] }),
       module('mentors', { roles: ['mentor', 'admin'], notifications: [kind('mentors.x', true)] }),
+      // One kind only admins get: nobody else sees its switch, or the module if it sends nothing else.
+      module('admins', { notifications: [{ ...kind('admins.x', true), roles: ['admin'] }] }),
     ]
     const areas = notificationAreas(modules, 'student', [setting('one.x', false)])
     expect(areas).toMatchObject([{ id: 'one', name: 'ONE', kinds: [{ key: 'one.x', enabled: false }, { key: 'one.y', enabled: false }] }])
     expect(notificationAreas(modules, 'mentor', []).map((a) => a.id)).toEqual(['one', 'mentors'])
+    expect(notificationAreas(modules, 'admin', []).map((a) => a.id)).toEqual(['one', 'mentors', 'admins'])
   })
 
   it('saves your choice, changing it in place the second time, and nobody else\'s', async () => {

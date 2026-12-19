@@ -1,6 +1,6 @@
 // Tests for the rules for required Mondays (required.ts).
 import { describe, expect, it } from 'vitest'
-import { calendarWindow, checkAbsence, MAX_ABSENCE_REASON, mondayMeetings, mondayStatus, requiredReport } from './required'
+import { calendarWindow, checkAbsence, MAX_ABSENCE_REASON, mondayMeetings, mondayStatus, requiredReport, type AbsenceStatus } from './required'
 import { teamInstant } from './time'
 
 // Mondays in January 2026: the 5th, 12th, 19th and 26th.
@@ -50,17 +50,21 @@ describe('calendarWindow', () => {
 })
 
 describe('mondayStatus', () => {
-  it('counts a check-in first, then an absence, and today as coming up', () => {
+  it('counts a check-in first, then an approved or waiting request, a declined one as none, and today as coming up', () => {
     const today = '2026-01-12'
-    const cases: [came: boolean, excused: boolean, day: string, expected: string][] = [
-      [true, true, '2026-01-05', 'came'],
-      [false, true, '2026-01-05', 'excused'],
-      [false, false, '2026-01-05', 'missed'],
-      [false, false, today, 'upcoming'],
-      [false, true, '2026-01-19', 'excused'],
-      [false, false, '2026-01-19', 'upcoming'],
+    const cases: [came: boolean, request: AbsenceStatus | null, day: string, expected: string][] = [
+      [true, 'approved', '2026-01-05', 'came'],
+      [true, 'declined', '2026-01-05', 'came'],
+      [false, 'approved', '2026-01-05', 'excused'],
+      [false, 'pending', '2026-01-05', 'waiting'],
+      [false, 'declined', '2026-01-05', 'missed'],
+      [false, null, '2026-01-05', 'missed'],
+      [false, null, today, 'upcoming'],
+      [false, 'approved', '2026-01-19', 'excused'],
+      [false, 'pending', '2026-01-19', 'waiting'],
+      [false, 'declined', '2026-01-19', 'upcoming'],
     ]
-    for (const [came, excused, day, expected] of cases) expect(mondayStatus(came, excused, day, today)).toBe(expected)
+    for (const [came, request, day, expected] of cases) expect(mondayStatus(came, request, day, today), `${came} ${request} ${day}`).toBe(expected)
   })
 })
 
@@ -77,14 +81,18 @@ describe('requiredReport', () => {
       { person_id: 'b', at: teamInstant('2026-01-05', '18:00'), ignored: true },
       { person_id: 'c', at: teamInstant('2026-01-06', '18:00'), ignored: false },
     ]
-    const absences = [{ person_id: 'c', day: '2026-01-12' }]
+    const absences = [
+      { person_id: 'c', day: '2026-01-12', status: 'approved' as const },
+      { person_id: 'c', day: '2026-01-19', status: 'pending' as const },
+      { person_id: 'b', day: '2026-01-12', status: 'declined' as const },
+    ]
     const rows = requiredReport(people, checks, absences, ['2026-01-05', '2026-01-12', '2026-01-19'], '2026-01-15')
-    expect(rows.map((r) => [r.person.name, r.came, r.excused, r.missed])).toEqual([
-      ['Blair', 0, 0, 2],
-      ['Casey', 0, 1, 1],
-      ['Alex', 2, 0, 0],
+    expect(rows.map((r) => [r.person.name, r.came, r.excused, r.waiting, r.missed])).toEqual([
+      ['Blair', 0, 0, 0, 2],
+      ['Casey', 0, 1, 1, 1],
+      ['Alex', 2, 0, 0, 0],
     ])
-    expect([...rows[1].days.values()]).toEqual(['missed', 'excused', 'upcoming'])
+    expect([...rows[1].days.values()]).toEqual(['missed', 'excused', 'waiting'])
   })
 })
 

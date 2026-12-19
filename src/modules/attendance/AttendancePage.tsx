@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Callout, PageHead, Panel, Pick } from '../../core/ui'
 import { plural } from '../../core/format'
+import { useRoute } from '../../core/router'
 import { isMentor, useSession } from '../../core/session'
 import { AttendanceGrid } from './AttendanceGrid'
 import { ClockPanel, HereNowPanel, KioskSetupPanel } from './ClockPanel'
@@ -12,7 +13,7 @@ import { RequestsPanel } from './RequestsPanel'
 import { MyMondays, RequiredMondaysPanel } from './RequiredMondays'
 import { BASE_POINTS, FULL_SESSION_HOURS, POINTS } from './points'
 import { rangeText } from './periods'
-import { periodsTable, SHEET_SORT, sheetRows, sortRows, toCsv, useCountRange, useLastPull, useMyAttendance, useReport, type Sheet, type SortBy } from './data'
+import { MONDAYS_PATH, periodsTable, SHEET_SORT, sheetRows, sortRows, toCsv, useCountRange, useLastPull, useMyAttendance, useReport, type Sheet, type SortBy } from './data'
 import { ago, dayLabel, today } from './time'
 
 const SETUP = 'https://github.com/CtrlZ-FRC4096/app/blob/main/src/modules/attendance/README.md#pulling-from-slack-automatically'
@@ -25,8 +26,11 @@ const fileName = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 
 // Everyone sees their own attendance at the top. Mentors and admins also see
 // everyone's below; the database only gives anyone else their own rows.
+// The Monday off link (#/attendance/mondays) opens the same page, at
+// Required Mondays: your own, or for mentors, everyone's requests.
 export default function AttendancePage() {
   const { role } = useSession()
+  const mondays = useRoute().rest[0] === MONDAYS_PATH
   const range = useCountRange()
   const rangeName = range.period?.name ?? (range.from || range.to ? rangeText(range.from, range.to) : 'All time')
   const { person } = useMyAttendance(range)
@@ -51,8 +55,9 @@ export default function AttendancePage() {
       <RangePicker range={range} />
       <RangeNote range={range} />
       <MyAttendance range={range} rangeName={rangeName} asking={asking} onAsk={setAsking} jumps={jumps} />
-      <MyMondays range={range} />
-      {isMentor(role) && <TeamAttendance range={range} />}
+      <MyMondays range={range} focus={mondays} />
+      {/* A new key when the link is opened, so it switches to Required Mondays even if the page was already open. */}
+      {isMentor(role) && <TeamAttendance key={mondays ? 'mondays' : 'all'} range={range} mondays={mondays} />}
       {/* No link for someone with no attendance yet: there's no form to open. */}
       <PointsRules onRequest={person ? request : undefined} />
       {isMentor(role) && <RequestsPanel />}
@@ -112,8 +117,8 @@ function RangeNote({ range }: { range: ReturnType<typeof useCountRange> }) {
 }
 
 /** Mentors and admins: everyone's sheets, fixing mistakes, points periods and importing. */
-function TeamAttendance({ range }: { range: ReturnType<typeof useCountRange> }) {
-  const [tab, setTab] = useState<Tab>('All')
+function TeamAttendance({ range, mondays }: { range: ReturnType<typeof useCountRange>; mondays: boolean }) {
+  const [tab, setTab] = useState<Tab>(mondays ? 'Required Mondays' : 'All')
   const [displaySheet, setDisplaySheet] = useState<Sheet>('points')
   const [sortBy, setSortBy] = useState<SortBy>(SHEET_SORT.points)
   const [search, setSearch] = useState('')
@@ -186,7 +191,7 @@ function TeamAttendance({ range }: { range: ReturnType<typeof useCountRange> }) 
           </div>
 
           {tab === 'Required Mondays' ? (
-            <RequiredMondaysPanel range={range} search={search} />
+            <RequiredMondaysPanel range={range} search={search} focus={mondays} />
           ) : (
             <>
               {person && <PersonPanel row={person} days={report.days} onClose={() => setSelected(null)} />}

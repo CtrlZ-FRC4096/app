@@ -105,7 +105,8 @@ turns a `created_by` id into a name.
 **Sending notifications.** List each kind in `index.ts`, like Purchasing's
 `{ key: 'purchasing.request_updates', name: 'My requests', description: '...', on: true }`.
 It gets its own switch under "What to notify me about" on the Notifications
-page by itself, for people who can open your module. The trigger in your
+page by itself, for people who can open your module (add `roles: ['admin']`,
+say, when only some of them get it, like Attendance's "Monday off requests"). The trigger in your
 migration that adds the notifications checks the switch first with
 `private.wants_notification(member_id, 'your-module.kind', true)` (the last
 value is the same as `on`), and fills in `topic` with the key. See

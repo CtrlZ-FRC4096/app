@@ -183,8 +183,11 @@ export function notificationAreas(modules: ModuleDefinition[], role: Role, setti
     .map((m) => ({
       id: m.id,
       name: m.name,
-      kinds: (m.notifications ?? []).map((kind) => ({ ...kind, enabled: isOn(settings, kind) })),
+      kinds: (m.notifications ?? [])
+        .filter((kind) => !kind.roles || kind.roles.includes(role))
+        .map((kind) => ({ ...kind, enabled: isOn(settings, kind) })),
     }))
+    .filter((area) => area.kinds.length > 0)
 }
 
 /** Switch one kind on or off for yourself. It's saved straight away. */

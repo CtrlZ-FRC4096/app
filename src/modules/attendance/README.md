@@ -265,23 +265,45 @@ replaces the absence Google Form and reading the Slack channel by hand.
   again. Those are kept in `attendance_not_required`.
 - **Coming** means clocking in that day (from the app, the kiosk, or
   Jibble before; any check-in that isn't ignored), however long they stayed.
-- **"I can't make it":** under Your attendance, students and student
-  leaders see the required Mondays in the next 4 weeks and say they can't
-  make one, with a reason. Mentors and admins don't: the Mondays aren't
-  required for them, and the database doesn't let them send absences.
-  It counts as **excused** straight away: nobody approves it. They can take
-  it back until the day. They can also say why they missed one afterwards;
-  mentors see that marked **Sent after**. These are kept in
-  `attendance_absences`.
-- **Missed** is a required Monday with no check-in and no absence. Today
-  counts as coming up until the night's pull from Slack.
+- **Asking for a Monday off:** under Your attendance, students and student
+  leaders see the required Mondays in the next 4 weeks and **ask for one
+  off**, with a reason. Mentors and admins don't: the Mondays aren't
+  required for them, and the database doesn't let them send requests.
+  They can also say why they missed one afterwards; mentors see that
+  marked **Sent after**. These are kept in `attendance_absences`.
+- **Approving:** a request **waits** until a mentor or admin approves or
+  declines it, under **Monday off requests** in the Required Mondays view.
+  Only an approved one counts as **excused**; a declined one counts as if
+  they never asked (missed, unless they came). A mentor can change their
+  mind, but nothing goes back to waiting. People take back their own only
+  while it's waiting. Requests sent before approval existed count as
+  approved. The home page tells mentors and admins about one that has
+  waited a day, or whose Monday is tomorrow or sooner.
+- **Admins get a notification** for each new request, in the app and on
+  their phone ("Monday off: Riley Park", or "Missed Monday: …" when it's
+  sent after), opening the requests. Each admin can switch it off under
+  Attendance → **Monday off requests** on the Notifications page; nobody
+  else sees that switch (`roles: ['admin']` in `index.ts`). The trigger is
+  `notify_admins_of_absence()` in `..._attendance_absence_approval.sql`,
+  tested in `supabase/tests/attendance-required-mondays.test.ts`.
+- **The link:** `#/attendance/mondays` (like
+  `https://app.team4096.org/#/attendance/mondays`) opens the form, to send to
+  students and parents. Mentors copy it from the top of the Required
+  Mondays view. Students sign in with Slack and land on their Required
+  Mondays; someone not on this season's Roster is told to ask a mentor.
+  Mentors and admins land on the Monday off requests. Parents don't fill it
+  in: they get the link so they know where their student asks.
+- **Missed** is a required Monday with no check-in and no approved or
+  waiting request. Today counts as coming up until the night's pull from
+  Slack.
 - **None of this changes hours or points.**
 - **Mentors and admins** pick **Required Mondays** under View: a row per
   person with how many they missed, were excused from and came to, and a
   column per required Monday (most missed first, with a CSV download), the
-  Monday meetings with the switch for required or not, and every absence
-  with its reason. They can remove an absence, which makes that Monday
-  missed again unless the person checked in.
+  Monday meetings with the switch for required or not, and every Monday
+  off request with its reason, waiting ones first. They can remove a
+  request, which makes that Monday missed again unless the person checked
+  in.
 
 The rules are in `required.ts` (tested in `required.test.ts`); the tables,
 loading the calendar and sending absences are in `data.ts`; the screens are
