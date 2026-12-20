@@ -94,6 +94,9 @@ describe('BOM robots, systems and parts', () => {
     const [part] = await addMadePart(mentor)
     expect(await db.as(leader, 'update public.bom_parts set quantity = 4 where id = $1 returning id', [part.id])).toEqual([{ id: part.id }])
     expect(await db.as(leader, "update public.bom_robots set name = 'Changed' returning id")).toEqual([{ id: robotId }])
+    // Which robot comes first: the same people, and nobody else.
+    expect(await db.as(student, 'update public.bom_robots set position = -1 returning id')).toEqual([])
+    expect(await db.as(leader, 'update public.bom_robots set position = -1 returning id')).toEqual([{ id: robotId }])
     expect(await db.as(leader, "update public.bom_systems set name = 'Changed', code = 'CHG' returning id")).toEqual([{ id: systemId }])
     expect(await db.as(mentor, 'update public.bom_parts set quantity = 5 where id = $1 returning id', [part.id])).toEqual([{ id: part.id }])
   })

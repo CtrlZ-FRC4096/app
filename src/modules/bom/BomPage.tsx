@@ -5,7 +5,7 @@ import { useSession } from '../../core/session'
 import { toast } from '../../core/toast'
 import { Callout, InView, PageHead, Panel, Pick, Pill, Stepper } from '../../core/ui'
 import {
-  PART_FILTERS, addPart, addRobot, addSystem, applyOnshapeImport, canEditRobotsAndParts, changePart, changeSystem, filterParts, getOnshapeBom, kindChangeWarning, kindLabel,
+  PART_FILTERS, addPart, addRobot, addSystem, applyOnshapeImport, canEditRobotsAndParts, changePart, changeSystem, filterParts, getOnshapeBom, kindChangeWarning, kindLabel, makeRobotFirst,
   nextPartNumber, numberParts, partCountText, partsForOnshape, partsWithoutTeamNumber, removePart, removeSystem, renameRobot, shelfText, shortageFor, shortages, toOrder, toOrderCsv, useParts, useRobotParts, useRobots, useSystems,
   systemsTable, useCounters, writePartNumbersToOnshape,
   type Shortage, type VendorOrder,
@@ -166,6 +166,19 @@ export default function BomPage() {
         {leader && (
           <>
             <button type="button" className="btn btn-sm" onClick={() => setEditing({ form: 'robot', robot })}>Rename robot</button>
+            {/* The BOM opens on the first robot, and lists it first everywhere. */}
+            {robots.length > 1 && robots[0].id !== robot.id && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={async () => {
+                  const result = await makeRobotFirst(robot)
+                  toast(result.ok ? `${robot.name} is first now. The BOM opens on it.` : result.error)
+                }}
+              >
+                Make first robot
+              </button>
+            )}
             <button type="button" className="btn btn-sm" onClick={() => setEditing({ form: 'robot', robot: null })}>Add a robot</button>
           </>
         )}
