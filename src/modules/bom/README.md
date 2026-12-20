@@ -2,7 +2,7 @@
 
 The bill of materials for each robot, checked against Inventory, so the team can see what to make and what to order.
 
-**Built so far:** a robot is made of systems (Intake, Drivetrain, …), and each system has a list of parts. The page shows one system's parts with an All / Custom / COTS filter. Student leaders, mentors and admins can add, change and delete parts, and import a system's parts from Onshape (see [Who can do what](#who-can-do-what)). Custom parts (made in our shop) show their stages (see below). COTS parts show their order from Purchasing, or a **Purchase** button that opens a request there, filled in from the part. COTS parts also show how many Inventory has on the shelf and where, and how many are missing or being ordered (see below).
+**Built so far:** a robot is made of systems (Intake, Drivetrain, …), and each system has a list of parts. With more than one robot, the page opens on the first, and student leaders and mentors pick which that is with **Make first robot** (the others keep their order after it; a new robot goes last). The robot picker, the dashboard's home tile and the Task board's BOM system list use the same order (`robotOrder()` in `data.ts`, the `position` column from `..._bom_robot_order.sql`). Demo mode has three robots to try this with: the 2026 competition robot (with all the example parts), a 2026 offseason robot and a 2027 competition robot, whose systems have no parts yet. The page shows one system's parts with an All / Custom / COTS filter. Student leaders, mentors and admins can add, change and delete parts, and import a system's parts from Onshape (see [Who can do what](#who-can-do-what)). Custom parts (made in our shop) show their stages (see below). COTS parts show their order from Purchasing, or a **Purchase** button that opens a request there, filled in from the part. COTS parts also show how many Inventory has on the shelf and where, and how many are missing or being ordered (see below).
 
 | File | What it does |
 |:--|:--|
@@ -25,7 +25,7 @@ The tables are made by `supabase/migrations/20261027150000_bom.sql`, and their p
 | See everything | Yes | Yes |
 | Add and change systems | Yes | Yes |
 | Choose a part's stages, and move stages along | Yes | Yes |
-| Add and rename robots | | Yes |
+| Add and rename robots, and choose which is first | | Yes |
 | Add, change and delete parts | | Yes |
 | Import from Onshape | | Yes |
 | Give parts team numbers, and write part numbers to Onshape | | Yes |

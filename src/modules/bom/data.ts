@@ -41,6 +41,8 @@ import { isAsking, vendorFor, type PurchaseItem, type StatusKey } from '../purch
 export interface Robot extends Row {
   name: string
   created_by: string | null
+  /** Lowest first; null for a robot nobody has moved, which goes after the rest (see robotOrder()). */
+  position: number | null
 }
 
 /** One row of bom_systems: a part of the robot, such as Intake. */
@@ -88,11 +90,18 @@ export interface Part extends Row {
 
 // Example data. The ids are fixed so the rows can point at each other.
 const ROBOT = '00000000-0000-4000-8000-0000000b0001'
+// Two more, added later, so demo mode has robots to switch between and put in order.
+const ROBOT_2027 = '00000000-0000-4000-8000-0000000b0002'
+const OFFSEASON = '00000000-0000-4000-8000-0000000b0003'
 const INTAKE = '00000000-0000-4000-8000-0000000b0101'
 const DRIVETRAIN = '00000000-0000-4000-8000-0000000b0102'
 const CREATED = { created_at: '2026-10-20T18:00:00Z', created_by: DEMO_PEOPLE.pat }
 
-const EXAMPLE_ROBOTS: Robot[] = [{ id: ROBOT, name: '2026 competition robot', ...CREATED }]
+const EXAMPLE_ROBOTS: Robot[] = [
+  { id: ROBOT, name: '2026 competition robot', position: null, ...CREATED },
+  { id: OFFSEASON, name: '2026 offseason robot', position: null, ...CREATED, created_at: '2026-11-02T18:00:00Z' },
+  { id: ROBOT_2027, name: '2027 competition robot', position: null, ...CREATED, created_at: '2026-12-01T18:00:00Z' },
+]
 
 // A made-up Onshape document, so the example Intake can show importing.
 const EXAMPLE_DOC = 'https://cad.onshape.com/documents/0000000000000000000000a1/w/0000000000000000000000b1'
@@ -100,6 +109,10 @@ const EXAMPLE_DOC = 'https://cad.onshape.com/documents/0000000000000000000000a1/
 const EXAMPLE_SYSTEMS: BomSystem[] = [
   { id: INTAKE, robot_id: ROBOT, name: 'Intake', code: 'INT', onshape_url: `${EXAMPLE_DOC}/e/0000000000000000000000c1`, onshape_imported_at: '2026-10-20T18:05:00Z', ...CREATED },
   { id: DRIVETRAIN, robot_id: ROBOT, name: 'Drivetrain', code: 'DRV', onshape_url: null, onshape_imported_at: null, ...CREATED, created_at: '2026-10-20T18:01:00Z' },
+  // The newer robots' systems have no parts yet.
+  { id: '00000000-0000-4000-8000-0000000b0201', robot_id: OFFSEASON, name: 'Drivetrain', code: 'DRV', onshape_url: null, onshape_imported_at: null, ...CREATED, created_at: '2026-11-02T18:05:00Z' },
+  { id: '00000000-0000-4000-8000-0000000b0301', robot_id: ROBOT_2027, name: 'Swerve drive', code: 'SWV', onshape_url: null, onshape_imported_at: null, ...CREATED, created_at: '2026-12-01T18:05:00Z' },
+  { id: '00000000-0000-4000-8000-0000000b0302', robot_id: ROBOT_2027, name: 'Shooter', code: 'SHO', onshape_url: null, onshape_imported_at: null, ...CREATED, created_at: '2026-12-01T18:06:00Z' },
 ]
 
 let partCount = 0
@@ -144,17 +157,33 @@ EXAMPLE_PARTS.filter((p) => p.system_id === INTAKE).forEach((part, i) => {
   part.onshape_url = EXAMPLE_PART_STUDIO
 })
 
-export const robotsTable = createTable<Robot>('bom_robots', { demo: EXAMPLE_ROBOTS })
+/**
+ * The order robots are listed in, and the BOM page opens on the first: the
+ * ones a leader put in order first (lowest position), then the rest in the
+ * order they were added, so a new robot goes at the end.
+ */
+export function robotOrder(a: Robot, b: Robot): number {
+  if (a.position !== b.position) {
+    if (a.position === null) return 1
+    if (b.position === null) return -1
+    return a.position - b.position
+  }
+  return a.created_at.localeCompare(b.created_at)
+}
+
+// Version 2: robots gained position, for which comes first. Version 3: two more example robots.
+export const robotsTable = createTable<Robot>('bom_robots', { demo: EXAMPLE_ROBOTS, version: 3, sort: robotOrder })
 // Version 2: systems and parts gained their Onshape import columns.
 // Version 3: parts gained product_url (#169).
-export const systemsTable = createTable<BomSystem>('bom_systems', { demo: EXAMPLE_SYSTEMS, version: 2 })
+// Version 4: the newer example robots' systems.
+export const systemsTable = createTable<BomSystem>('bom_systems', { demo: EXAMPLE_SYSTEMS, version: 4 })
 export const partsTable = createTable<Part>('bom_parts', {
   demo: EXAMPLE_PARTS,
   version: 3,
   sort: (a, b) => a.part_number.localeCompare(b.part_number),
 })
 
-/** Every robot, oldest first. */
+/** Every robot, first one first (robotOrder()). */
 export function useRobots(): Robot[] {
   return robotsTable.useRows()
 }
@@ -565,7 +594,21 @@ export function checkRobotName(name: string): string | null {
 export async function addRobot(name: string): Promise<Result<Robot>> {
   const problem = leadersOnly('add robots') ?? checkRobotName(name)
   if (problem) return fail(problem)
-  return robotsTable.insert({ name: name.trim() })
+  // A new robot goes at the end: nobody has put it in order yet.
+  return robotsTable.insert({ name: name.trim(), position: null })
+}
+
+/**
+ * Put a robot first, so the BOM page opens on it and lists it first. The
+ * others keep their order after it. Student leaders, mentors and admins.
+ */
+export async function makeRobotFirst(robot: Robot): Promise<Result<Robot>> {
+  const problem = leadersOnly('change which robot is first')
+  if (problem) return fail(problem)
+  const others = robotsTable.rows().filter((r) => r.id !== robot.id)
+  const lowest = Math.min(0, ...others.map((r) => r.position ?? 0))
+  if (robot.position !== null && robot.position < lowest) return ok(robot)
+  return robotsTable.update(robot.id, { position: lowest - 1 })
 }
 
 export async function renameRobot(robot: Robot, name: string): Promise<Result<Robot>> {

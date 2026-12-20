@@ -7,7 +7,7 @@ import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
 import {
   addPart, addRobot, addSystem, bomSummary, canEditRobotsAndParts, changePart, changeSystem, checkPart, checkSystem, countParts, filterParts, kindChangeWarning, kindLabel,
-  numberParts, partCountText, partsTable, identifyCots, writePartNumbersToOnshape, removePart, removeSystem, renameRobot, robotsTable, shelfItem, shelfText, shortageFor, shortages, systemsTable, toOrder, toOrderCsv, NO_VENDOR,
+  makeRobotFirst, numberParts, partCountText, partsTable, identifyCots, writePartNumbersToOnshape, removePart, removeSystem, renameRobot, robotsTable, shelfItem, shelfText, shortageFor, shortages, systemsTable, toOrder, toOrderCsv, NO_VENDOR,
   type NewPart, type Part,
 } from './data'
 import { itemsTable, type Item } from '../inventory/data'
@@ -63,8 +63,10 @@ describe('countParts and partCountText', () => {
 
 describe('bomSummary', () => {
   it('counts systems and parts, or says there are no systems yet', () => {
-    expect(bomSummary(systemsTable.rows(), parts())).toEqual({ tone: 'info', text: '2 systems · 12 parts' })
-    expect(bomSummary(systemsTable.rows().slice(0, 1), parts().slice(0, 1)).text).toBe('1 system · 1 part')
+    // The 2026 competition robot's systems: the other example robots' have no parts yet.
+    const first = systemsTable.rows().filter((s) => s.robot_id === robotsTable.rows()[0].id)
+    expect(bomSummary(first, parts())).toEqual({ tone: 'info', text: '2 systems · 12 parts' })
+    expect(bomSummary(first.slice(0, 1), parts().slice(0, 1)).text).toBe('1 system · 1 part')
     expect(bomSummary([], [])).toEqual({ tone: 'plain', text: 'No systems yet' })
   })
 })
@@ -123,6 +125,7 @@ describe('who can change robots and parts', () => {
       ['delete parts', () => removePart(plate)],
       ['add robots', () => addRobot('2027 competition robot')],
       ['rename robots', () => renameRobot(robot, 'Renamed')],
+      ['change which robot is first', () => makeRobotFirst(robot)],
       ['delete a system', () => removeSystem(intake())],
       ['give parts team numbers', () => numberParts(intake())],
       ['write part numbers to Onshape', () => writePartNumbersToOnshape(intake())],
@@ -133,7 +136,8 @@ describe('who can change robots and parts', () => {
     expect(parts()).toContainEqual(plate)
     expect(parts()).toHaveLength(12)
     expect(robotsTable.rows()).toEqual(robotsBefore)
-    expect(systemsTable.rows()).toHaveLength(2)
+    // The 2026 competition robot's 2, and the newer example robots' 3.
+    expect(systemsTable.rows()).toHaveLength(5)
   })
 })
 
@@ -227,6 +231,22 @@ describe('robots and systems', () => {
     expect(await addRobot(' ')).toMatchObject({ ok: false, error: /Name the robot/ })
   })
 
+  it('puts a new robot last, and the one a leader makes first at the top, keeping the others in order', async () => {
+    setDemoRole('leader')
+    const names = () => robotsTable.rows().map((r) => r.name)
+    // The example robots, in the order they were added.
+    expect(names()).toEqual(['2026 competition robot', '2026 offseason robot', '2027 competition robot'])
+    expect((await addRobot('Practice robot')).ok).toBe(true)
+    expect(names()).toEqual(['2026 competition robot', '2026 offseason robot', '2027 competition robot', 'Practice robot'])
+    const robot = (name: string) => robotsTable.rows().find((r) => r.name === name)!
+    expect((await makeRobotFirst(robot('2027 competition robot'))).ok).toBe(true)
+    expect(names()).toEqual(['2027 competition robot', '2026 competition robot', '2026 offseason robot', 'Practice robot'])
+    expect((await makeRobotFirst(robot('Practice robot'))).ok).toBe(true)
+    expect(names()).toEqual(['Practice robot', '2027 competition robot', '2026 competition robot', '2026 offseason robot'])
+    // Already first: nothing changes.
+    expect(await makeRobotFirst(robot('Practice robot'))).toMatchObject({ ok: true, value: { position: robot('Practice robot').position } })
+  })
+
   it('lets a student add a system, with its code in capitals, and change it, keeping its own name and code allowed', async () => {
     const robot = robotsTable.rows()[0]
     const added = await addSystem(robot.id, system)
@@ -238,7 +258,8 @@ describe('robots and systems', () => {
   })
 
   it("won't repeat a name or code in the same robot, and needs a 2 to 4 letter code and an https link", () => {
-    const others = systemsTable.rows()
+    // The other systems in the same robot as the example Intake.
+    const others = systemsTable.rows().filter((s) => s.robot_id === intake().robot_id)
     expect(checkSystem({ ...system, name: 'intake' }, others)).toBe("There's already a system called intake.")
     expect(checkSystem({ ...system, code: 'INT' }, others)).toBe('INT is already another system\'s code. Pick another.')
     expect(checkSystem({ ...system, code: 'S' }, others)).toMatch(/2 to 4 letters/)
