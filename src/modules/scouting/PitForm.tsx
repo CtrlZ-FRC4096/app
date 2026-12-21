@@ -173,6 +173,7 @@ export default function PitForm() {
       {photos.length > 0 && (
         <SavedOnDevice
           title="Photos on this device"
+          noQr
           rows={photos.map((p) => ({ id: p.id, label: <>Photo · <TeamLink team={p.team} /></>, created_at: p.created_at, synced: p.synced }))}
           emptyText=""
         />
