@@ -1,5 +1,5 @@
 import type { ModuleDefinition } from '../../core/registry'
-import { useAttendanceAttention, useAttendanceSummary } from './data'
+import { TEAM_ATTENDANCE, useAttendanceAttention, useAttendanceSummary, useTeamAttendanceSummary } from './data'
 
 export const attendance: ModuleDefinition = {
   id: 'attendance',
@@ -10,7 +10,6 @@ export const attendance: ModuleDefinition = {
   // attendance: it's personal information. The database's rules enforce that.
   load: () => import('./AttendancePage'),
   useSummary: useAttendanceSummary,
-  useAttention: useAttendanceAttention,
   notifications: [
     {
       key: 'attendance.absence_requests',
@@ -21,4 +20,16 @@ export const attendance: ModuleDefinition = {
       roles: ['admin'],
     },
   ],
+}
+
+/** Everyone's attendance, for mentors and admins: its own page in the Admin menu. */
+export const teamAttendance: ModuleDefinition = {
+  id: TEAM_ATTENDANCE,
+  name: 'Team attendance',
+  purpose: "Everyone's points and hours, who's here now, requests to approve, and the shop kiosk.",
+  group: 'admin',
+  roles: ['mentor', 'admin'],
+  load: () => import('./TeamAttendancePage'),
+  useSummary: useTeamAttendanceSummary,
+  useAttention: useAttendanceAttention,
 }

@@ -22,7 +22,8 @@ lets mentors sign off hands-on skills.
   sign-off**, **Waiting for a mentor** (with **Cancel**), or **Signed off by
   Pat Chen, Nov 12**.
 
-Mentors and admins also see:
+Mentors and admins have their own page, **Team training**
+(`#/team-training`, in the Admin menu), with:
 
 - **Waiting for sign-off**, at the top: each request's person, skill and how
   long it's waited, oldest first, with **Sign off** and **Not yet** (which
@@ -54,7 +55,8 @@ change.
 |:--|:--|
 | `data.ts` | The lessons, the skills, both tables, and every rule. |
 | `data.test.ts` | Tests for `data.ts`. |
-| `TrainingPage.tsx` | The page: your progress and the lessons, with the sections below. |
+| `TrainingPage.tsx` | The Training page: your progress, the lessons and your skills. |
+| `TeamTrainingPage.tsx` | The Team training page, for mentors and admins: the last two sections below. |
 | `Skills.tsx` | Your hands-on skills: ask for a sign-off, or cancel. |
 | `SignOffRequests.tsx` | Mentors: the requests waiting, and signing people off. |
 | `EveryonesProgress.tsx` | Mentors: everyone's lessons and skills. |

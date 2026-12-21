@@ -298,18 +298,20 @@ function useTodaysPeriod(): { from?: string; to?: string } {
   return { from, to }
 }
 
-/**
- * The home page tile. Mentors: how many came to the last meeting. Everyone
- * else: their own points and hours this period.
- */
-export function useAttendanceSummary(role: Role): Notice {
-  const report = useReport({})
+/** The module id of Team attendance (index.ts), for links to it: #/team-attendance. */
+export const TEAM_ATTENDANCE = 'team-attendance'
+
+/** Attendance's home page tile: your own points and hours this period. */
+export function useAttendanceSummary(): Notice {
   const mine = useMyAttendance(useTodaysPeriod())
-  if (!isMentor(role)) {
-    if (!mine.person) return { tone: 'plain', text: 'No attendance for you yet' }
-    const points = mine.row?.points ?? BASE_POINTS
-    return { tone: 'info', text: `You: ${plural(points, 'point', 'points')} · ${(mine.row?.hours ?? 0).toFixed(1)} hours` }
-  }
+  if (!mine.person) return { tone: 'plain', text: 'No attendance for you yet' }
+  const points = mine.row?.points ?? BASE_POINTS
+  return { tone: 'info', text: `You: ${plural(points, 'point', 'points')} · ${(mine.row?.hours ?? 0).toFixed(1)} hours` }
+}
+
+/** Team attendance's home page tile, for mentors and admins: how many came to the last meeting. */
+export function useTeamAttendanceSummary(): Notice {
+  const report = useReport({})
   const last = report.days[report.days.length - 1]
   if (!last) return { tone: 'plain', text: 'No meetings yet' }
   const came = report.rows.filter((row) => row.days.get(last)?.sessions.length).length
@@ -348,7 +350,7 @@ export function pullIsLate(lastPull: AttendanceSync | null, now: number): boolea
  * when something is late: requests nobody has answered in a day, Monday off
  * requests waiting a day or for a Monday that's nearly here, and a
  * nightly pull from Slack that stopped. Anything still on time belongs on
- * the Attendance page, not here.
+ * the Team attendance page, not here.
  */
 export function useAttendanceAttention(role: Role): Notice[] {
   const lastPull = useLastPull()
@@ -364,7 +366,7 @@ export function useAttendanceAttention(role: Role): Notice[] {
     const oldest = late.reduce((a, b) => (a.created_at <= b.created_at ? a : b))
     notices.push({
       tone: 'warn',
-      text: `${plural(late.length, 'request', 'requests')} for missing hours waiting since ${ago(oldest.created_at, new Date(openedAt))}. Approve or decline them at the bottom of Attendance.`,
+      text: `${plural(late.length, 'request', 'requests')} for missing hours waiting since ${ago(oldest.created_at, new Date(openedAt))}. Approve or decline them at the bottom of Team attendance.`,
     })
   }
   const active = new Set(required.map((p) => p.id))
@@ -372,7 +374,7 @@ export function useAttendanceAttention(role: Role): Notice[] {
   if (mondays.length > 0) {
     notices.push({
       tone: 'warn',
-      text: `${plural(mondays.length, 'Monday off request', 'Monday off requests')} waiting. Approve or decline them under Attendance → Required Mondays.`,
+      text: `${plural(mondays.length, 'Monday off request', 'Monday off requests')} waiting. Approve or decline them under Team attendance → Required Mondays.`,
     })
   }
   if (isLive && lastPull && pullIsLate(lastPull, openedAt)) {
@@ -386,7 +388,7 @@ export function useAttendanceAttention(role: Role): Notice[] {
 
 // ---------------------------------------------------------------------------
 // Requests for missing hours. Anyone asks about their own attendance; mentors
-// and admins see everyone's at the bottom of the tab and decide.
+// and admins see everyone's at the bottom of Team attendance and decide.
 
 /** Your requests, newest first. */
 export function useMyRequests(): AttendanceRequest[] {

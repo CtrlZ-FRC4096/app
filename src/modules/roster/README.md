@@ -1,6 +1,6 @@
 # Roster
 
-Who's active this season, and their subteams. It's in the Team menu, for
+Who's active this season, and their subteams. It's in the Admin menu, for
 mentors and admins only.
 
 ## What it does

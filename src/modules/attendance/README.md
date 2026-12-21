@@ -10,12 +10,13 @@ Who said they'd come, when they checked in and out, and attendance points.
 - **Requests for missing hours.** Anyone can ask for hours that are missing,
   from their own attendance: a forgotten check-out, or a whole session they
   didn't check in for, with a note. Mentors and admins see the requests at
-  the bottom of the tab and approve or decline them, and the home page
+  the bottom of **Team attendance** and approve or decline them, and the home page
   says so once a request has waited a day. Approving adds the times as check-ins and check-outs made
   by hand, in the database in the same step, so hours and points update
   straight away. People can take back a request until it's decided.
-- **Mentors and admins see everyone's**, and are the only ones who can
-  change anything. Attendance is personal information about students: the
+- **Mentors and admins see everyone's** on their own page, **Team
+  attendance** (`#/team-attendance`, in the Admin menu), and are the only
+  ones who can change anything. Attendance is personal information about students: the
   database's rules give everyone else only their own rows, read-only.
 
 This replaces the team's attendance notebook (Python, reading a Slack
@@ -61,7 +62,7 @@ This replaced Jibble, and counts the same way Jibble check-ins did.
   now, whatever the phone says, so nobody can clock in for earlier. Someone
   with no attendance yet gets their row (matched to their Slack account) the
   first time they clock in.
-- **Here now**, for mentors and admins: who's clocked in, and since when.
+- **Here now**, on Team attendance, for mentors and admins: who's clocked in, and since when.
   **Clock everyone out** at the end of the night clocks them all out at once,
   so nobody loses their hours for forgetting.
 - It's the honor system: people can clock in from anywhere. Mentors ignore a
@@ -76,7 +77,7 @@ For people without their phone: a computer at the shop open to `#/kiosk`
 (`KioskPage.tsx`), the one page in the app that needs no sign-in.
 
 - A mentor sets a **PIN** (4 to 12 digits) under **Shop kiosk** at the bottom
-  of the Attendance tab, opens the link on the shop computer, and types it
+  of Team attendance, opens the link on the shop computer, and types it
   once. That computer remembers it. Changing the PIN makes it ask again.
 - People **tap their name** to clock in, and again to clock out. Marked
   `source = 'kiosk'`, at the database's time.
@@ -252,7 +253,7 @@ Students have to come to the Monday meetings on the team calendar. This
 replaces the absence Google Form and reading the Slack channel by hand.
 
 - **Who it's for:** the people a mentor marked **active this season** on
-  the Roster (Team menu), with or without an app account
+  the Roster (Admin menu), with or without an app account
   (`requiredPeople()` in `data.ts`, reading `activeRosterIds()` from
   `src/modules/roster/data.ts`). The Roster lists everyone here who isn't
   hidden. People who aren't active don't see the Required Mondays panel.
@@ -291,13 +292,14 @@ replaces the absence Google Form and reading the Slack channel by hand.
   students and parents. Mentors copy it from the top of the Required
   Mondays view. Students sign in with Slack and land on their Required
   Mondays; someone not on this season's Roster is told to ask a mentor.
-  Mentors and admins land on the Monday off requests. Parents don't fill it
+  Mentors and admins are sent on to the Monday off requests
+  (`#/team-attendance/mondays`). Parents don't fill it
   in: they get the link so they know where their student asks.
 - **Missed** is a required Monday with no check-in and no approved or
   waiting request. Today counts as coming up until the night's pull from
   Slack.
 - **None of this changes hours or points.**
-- **Mentors and admins** pick **Required Mondays** under View: a row per
+- **Mentors and admins** pick **Required Mondays** under View on Team attendance: a row per
   person with how many they missed, were excused from and came to, and a
   column per required Monday (most missed first, with a CSV download), the
   Monday meetings with the switch for required or not, and every Monday
@@ -323,7 +325,10 @@ Jan 19 is marked not required) and the next few Mondays from today.
 | `time.ts` | Central-time days and times |
 | `required.ts` | Required Mondays: which Mondays count, and who came, was excused or missed |
 | `data.ts` | The tables, importing, fixes, periods, required Mondays and CSV |
-| `AttendancePage.tsx`, `ClockPanel.tsx`, `KioskPage.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequiredMondays.tsx` | The tab |
+| `AttendancePage.tsx` | The Attendance page: your own |
+| `TeamAttendancePage.tsx` | The Team attendance page: everyone's, for mentors and admins |
+| `ClockPanel.tsx`, `RangePicker.tsx`, `RequiredMondays.tsx`, `MyAttendance.tsx`, `AttendanceGrid.tsx`, `PersonPanel.tsx`, `PeriodsPanel.tsx`, `ImportPanel.tsx`, `RequestsPanel.tsx` | The sections of those two pages |
+| `KioskPage.tsx` | The shop kiosk |
 
 Tables: `attendance_people`, `attendance_checks`, `attendance_rsvps`
 (`supabase/migrations/..._attendance.sql`), and `attendance_syncs` with the

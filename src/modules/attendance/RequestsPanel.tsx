@@ -6,7 +6,7 @@ import { requestTimes, STATUS_LABEL, STATUS_TONE } from './requests'
 import { dayLabel, teamClock } from './time'
 
 /**
- * Mentors and admins: requests for missing hours, at the bottom of the tab.
+ * Mentors and admins: requests for missing hours, at the bottom of Team attendance.
  * Approving adds the times as check-ins and check-outs, so the person's
  * hours and points update straight away.
  */
