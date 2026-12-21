@@ -3,6 +3,7 @@ import { shortDate } from '../../core/format'
 import { toast } from '../../core/toast'
 import { Panel, Pill } from '../../core/ui'
 import { syncEntries, useSyncStatus } from './data'
+import QrTransfer from './QrTransfer'
 
 /** One entry in the list: what to call it, when it was saved, and whether it's reached the team. */
 export interface SavedRow {
@@ -17,9 +18,10 @@ export interface SavedRow {
  * The entries saved on this phone, newest first, each Waiting or Synced.
  * Waiting entries send by themselves once there's a connection; this says
  * why any haven't yet, and has a Send now button for the impatient. Used by
- * the match form and the pit form.
+ * the match form and the pit form. `noQr` hides the QR code transfer, for
+ * photos: they're too big for it.
  */
-export default function SavedOnDevice(props: { rows: SavedRow[]; emptyText: string; title?: string }) {
+export default function SavedOnDevice(props: { rows: SavedRow[]; emptyText: string; title?: string; noQr?: boolean }) {
   const sync = useSyncStatus()
   const waiting = props.rows.filter((row) => !row.synced).length
 
@@ -50,6 +52,7 @@ export default function SavedOnDevice(props: { rows: SavedRow[]; emptyText: stri
             </div>
           </div>
         )}
+        {!props.noQr && <QrTransfer />}
         {props.rows.length === 0 ? (
           <p className="panel-body muted">{props.emptyText}</p>
         ) : (
