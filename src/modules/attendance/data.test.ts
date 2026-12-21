@@ -34,6 +34,7 @@ import {
   requestsTable,
   sortRows,
   useAttendanceSummary,
+  useTeamAttendanceSummary,
   lateAbsences,
   lateRequests,
   pullIsLate,
@@ -52,6 +53,7 @@ import {
   sheetRows,
   toCsv,
 } from './data'
+import { teamAttendance } from '.'
 import { buildReport } from './points'
 import { countRange } from './periods'
 import { mondayMeetings, requiredReport } from './required'
@@ -265,12 +267,12 @@ describe('your own attendance', () => {
 
   const home = (hook: () => string) => renderToString(createElement(() => createElement('p', null, hook())))
 
-  it("shows students their own points and hours this period on the home page, and nobody else's, and mentors how many came to the last meeting", () => {
+  it("shows students their own points and hours this period on the home page, and nobody else's, and mentors how many came to the last meeting on Team attendance", () => {
     setDemoRole('student')
     // Alex, in the 2026 build season: 9 points, and 4.2 hours (Jan 12 and 13; Jan 15 has no check-out).
-    expect(home(() => useAttendanceSummary('student').text)).toBe('<p>You: 9 points · 4.2 hours</p>')
+    expect(home(() => useAttendanceSummary().text)).toBe('<p>You: 9 points · 4.2 hours</p>')
     setDemoRole('mentor')
-    expect(home(() => useAttendanceSummary('mentor').text)).toMatch(/^<p>\d+ at /)
+    expect(home(() => useTeamAttendanceSummary().text)).toMatch(/^<p>\d+ at /)
   })
 })
 
@@ -331,9 +333,14 @@ describe('which dates are counted', () => {
       const page = renderToString(createElement(AttendancePage))
       expect(page, role).toContain('Count points over')
       expect(page, role).toContain('2026 build season')
-      if (role === 'student') expect(page, role).not.toContain('>Periods<')
-      if (role === 'admin') expect(page, role).toContain('>Periods<')
+      // Saving periods is on Team attendance, which only mentors and admins can open.
+      expect(page, role).not.toContain('>Periods<')
     }
+    const { default: TeamAttendancePage } = await import('./TeamAttendancePage')
+    expect(teamAttendance.roles).toEqual(['mentor', 'admin'])
+    const team = renderToString(createElement(TeamAttendancePage))
+    expect(team).toContain('Count points over')
+    expect(team).toContain('>Periods<')
   })
 })
 

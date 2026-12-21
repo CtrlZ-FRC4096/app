@@ -23,13 +23,13 @@ import { robotLogs } from './robot-logs'
 import { status } from './status'
 import { calendar } from './calendar'
 import { tasks } from './tasks'
-import { attendance } from './attendance'
+import { attendance, teamAttendance } from './attendance'
 import { members } from './members'
 import { roster } from './roster'
 import { grants } from './grants'
-import { training } from './training'
+import { teamTraining, training } from './training'
 import { feedback } from './feedback'
 import { leaderboard } from './leaderboard'
 import { example } from './example'
 
-export const modules: ModuleDefinition[] = [inventory, bom, purchasing, cnc, progress, prescouting, scouting, batteries, robotLogs, status, calendar, tasks, attendance, members, roster, grants, training, feedback, leaderboard, example]
+export const modules: ModuleDefinition[] = [inventory, bom, purchasing, cnc, progress, prescouting, scouting, batteries, robotLogs, status, calendar, tasks, attendance, teamAttendance, members, roster, grants, training, teamTraining, feedback, leaderboard, example]

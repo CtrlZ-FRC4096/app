@@ -33,6 +33,13 @@ describe('the module list', () => {
     expect(inMenus.toSorted()).toEqual(modules.map((m) => m.id).toSorted())
   })
 
+  it('has everything only mentors and admins can open, and nothing else, in the Admin menu', () => {
+    for (const m of modules) {
+      const mentorsOnly = m.roles !== undefined && m.roles.length > 0 && !canOpen('student', m.roles) && !canOpen('leader', m.roles)
+      expect.soft(m.group === 'admin', m.id).toBe(mentorsOnly)
+    }
+  })
+
   it('gives every page a name and a usable address, different from its other pages', () => {
     for (const m of modules.filter((m) => m.pages)) {
       const pages = m.pages ?? []

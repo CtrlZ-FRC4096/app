@@ -18,7 +18,8 @@ In your new folder:
 - `index.ts`: change `example` to your module's name, and set `id`, `name`
   and `purpose`. Point `load` at your page file. Set `group` to the menu it
   belongs under in the top bar: `build`, `competition`, `team`,
-  `software` (code and widgets) or `more` (the menus are listed in
+  `software` (code and widgets), `more`, or `admin` for one only mentors and
+  admins can open (the menus are listed in
   `src/core/registry.ts`). Delete the example's `roles: []` line: it hides
   the example from everyone, and would hide your module too.
 - Rename `ExamplePage.tsx` to match, such as `PitMapPage.tsx`.

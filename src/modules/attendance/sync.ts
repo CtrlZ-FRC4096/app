@@ -83,6 +83,6 @@ export function shortHistory(asked: Date, oldestMessage: Date | null): string | 
   return (
     `You asked for messages from ${asked.toISOString().slice(0, 10)}, but what Slack sent back ${found}. ` +
     "If the channel has older messages, Slack isn't letting the bot read them (on the free plan it can only read the last 90 days): " +
-    'import a Slack export on the Attendance tab for those.'
+    'import a Slack export on the Team attendance page for those.'
   )
 }

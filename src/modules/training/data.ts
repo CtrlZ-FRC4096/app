@@ -481,6 +481,13 @@ export async function takeBack(signOffRow: SignOff): Promise<Result> {
   return signOffsTable.remove(signOffRow.id)
 }
 
+/** Team training's home page tile, for mentors and admins: how many sign-offs are waiting. */
+export function useSignOffSummary(): Notice {
+  const waiting = useWaitingRequests()
+  if (waiting.length === 0) return { tone: 'ok', text: 'No sign-offs waiting' }
+  return { tone: 'warn', text: `${plural(waiting.length, 'sign-off', 'sign-offs')} waiting` }
+}
+
 /** For mentors and admins on the home page: how many sign-offs are waiting. */
 export function useSignOffAttention(role: Role): Notice[] {
   const waiting = useWaitingRequests()

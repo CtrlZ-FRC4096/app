@@ -36,9 +36,11 @@ export interface AssignedItem extends Notice {
 export const GROUPS = [
   { id: 'build', name: 'Build', blurb: 'Parts, the bill of materials, and what is on the shelf.' },
   { id: 'competition', name: 'Competition', blurb: 'Scouting and the pit, for the days we play matches.' },
-  { id: 'team', name: 'Team', blurb: 'The calendar, attendance, members and training.' },
+  { id: 'team', name: 'Team', blurb: 'The calendar, tasks, attendance and training.' },
   { id: 'software', name: 'Software', blurb: 'Code, widgets and the pieces this app is built from.' },
   { id: 'more', name: 'More', blurb: 'Everything else.' },
+  // Only for modules with `roles: ['mentor', 'admin']`, so nobody else sees this menu.
+  { id: 'admin', name: 'Admin', blurb: "For mentors and admins: everyone's attendance and training, members and the roster." },
 ] as const
 
 /** One of the menu names above, such as 'build'. */
@@ -145,8 +147,8 @@ export interface ModuleGroup {
 /**
  * Sorts modules into the menus above, keeping each module list in the order
  * it was given. Groups with nothing in them are left out, so a menu never
- * opens empty: a student who can't open Attendance or Members doesn't see
- * them, and a group only they could open doesn't show at all.
+ * opens empty: students can't open anything under Admin, so they don't see
+ * that menu at all.
  */
 export function groupModules(list: ModuleDefinition[]): ModuleGroup[] {
   return GROUPS.map((group) => ({

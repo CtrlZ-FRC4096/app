@@ -10,7 +10,7 @@ const REFRESH_MS = 30_000
 
 /**
  * The shop kiosk, at #/kiosk: no sign-in, just the PIN a mentor set on the
- * Attendance tab. This computer remembers it. Tap your name to clock in,
+ * Team attendance page. This computer remembers it. Tap your name to clock in,
  * and tap it again to clock out.
  */
 export default function KioskPage() {

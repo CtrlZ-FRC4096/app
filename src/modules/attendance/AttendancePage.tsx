@@ -1,36 +1,29 @@
-import { useState } from 'react'
-import { Callout, PageHead, Panel, Pick } from '../../core/ui'
-import { plural } from '../../core/format'
-import { useRoute } from '../../core/router'
+import { useEffect, useState } from 'react'
+import { Callout, PageHead } from '../../core/ui'
+import { href, useRoute } from '../../core/router'
 import { isMentor, useSession } from '../../core/session'
-import { AttendanceGrid } from './AttendanceGrid'
-import { ClockPanel, HereNowPanel, KioskSetupPanel } from './ClockPanel'
-import { ImportPanel } from './ImportPanel'
+import { ClockPanel } from './ClockPanel'
 import { MyAttendance } from './MyAttendance'
-import { PeriodsPanel } from './PeriodsPanel'
-import { PersonPanel } from './PersonPanel'
-import { RequestsPanel } from './RequestsPanel'
-import { MyMondays, RequiredMondaysPanel } from './RequiredMondays'
-import { BASE_POINTS, FULL_SESSION_HOURS, POINTS } from './points'
+import { RangeNote, RangePicker } from './RangePicker'
+import { MyMondays } from './RequiredMondays'
+import { FULL_SESSION_HOURS, POINTS } from './points'
 import { rangeText } from './periods'
-import { MONDAYS_PATH, periodsTable, SHEET_SORT, sheetRows, sortRows, toCsv, useCountRange, useLastPull, useMyAttendance, useReport, type Sheet, type SortBy } from './data'
-import { ago, dayLabel, today } from './time'
+import { MONDAYS_PATH, TEAM_ATTENDANCE, useCountRange, useMyAttendance } from './data'
+import { today } from './time'
 
-const SETUP = 'https://github.com/CtrlZ-FRC4096/app/blob/main/src/modules/attendance/README.md#pulling-from-slack-automatically'
-
-const TABS = ['All', 'Check-ins', 'RSVPs', 'Required Mondays', 'Periods', 'Import'] as const
-type Tab = (typeof TABS)[number]
-const SHEET: Record<Exclude<Tab, 'All' | 'Required Mondays' | 'Periods' | 'Import'>, Sheet> = { 'Check-ins': 'checks', RSVPs: 'rsvps' }
-
-const fileName = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-
-// Everyone sees their own attendance at the top. Mentors and admins also see
-// everyone's below; the database only gives anyone else their own rows.
-// The Monday off link (#/attendance/mondays) opens the same page, at
-// Required Mondays: your own, or for mentors, everyone's requests.
+// Your own attendance, the same for every role. Mentors and admins see
+// everyone's on Team attendance, in the Admin menu (TeamAttendancePage.tsx).
+// The Monday off link (#/attendance/mondays) opens this page at your Required
+// Mondays. For mentors it goes on to everyone's requests instead: the link in
+// admins' notifications is this one too.
 export default function AttendancePage() {
   const { role } = useSession()
   const mondays = useRoute().rest[0] === MONDAYS_PATH
+  const toRequests = mondays && isMentor(role)
+  // replace() swaps the address instead of adding one, so the back button doesn't bring you back here to be sent on again.
+  useEffect(() => {
+    if (toRequests) location.replace(href(TEAM_ATTENDANCE, MONDAYS_PATH))
+  }, [toRequests])
   const range = useCountRange()
   const rangeName = range.period?.name ?? (range.from || range.to ? rangeText(range.from, range.to) : 'All time')
   const { person } = useMyAttendance(range)
@@ -46,169 +39,19 @@ export default function AttendancePage() {
   return (
     <>
       <PageHead title="Attendance">
-        {isMentor(role)
-          ? 'Who came, for how long, and the points from both. Choose a name to fix a mistake.'
-          : "Your points and hours, from the Slack poll and when you clocked in and out. Ask a mentor to fix anything that's wrong."}
+        {isMentor(role) ? (
+          <>Your own points and hours. Everyone's are on <a href={href(TEAM_ATTENDANCE)}>Team attendance</a>, in the Admin menu.</>
+        ) : (
+          "Your points and hours, from the Slack poll and when you clocked in and out. Ask a mentor to fix anything that's wrong."
+        )}
       </PageHead>
       <ClockPanel />
-      {isMentor(role) && <HereNowPanel />}
       <RangePicker range={range} />
       <RangeNote range={range} />
       <MyAttendance range={range} rangeName={rangeName} asking={asking} onAsk={setAsking} jumps={jumps} />
       <MyMondays range={range} focus={mondays} />
-      {/* A new key when the link is opened, so it switches to Required Mondays even if the page was already open. */}
-      {isMentor(role) && <TeamAttendance key={mondays ? 'mondays' : 'all'} range={range} mondays={mondays} />}
       {/* No link for someone with no attendance yet: there's no form to open. */}
       <PointsRules onRequest={person ? request : undefined} />
-      {isMentor(role) && <RequestsPanel />}
-      {isMentor(role) && <KioskSetupPanel />}
-    </>
-  )
-}
-
-/** The dates points are counted over: a period mentors saved, all time, or dates someone picks. Anyone can switch. */
-function RangePicker({ range }: { range: ReturnType<typeof useCountRange> }) {
-  const periods = periodsTable.useRows()
-  return (
-    <div className="toolbar">
-      <label className="field" htmlFor="att-period">
-        Count points over
-        <select
-          id="att-period"
-          className="input"
-          value={range.choice}
-          onChange={(e) => {
-            const choice = e.target.value
-            range.set(choice === 'all' ? { kind: 'all' } : choice === 'custom' ? { kind: 'custom', from: range.from ?? '', to: range.to ?? '' } : { kind: 'period', id: choice })
-          }}
-        >
-          {periods.map((period) => <option key={period.id} value={period.id}>{period.name}</option>)}
-          <option value="all">All time</option>
-          <option value="custom">Dates I pick</option>
-        </select>
-      </label>
-      {/* Changing a date switches to "Dates I pick", starting from the dates shown. */}
-      <label className="field" htmlFor="att-from">
-        From
-        <input id="att-from" className="input" type="date" value={range.from ?? ''} max={range.to} onChange={(e) => range.set({ kind: 'custom', from: e.target.value, to: range.to ?? '' })} />
-      </label>
-      <label className="field" htmlFor="att-to">
-        To
-        <input id="att-to" className="input" type="date" value={range.to ?? ''} min={range.from} onChange={(e) => range.set({ kind: 'custom', from: range.from ?? '', to: e.target.value })} />
-      </label>
-    </div>
-  )
-}
-
-/** Which dates are being counted, for everyone. */
-function RangeNote({ range }: { range: ReturnType<typeof useCountRange> }) {
-  return (
-    <p className="note" aria-live="polite">
-      {range.from || range.to ? (
-        <>
-          Counting <strong>{range.period?.name ?? 'the dates you picked'}</strong> ({rangeText(range.from, range.to)}): everyone starts with{' '}
-          {BASE_POINTS} points, and only meetings in these dates count.
-        </>
-      ) : (
-        <>Counting <strong>all time</strong>: everyone starts with {BASE_POINTS} points, and every meeting counts.</>
-      )}
-    </p>
-  )
-}
-
-/** Mentors and admins: everyone's sheets, fixing mistakes, points periods and importing. */
-function TeamAttendance({ range, mondays }: { range: ReturnType<typeof useCountRange>; mondays: boolean }) {
-  const [tab, setTab] = useState<Tab>(mondays ? 'Required Mondays' : 'All')
-  const [displaySheet, setDisplaySheet] = useState<Sheet>('points')
-  const [sortBy, setSortBy] = useState<SortBy>(SHEET_SORT.points)
-  const [search, setSearch] = useState('')
-  const [showHidden, setShowHidden] = useState(false)
-  const [selected, setSelected] = useState<string | null>(null)
-
-  const periods = periodsTable.useRows()
-  const report = useReport(range, showHidden)
-  const lastPull = useLastPull()
-  const wanted = search.trim().toLowerCase()
-  const rows = sortRows(
-    report.rows.filter((row) => row.person.name.toLowerCase().includes(wanted)),
-    sortBy,
-  )
-  const person = report.rows.find((row) => row.person.id === selected)
-  const last = report.days[report.days.length - 1]
-  const cameLast = last ? report.rows.filter((row) => row.days.get(last)?.sessions.length).length : 0
-
-  // Other views sort by their own total. The Everyone grid keeps its last
-  // points or hours choice when sorting by Name or Days here.
-  function choose(next: Tab) {
-    setTab(next)
-    if (next !== 'All' && next !== 'Required Mondays' && next !== 'Periods' && next !== 'Import') setSortBy(SHEET_SORT[SHEET[next]])
-  }
-
-  function download(sheet: Sheet) {
-    const csv = toCsv(sheetRows({ ...report, rows }, sheet))
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    const dates = range.period?.name ?? (report.days.length ? `${report.days[0]}-to-${last}` : 'empty')
-    link.download = `attendance-${sheet}-${fileName(dates) || 'dates'}.csv`
-    link.click()
-    URL.revokeObjectURL(link.href)
-  }
-
-  return (
-    <>
-      <h2>Everyone's attendance</h2>
-      <p className="note">
-        {plural(report.rows.length, 'person', 'people')} · {plural(report.days.length, 'meeting', 'meetings')}
-        {last && ` · ${cameLast} at the last one (${dayLabel(last)})`}
-        {' · '}
-        {lastPull ? (
-          <>Pulled from Slack automatically, last {ago(lastPull.created_at)}</>
-        ) : (
-          <>Not pulling from Slack automatically yet: import an export, or <a href={SETUP} target="_blank" rel="noopener">set up the daily pull</a></>
-        )}
-        {periods.length === 0 && '. Save a build season under Periods so every mentor counts the same dates.'}
-      </p>
-
-      <Pick label="View" options={[...TABS]} value={tab} onChange={choose} />
-
-      {tab === 'Import' ? (
-        <ImportPanel />
-      ) : tab === 'Periods' ? (
-        <PeriodsPanel
-          onShow={(period) => {
-            range.set({ kind: 'period', id: period.id })
-            choose('All')
-          }}
-        />
-      ) : (
-        <>
-          <div className="toolbar">
-            <label className="field" htmlFor="att-search">Find someone<input id="att-search" className="input" type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name" /></label>
-            {/* Required Mondays are only for active students, so there's nobody hidden to show. */}
-            {tab !== 'Required Mondays' && (
-              <label className="check"><input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /> Show hidden people</label>
-            )}
-          </div>
-
-          {tab === 'Required Mondays' ? (
-            <RequiredMondaysPanel range={range} search={search} focus={mondays} />
-          ) : (
-            <>
-              {person && <PersonPanel row={person} days={report.days} onClose={() => setSelected(null)} />}
-
-              <Panel
-                title={tab === 'All' ? 'Attendance' : tab}
-                aside={<button type="button" className="btn btn-sm" onClick={() => download(tab === 'All' ? displaySheet : SHEET[tab])}>Download CSV</button>}
-              >
-                <AttendanceGrid report={report} rows={rows} sheet={tab === 'All' ? displaySheet : SHEET[tab]} sortBy={sortBy} onSort={(by) => {
-                  setSortBy(by)
-                  if (by === 'points' || by === 'hours') setDisplaySheet(by)
-                }} selected={selected} onSelect={setSelected} />
-              </Panel>
-            </>
-          )}
-        </>
-      )}
     </>
   )
 }
