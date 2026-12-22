@@ -3,7 +3,7 @@ import { BASE_POINTS, buildReport, dayPoints, hoursOf, sessions } from './points
 import { teamInstant } from './time'
 
 describe('dayPoints: a full session is 2 hours or more', () => {
-  it('scores each RSVP and number of hours the way the old spreadsheet did', () => {
+  it('scores each RSVP and number of hours', () => {
     const cases = [
       ['yes', null, -1],
       ['yes', 0, 1], // a check-out at the same second as the check-in is staying 0 hours, not missing
@@ -15,8 +15,8 @@ describe('dayPoints: a full session is 2 hours or more', () => {
       ['no', 1.5, 1],
       ['no', 2.0, 2],
       [null, null, 0],
-      [null, 1.5, 0],
-      [null, 2.0, 1],
+      [null, 1.5, 1],
+      [null, 2.0, 2],
     ] as const
     for (const [rsvp, hours, points] of cases) expect(dayPoints(rsvp, hours), `RSVP ${rsvp}, ${hours} hours`).toBe(points)
   })

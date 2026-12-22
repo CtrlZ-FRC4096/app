@@ -49,7 +49,7 @@ export into an Excel workbook). It works the same way:
   |:--|--:|--:|--:|
   | Yes | −1 | 1 | 3 |
   | No | 1 | 1 | 2 |
-  | No answer | 0 | 0 | 1 |
+  | No answer | 0 | 1 | 2 |
 
 Days and times are in Central time, whatever the computer's time zone.
 

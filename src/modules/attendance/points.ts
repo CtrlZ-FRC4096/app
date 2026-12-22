@@ -22,8 +22,8 @@ export const POINTS: Record<'yes' | 'no' | 'none', Record<Stay, number>> = {
   yes: { none: -1, short: 1, full: 3 },
   // Said they wouldn't: 1 for answering honestly, 2 if they came for a full session anyway.
   no: { none: 1, short: 1, full: 2 },
-  // Didn't answer: nothing, unless they came for a full session.
-  none: { none: 0, short: 0, full: 1 },
+  // Didn't answer: nothing if they didn't come, 1 if they left early, 2 for a full session.
+  none: { none: 0, short: 1, full: 2 },
 }
 
 export function dayPoints(rsvp: Rsvp, hours: number | null): number {
