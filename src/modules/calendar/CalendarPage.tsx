@@ -25,6 +25,8 @@ import {
   eventsByDay,
   formFromEvent,
   hasEnded,
+  isFull,
+  jobGoingText,
   jobText,
   jobsFor,
   loadEvents,
@@ -32,6 +34,7 @@ import {
   pastByDay,
   removeEvent,
   removeJob,
+  setJobSpots,
   setSignUps,
   shownDescription,
   signUp,
@@ -262,7 +265,7 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
         {hasJobs && goingToEvent.length > 0 && (
           <>
             <br />
-            <span className="note">Signed up before there were jobs: {goingToEvent.map((s) => nameOf(s.created_by)).join(', ')}</span>
+            <span className="note">Signed up before there were roles: {goingToEvent.map((s) => nameOf(s.created_by)).join(', ')}</span>
           </>
         )}
       </span>
@@ -281,7 +284,7 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
         )}
         {canEditList && !addingJob && (
           <button type="button" className="btn btn-sm" style={TAP} onClick={() => setAddingJob(true)}>
-            Add job
+            Add role
           </button>
         )}
         {canEditList && (
@@ -352,18 +355,24 @@ function JobList(props: { event: CalendarEvent; jobs: Job[]; user: User; signUps
       {props.jobs.map((job) => {
         const going = signUpsFor(props.signUps, event, job.id)
         const imGoing = going.some((s) => s.created_by === user.id)
+        const full = isFull(job, props.signUps)
         return (
           <div key={job.id} className="toolbar" style={{ flexWrap: 'wrap' }}>
             <span style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 12rem' }}>
               <strong>{jobText(job)}</strong>
               <br />
-              <span className="note">{going.length === 0 ? 'No one yet.' : `Going (${going.length}): ${going.map((s) => nameOf(s.created_by)).join(', ')}`}</span>
+              <span className="note">{jobGoingText(job, going.map((s) => nameOf(s.created_by)))}</span>
             </span>
-            {props.open && (
-              <button type="button" className={imGoing ? 'btn btn-sm' : 'btn btn-sm btn-primary'} style={TAP} disabled={busy} onClick={() => void toggle(job, imGoing)}>
-                {imGoing ? 'Cancel sign-up' : 'Sign up'}
-              </button>
-            )}
+            {props.open &&
+              (full && !imGoing ? (
+                <button type="button" className="btn btn-sm" style={TAP} disabled>
+                  Full
+                </button>
+              ) : (
+                <button type="button" className={imGoing ? 'btn btn-sm' : 'btn btn-sm btn-primary'} style={TAP} disabled={busy} onClick={() => void toggle(job, imGoing)}>
+                  {imGoing ? 'Cancel sign-up' : 'Sign up'}
+                </button>
+              ))}
           </div>
         )
       })}
@@ -375,34 +384,40 @@ function JobList(props: { event: CalendarEvent; jobs: Job[]; user: User; signUps
 function AddJobForm(props: { event: CalendarEvent; onDone: () => void }) {
   const [name, setName] = useState('')
   const [shift, setShift] = useState('')
+  const [spots, setSpots] = useState('')
   const [busy, setBusy] = useState(false)
   const id = (field: string) => `job-${props.event.id}-${field}`
 
   async function save(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const result = await addJob(props.event, { name, shift })
+    const result = await addJob(props.event, { name, shift, spots })
     setBusy(false)
     toast(result.ok ? `Added ${result.value.name}. People can sign up for it now.` : result.error)
     if (result.ok) {
       setName('')
       setShift('')
+      setSpots('')
     }
   }
 
   return (
-    <form style={{ flexBasis: '100%', minWidth: 0 }} onSubmit={save} aria-label={`Add a job to ${props.event.title}`}>
+    <form style={{ flexBasis: '100%', minWidth: 0 }} onSubmit={save} aria-label={`Add a role to ${props.event.title}`}>
       <div className="toolbar" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
         <label className="field" htmlFor={id('name')}>
-          Job
+          Role
           <input id={id('name')} className="input" maxLength={JOB_LIMITS.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="Concessions" />
         </label>
         <label className="field" htmlFor={id('shift')}>
           When (optional)
           <input id={id('shift')} className="input" maxLength={JOB_LIMITS.shift} value={shift} onChange={(e) => setShift(e.target.value)} placeholder="9 AM – 1 PM" />
         </label>
+        <label className="field" htmlFor={id('spots')}>
+          Spots (optional)
+          <input id={id('spots')} className="input" type="number" inputMode="numeric" min={1} max={JOB_LIMITS.spots} style={{ width: '7rem' }} value={spots} onChange={(e) => setSpots(e.target.value)} placeholder="No limit" />
+        </label>
         <button type="submit" className="btn btn-sm btn-primary" style={TAP} disabled={busy}>
-          Add job
+          Add role
         </button>
         <button type="button" className="btn btn-sm" style={TAP} onClick={props.onDone}>
           Done
@@ -425,11 +440,21 @@ function SignUpList(props: { event: CalendarEvent; signUps: SignUp[]; job: Job |
   const [busy, setBusy] = useState(false)
   const going = signUpsFor(props.signUps, event, jobId)
   const others = notSignedUp(members, props.signUps, event, jobId)
+  const [spots, setSpots] = useState(job?.spots ? String(job.spots) : '')
+
+  async function saveSpots(e: FormEvent) {
+    e.preventDefault()
+    if (!job) return
+    setBusy(true)
+    const result = await setJobSpots(job, spots)
+    setBusy(false)
+    toast(result.ok ? (result.value.spots === null ? `${job.name} has no limit now.` : `${job.name} needs ${plural(result.value.spots, 'person', 'people')} now.`) : result.error)
+  }
 
   async function dropJob() {
     if (!job) return
     const signedUp = going.length ? ` ${plural(going.length, 'person is', 'people are')} signed up for it, and will be taken off.` : ''
-    if (!window.confirm(`Remove the job ${job.name}?${signedUp}`)) return
+    if (!window.confirm(`Remove the role ${job.name}?${signedUp}`)) return
     setBusy(true)
     const result = await removeJob(job)
     setBusy(false)
@@ -463,11 +488,30 @@ function SignUpList(props: { event: CalendarEvent; signUps: SignUp[]; job: Job |
         <div className="toolbar">
           <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{jobText(job)}</strong>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void dropJob()}>
-            Remove job
+            Remove role
           </button>
         </div>
       )}
-      {!job && props.canAdd === false && <strong>Signed up before there were jobs</strong>}
+      {job && (
+        <form className="toolbar" onSubmit={saveSpots} aria-label={`Spots for ${job.name}`}>
+          <input
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={JOB_LIMITS.spots}
+            aria-label={`How many people ${job.name} needs`}
+            style={{ width: '7rem' }}
+            value={spots}
+            onChange={(e) => setSpots(e.target.value)}
+            placeholder="No limit"
+          />
+          <button type="submit" className="btn btn-sm" disabled={busy}>
+            Save spots
+          </button>
+        </form>
+      )}
+      {!job && props.canAdd === false && <strong>Signed up before there were roles</strong>}
       {going.map((s) => (
         <div key={s.id} className="toolbar">
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{nameOf(s.created_by)}</span>
