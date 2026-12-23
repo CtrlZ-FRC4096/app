@@ -27,17 +27,28 @@ why above its buttons, until you save again.
   Student leaders and mentors also see **Edit list**, to sign someone else
   up or take anyone off. These are kept in the `calendar_signups` table.
 
-  **Jobs.** An event that takes sign-ups in the app can have jobs, like
+  **Roles.** An event that takes sign-ups in the app can have roles, like
   Concessions, Setup and Teardown at an FLL event. Student leaders and
-  mentors tap **Add job** on the event, and give each a name and,
-  if they like, a time ("9 AM – 1 PM"). Then each job has its own line,
+  mentors tap **Add role** on the event, and give each a name and,
+  if they like, a time ("9 AM – 1 PM"). Then each role has its own line,
   with who's doing it ("Going (2): …") and its own **Sign up** button, and
-  the event's own Sign up button goes. One person can take several jobs,
-  but each only once. Anyone who signed up before there were jobs is listed
-  as "Signed up before there were jobs". **Edit list** shows each job, to
-  sign someone up for it, take people off, or **Remove job**, which takes
-  everyone off it too. Jobs can't be changed: remove one and add it again.
-  There are no limits on how many sign up for a job yet. Jobs are kept in
+  the event's own Sign up button goes. One person can take several roles,
+  but each only once. Anyone who signed up before there were roles is listed
+  as "Signed up before there were roles". **Edit list** shows each role, to
+  sign someone up for it, take people off, or **Remove role**, which takes
+  everyone off it too. A role's name and time can't be changed: remove it
+  and add it again.
+
+  **Spots.** A role can say how many people it needs, like 2, the way the
+  team's SignUpGenius sheets do. Fill in **Spots** when adding it, or
+  change it under **Edit list** with **Save spots** (blank is no limit).
+  The role shows "Going (1 of 2): …", and once it's full its button says
+  **Full** and nobody else can sign up. Lowering the spots keeps whoever's
+  already on it. The database checks the limit (`private.job_has_room()` in
+  `..._calendar_job_spots.sql`), so two people can't both get the last
+  spot. In the code and the database a role is called a job (`Job`,
+  `addJob()`), since "role" there already means student, leader or mentor.
+  Roles are kept in
   the `calendar_jobs` table, and each sign-up's `job_id` says which job
   it's for (null for the event as a whole).
 
@@ -144,8 +155,9 @@ them with no connection, with when they're from.
 | Change and remove events the app added | No | Yes | The `calendar` server function (`calendarRequest()` and `mayChange()`) |
 | Take sign-ups and stop sign-ups, on any event | No | Yes | The `calendar` server function (`calendarRequest()`), which changes only the event's sign-ups mark (`signUpsPatch()`) |
 | Sign someone else up, or take anyone off | No | Yes | The `calendar_signups` table's rules (`private.is_leader()`) |
-| See an event's jobs, and sign up for them | Yes | Yes | The `calendar_jobs` and `calendar_signups` tables' rules |
-| Add and remove jobs | No | Yes | The `calendar_jobs` table's rules (`private.is_leader()`) |
+| See an event's roles, and sign up for them | Yes | Yes | The `calendar_jobs` and `calendar_signups` tables' rules |
+| Add and remove roles, and change their spots | No | Yes | The `calendar_jobs` table's rules (`private.is_leader()`) |
+| Sign up for a role that's full | No | No | The `job_has_room` trigger on `calendar_signups` |
 
 The app also marks each event it adds with who added it
 (`teamAppAddedBy`), as a record. It doesn't change who can edit it.
@@ -184,9 +196,6 @@ Setting up the keys is under "Server functions" in `supabase/README.md`.
 
 ## Ideas for next
 
-- **Limits on jobs,** like 4 people for Concessions. The limit has to be
-  checked in the database (a trigger or a policy on `calendar_signups`),
-  not only by hiding the button.
 - **Limits,** like 6 van seats or a sign-up deadline. These need new
   columns or a settings table, and a mentor's approval.
 - **A Slack reminder** the day before an event, to the people signed up,

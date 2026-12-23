@@ -731,9 +731,11 @@ export async function signUp(event: CalendarEvent, personId?: string, jobId: str
   if (!event.signUps) return fail("This event doesn't take sign-ups in the app.")
   if (hasEnded(event)) return fail('This event is over, so sign-ups are closed.')
   const jobs = jobsFor(jobsTable.rows(), event)
-  if (jobId === null && jobs.length > 0) return fail('Pick a job to sign up for.')
-  if (jobId !== null && !jobs.some((j) => j.id === jobId)) return fail("That job isn't on this event any more. Refresh the page.")
+  if (jobId === null && jobs.length > 0) return fail('Pick a role to sign up for.')
+  const job = jobs.find((j) => j.id === jobId)
+  if (jobId !== null && !job) return fail("That role isn't on this event any more. Refresh the page.")
   if (signUpOf(event, person, jobId)) return fail(isMe ? "You're already signed up." : "They're already signed up.")
+  if (job && isFull(job, signUpsTable.rows())) return fail('This role is full. Pick another role, or ask a student leader or mentor to add a spot.')
   // The database fills in created_by with whoever is signed in; a leader signing someone else up sets it.
   return signUpsTable.insert({ event_id: event.id, job_id: jobId, created_by: person } as Fields<SignUp>)
 }
@@ -749,7 +751,7 @@ export async function cancelSignUp(event: CalendarEvent, personId?: string, jobI
   const isMe = person === me.id
   if (!isMe && !canManageSignUps(me)) return fail('Only student leaders and mentors can take someone else off. Ask one of them.')
   const row = signUpOf(event, person, jobId)
-  const what = jobId === null ? 'this event' : 'this job'
+  const what = jobId === null ? 'this event' : 'this role'
   if (!row) return fail(isMe ? `You aren't signed up for ${what}.` : `They aren't signed up for ${what}.`)
   return signUpsTable.remove(row.id)
 }
@@ -768,15 +770,41 @@ export interface Job extends Row {
   name: string
   /** When, like "9 AM – 1 PM", or '' for the whole event. */
   shift: string
+  /** How many people it needs, like 2, or null for no limit. Once it's full, nobody else can sign up. */
+  spots: number | null
   /** Who added it, or null if they've left the team. */
   created_by: string | null
 }
 
-/** The longest name and shift. The migration allows the same. */
-export const JOB_LIMITS = { name: 40, shift: 40 }
+/** The longest name and shift, and the most spots. The migrations allow the same. */
+export const JOB_LIMITS = { name: 40, shift: 40, spots: 100 }
 
 // No example jobs: in demo mode, view the app as a student leader or mentor and add some.
-export const jobsTable = createTable<Job>('calendar_jobs', { demo: [] })
+// Version 2 added spots.
+export const jobsTable = createTable<Job>('calendar_jobs', { demo: [], version: 2 })
+
+/**
+ * The spots typed in a form: a whole number from 1 to 100, or blank for no
+ * limit. Gives the number (or null), or what's wrong.
+ */
+export function readSpots(typed: string): Result<number | null> {
+  const text = typed.trim()
+  if (!text) return ok(null)
+  const spots = Number(text)
+  if (!Number.isInteger(spots) || spots < 1 || spots > JOB_LIMITS.spots) return fail(`Spots must be a whole number from 1 to ${JOB_LIMITS.spots}, or blank for no limit.`)
+  return ok(spots)
+}
+
+/** Whether a job has all the people it needs. */
+export function isFull(job: Pick<Job, 'id' | 'spots'>, signUps: SignUp[]): boolean {
+  return job.spots !== null && signUps.filter((s) => s.job_id === job.id).length >= job.spots
+}
+
+/** Who's doing a job: "Going (1 of 2): Jordan Kim", "No one yet (2 spots).", or without the spots for no limit. */
+export function jobGoingText(job: Pick<Job, 'spots'>, names: string[]): string {
+  if (names.length === 0) return job.spots === null ? 'No one yet.' : `No one yet (${job.spots === 1 ? '1 spot' : `${job.spots} spots`}).`
+  return `Going (${names.length}${job.spots === null ? '' : ` of ${job.spots}`}): ${names.join(', ')}`
+}
 
 /** Every job on every event, oldest first. */
 export function useJobs(): Job[] {
@@ -794,26 +822,38 @@ export function jobText(job: Pick<Job, 'name' | 'shift'>): string {
 }
 
 /** For student leaders, mentors and admins: add a job to an event that takes sign-ups in the app. */
-export async function addJob(event: CalendarEvent, job: { name: string; shift: string }): Promise<Result<Job>> {
+export async function addJob(event: CalendarEvent, job: { name: string; shift: string; spots?: string }): Promise<Result<Job>> {
   const me = currentUser()
   if (!me) return fail('Sign in first.')
-  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can add jobs. Ask one of them.')
-  if (!event.signUps) return fail('Take sign-ups on this event first, then add jobs.')
-  if (hasEnded(event)) return fail("This event is over, so it can't get new jobs.")
+  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can add roles. Ask one of them.')
+  if (!event.signUps) return fail('Take sign-ups on this event first, then add roles.')
+  if (hasEnded(event)) return fail("This event is over, so it can't get new roles.")
   const name = job.name.trim()
   const shift = job.shift.trim()
-  if (!name) return fail('Give the job a name, like Concessions.')
-  if (name.length > JOB_LIMITS.name) return fail(`Make the job's name ${JOB_LIMITS.name} letters or fewer.`)
+  if (!name) return fail('Give the role a name, like Concessions.')
+  if (name.length > JOB_LIMITS.name) return fail(`Make the role's name ${JOB_LIMITS.name} letters or fewer.`)
   if (shift.length > JOB_LIMITS.shift) return fail(`Make the time ${JOB_LIMITS.shift} letters or fewer.`)
-  if (jobsFor(jobsTable.rows(), event).some((j) => j.name.toLowerCase() === name.toLowerCase())) return fail(`This event already has a job called ${name}.`)
-  return jobsTable.insert({ event_id: event.id, name, shift } as Fields<Job>)
+  const spots = readSpots(job.spots ?? '')
+  if (!spots.ok) return spots
+  if (jobsFor(jobsTable.rows(), event).some((j) => j.name.toLowerCase() === name.toLowerCase())) return fail(`This event already has a role called ${name}.`)
+  return jobsTable.insert({ event_id: event.id, name, shift, spots: spots.value } as Fields<Job>)
+}
+
+/** For student leaders, mentors and admins: change how many people a job needs. Blank is no limit. */
+export async function setJobSpots(job: Job, typed: string): Promise<Result<Job>> {
+  const me = currentUser()
+  if (!me) return fail('Sign in first.')
+  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can change spots. Ask one of them.')
+  const spots = readSpots(typed)
+  if (!spots.ok) return spots
+  return jobsTable.update(job.id, { spots: spots.value })
 }
 
 /** For student leaders, mentors and admins: remove a job, and everyone's sign-up for it. */
 export async function removeJob(job: Job): Promise<Result> {
   const me = currentUser()
   if (!me) return fail('Sign in first.')
-  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can remove jobs. Ask one of them.')
+  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can remove roles. Ask one of them.')
   // Its sign-ups first, so they go from the page straight away. The database would remove them with the job anyway.
   const signedUp = signUpsTable.rows().filter((s) => s.job_id === job.id).map((s) => s.id)
   if (signedUp.length > 0) {

@@ -75,4 +75,20 @@ describe('calendar jobs', () => {
     const [job] = await addJob(leader, 'Concessions')
     await expect(db.as(student, "insert into public.calendar_signups (event_id, job_id, created_by) values ('abc123', $1, $2)", [job.id, other])).rejects.toThrow(PERMISSION_DENIED)
   })
+
+  it("stops sign-ups once a job's spots are full, for everyone, and only leaders change the spots", async () => {
+    const [job] = await addJob(leader, 'Concessions (AM)')
+    await expect(db.as(student, 'update public.calendar_jobs set spots = 1 where id = $1 returning id', [job.id])).resolves.toEqual([])
+    await expect(db.as(mentor, "update public.calendar_jobs set name = 'Snacks' where id = $1", [job.id])).rejects.toThrow(PERMISSION_DENIED)
+    expect(await db.as(mentor, 'update public.calendar_jobs set spots = 2 where id = $1 returning spots', [job.id])).toEqual([{ spots: 2 }])
+    await signUpFor(student, job.id)
+    await signUpFor(other, job.id)
+    await expect(signUpFor(leader, job.id)).rejects.toThrow('This role is full')
+    // Lowering the spots keeps who's on it; raising them lets more on.
+    await db.as(leader, 'update public.calendar_jobs set spots = 1 where id = $1', [job.id])
+    expect(await db.as(student, 'select id from public.calendar_signups')).toHaveLength(2)
+    await db.as(leader, 'update public.calendar_jobs set spots = 3 where id = $1', [job.id])
+    await signUpFor(leader, job.id)
+    await expect(db.as(leader, 'update public.calendar_jobs set spots = 0 where id = $1', [job.id])).rejects.toThrow('check constraint')
+  })
 })
