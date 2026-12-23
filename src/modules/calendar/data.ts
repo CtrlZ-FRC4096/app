@@ -674,30 +674,33 @@ export function canTakeSignUps(event: CalendarEvent, now: Date = new Date()): bo
 // only their own sign-up. Student leaders, mentors and admins can sign
 // anyone up and take anyone off.
 
-/** One row of the calendar_signups table: one person going to one event. */
+/** One row of the calendar_signups table: one person going to one event, or doing one job at it. */
 export interface SignUp extends Row {
   /** The event's Google Calendar id. */
   event_id: string
+  /** The job they signed up for, or null for the event as a whole. */
+  job_id: string | null
   /** Who signed up. Show their name with useMemberNames(). */
   created_by: string
 }
 
 // Made-up people signed up for the demo outreach night (src/core/calendar.ts).
 const EXAMPLE_SIGN_UPS: SignUp[] = [
-  { id: '00000000-0000-4000-8000-0000000ca101', event_id: 'demo-outreach', created_at: '2026-11-01T15:00:00Z', created_by: DEMO_PEOPLE.jordan },
-  { id: '00000000-0000-4000-8000-0000000ca102', event_id: 'demo-outreach', created_at: '2026-11-02T01:30:00Z', created_by: DEMO_PEOPLE.pat },
+  { id: '00000000-0000-4000-8000-0000000ca101', event_id: 'demo-outreach', created_at: '2026-11-01T15:00:00Z', job_id: null, created_by: DEMO_PEOPLE.jordan },
+  { id: '00000000-0000-4000-8000-0000000ca102', event_id: 'demo-outreach', created_at: '2026-11-02T01:30:00Z', job_id: null, created_by: DEMO_PEOPLE.pat },
 ]
 
-export const signUpsTable = createTable<SignUp>('calendar_signups', { demo: EXAMPLE_SIGN_UPS })
+// Version 2 added job_id.
+export const signUpsTable = createTable<SignUp>('calendar_signups', { demo: EXAMPLE_SIGN_UPS, version: 2 })
 
 /** Every sign-up, first to sign up first. */
 export function useSignUps(): SignUp[] {
   return signUpsTable.useRows()
 }
 
-/** Who's signed up for an event, first to sign up first. */
-export function signUpsFor(signUps: SignUp[], event: CalendarEvent): SignUp[] {
-  return signUps.filter((s) => s.event_id === event.id)
+/** Who's signed up for an event, first to sign up first: for one job, for the event as a whole (null), or every sign-up (left out). */
+export function signUpsFor(signUps: SignUp[], event: CalendarEvent, jobId?: string | null): SignUp[] {
+  return signUps.filter((s) => s.event_id === event.id && (jobId === undefined || s.job_id === jobId))
 }
 
 /** Whether `user` can sign other people up and take them off: student leaders, mentors and admins. */
@@ -705,19 +708,21 @@ export function canManageSignUps(user: Pick<User, 'role'>): boolean {
   return isLeader(user.role)
 }
 
-/** People a leader could sign up for an event: everyone whose access is on and who isn't signed up yet, by name. */
-export function notSignedUp(members: Member[], signUps: SignUp[], event: CalendarEvent): Member[] {
-  const going = new Set(signUpsFor(signUps, event).map((s) => s.created_by))
+/** People a leader could sign up for an event, or one of its jobs: everyone whose access is on and who isn't signed up for it yet, by name. */
+export function notSignedUp(members: Member[], signUps: SignUp[], event: CalendarEvent, jobId: string | null = null): Member[] {
+  const going = new Set(signUpsFor(signUps, event, jobId).map((s) => s.created_by))
   return members.filter((m) => m.active && !going.has(m.id)).sort((a, b) => a.name.localeCompare(b.name))
 }
 
-const signUpOf = (event: CalendarEvent, personId: string) => signUpsTable.rows().find((s) => s.event_id === event.id && s.created_by === personId)
+const signUpOf = (event: CalendarEvent, personId: string, jobId: string | null) =>
+  signUpsTable.rows().find((s) => s.event_id === event.id && s.created_by === personId && s.job_id === jobId)
 
 /**
  * Sign up for an event that takes sign-ups in the app: yourself, or, for
- * student leaders, mentors and admins, someone else (`personId`).
+ * student leaders, mentors and admins, someone else (`personId`). For an
+ * event with jobs, sign up for one of them (`jobId`).
  */
-export async function signUp(event: CalendarEvent, personId?: string): Promise<Result<SignUp>> {
+export async function signUp(event: CalendarEvent, personId?: string, jobId: string | null = null): Promise<Result<SignUp>> {
   const me = currentUser()
   if (!me) return fail('Sign in first.')
   const person = personId ?? me.id
@@ -725,24 +730,97 @@ export async function signUp(event: CalendarEvent, personId?: string): Promise<R
   if (!isMe && !canManageSignUps(me)) return fail('Only student leaders and mentors can sign someone else up. Ask one of them.')
   if (!event.signUps) return fail("This event doesn't take sign-ups in the app.")
   if (hasEnded(event)) return fail('This event is over, so sign-ups are closed.')
-  if (signUpOf(event, person)) return fail(isMe ? "You're already signed up." : "They're already signed up.")
+  const jobs = jobsFor(jobsTable.rows(), event)
+  if (jobId === null && jobs.length > 0) return fail('Pick a job to sign up for.')
+  if (jobId !== null && !jobs.some((j) => j.id === jobId)) return fail("That job isn't on this event any more. Refresh the page.")
+  if (signUpOf(event, person, jobId)) return fail(isMe ? "You're already signed up." : "They're already signed up.")
   // The database fills in created_by with whoever is signed in; a leader signing someone else up sets it.
-  return signUpsTable.insert({ event_id: event.id, created_by: person } as Fields<SignUp>)
+  return signUpsTable.insert({ event_id: event.id, job_id: jobId, created_by: person } as Fields<SignUp>)
 }
 
 /**
  * Take back a sign-up: your own, or, for student leaders, mentors and
- * admins, someone else's (`personId`).
+ * admins, someone else's (`personId`). For a job, say which (`jobId`).
  */
-export async function cancelSignUp(event: CalendarEvent, personId?: string): Promise<Result> {
+export async function cancelSignUp(event: CalendarEvent, personId?: string, jobId: string | null = null): Promise<Result> {
   const me = currentUser()
   if (!me) return fail('Sign in first.')
   const person = personId ?? me.id
   const isMe = person === me.id
   if (!isMe && !canManageSignUps(me)) return fail('Only student leaders and mentors can take someone else off. Ask one of them.')
-  const row = signUpOf(event, person)
-  if (!row) return fail(isMe ? "You aren't signed up for this event." : "They aren't signed up for this event.")
+  const row = signUpOf(event, person, jobId)
+  const what = jobId === null ? 'this event' : 'this job'
+  if (!row) return fail(isMe ? `You aren't signed up for ${what}.` : `They aren't signed up for ${what}.`)
   return signUpsTable.remove(row.id)
+}
+
+// ---------------------------------------------------------------------------
+// Jobs: the calendar_jobs table. An event that takes sign-ups in the app can
+// have jobs, like "Concessions", "Setup" and "Teardown", and then people sign
+// up for a job instead of the event. Student leaders, mentors and admins add
+// and remove them; the database checks that too.
+
+/** One row of the calendar_jobs table: a job at one event. */
+export interface Job extends Row {
+  /** The event's Google Calendar id. */
+  event_id: string
+  /** Like "Concessions". */
+  name: string
+  /** When, like "9 AM – 1 PM", or '' for the whole event. */
+  shift: string
+  /** Who added it, or null if they've left the team. */
+  created_by: string | null
+}
+
+/** The longest name and shift. The migration allows the same. */
+export const JOB_LIMITS = { name: 40, shift: 40 }
+
+// No example jobs: in demo mode, view the app as a student leader or mentor and add some.
+export const jobsTable = createTable<Job>('calendar_jobs', { demo: [] })
+
+/** Every job on every event, oldest first. */
+export function useJobs(): Job[] {
+  return jobsTable.useRows()
+}
+
+/** An event's jobs, in the order they were added. */
+export function jobsFor(jobs: Job[], event: CalendarEvent): Job[] {
+  return jobs.filter((j) => j.event_id === event.id)
+}
+
+/** "Concessions" or "Concessions, 9 AM – 1 PM". */
+export function jobText(job: Pick<Job, 'name' | 'shift'>): string {
+  return job.shift ? `${job.name}, ${job.shift}` : job.name
+}
+
+/** For student leaders, mentors and admins: add a job to an event that takes sign-ups in the app. */
+export async function addJob(event: CalendarEvent, job: { name: string; shift: string }): Promise<Result<Job>> {
+  const me = currentUser()
+  if (!me) return fail('Sign in first.')
+  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can add jobs. Ask one of them.')
+  if (!event.signUps) return fail('Take sign-ups on this event first, then add jobs.')
+  if (hasEnded(event)) return fail("This event is over, so it can't get new jobs.")
+  const name = job.name.trim()
+  const shift = job.shift.trim()
+  if (!name) return fail('Give the job a name, like Concessions.')
+  if (name.length > JOB_LIMITS.name) return fail(`Make the job's name ${JOB_LIMITS.name} letters or fewer.`)
+  if (shift.length > JOB_LIMITS.shift) return fail(`Make the time ${JOB_LIMITS.shift} letters or fewer.`)
+  if (jobsFor(jobsTable.rows(), event).some((j) => j.name.toLowerCase() === name.toLowerCase())) return fail(`This event already has a job called ${name}.`)
+  return jobsTable.insert({ event_id: event.id, name, shift } as Fields<Job>)
+}
+
+/** For student leaders, mentors and admins: remove a job, and everyone's sign-up for it. */
+export async function removeJob(job: Job): Promise<Result> {
+  const me = currentUser()
+  if (!me) return fail('Sign in first.')
+  if (!canManageSignUps(me)) return fail('Only student leaders and mentors can remove jobs. Ask one of them.')
+  // Its sign-ups first, so they go from the page straight away. The database would remove them with the job anyway.
+  const signedUp = signUpsTable.rows().filter((s) => s.job_id === job.id).map((s) => s.id)
+  if (signedUp.length > 0) {
+    const cleared = await signUpsTable.removeMany(signedUp)
+    if (!cleared.ok) return cleared
+  }
+  return jobsTable.remove(job.id)
 }
 
 /** The home page tile's status: the next event, and whether it has a sign-up. */
