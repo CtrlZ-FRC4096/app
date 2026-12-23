@@ -27,6 +27,8 @@ import {
   formFromEvent,
   hasEnded,
   loadEvents,
+  mergeEvents,
+  pastByDay,
   monthGrid,
   nextEvent,
   nextEventText,
@@ -96,6 +98,31 @@ describe('eventsByDay', () => {
     expect(eventsByDay([morning], now)).toEqual([])
   })
 
+  it('keeps the past events for "Show past events", by the day they started, but not one still going or that ended today', () => {
+    const events = [
+      event('last-week', { start: '2026-10-27T18:00:00-06:00', end: '2026-10-27T21:00:00-06:00' }),
+      event('qualifier', { title: 'FLL Qualifier', allDay: true, start: '2026-10-31', end: '2026-10-31' }),
+      event('trip', { title: 'Team trip', allDay: true, start: '2026-11-01', end: '2026-11-04' }),
+      event('morning', { title: 'Shop cleanup', start: '2026-11-03T08:00:00-06:00', end: '2026-11-03T09:00:00-06:00' }),
+      event('tonight', {}),
+    ]
+    expect(pastByDay(events, now).map((d) => [d.label, d.events.map((e) => e.id)])).toEqual([
+      ['Tue, Oct 27', ['last-week']],
+      ['Sat, Oct 31', ['qualifier']],
+    ])
+  })
+
+  it('loads the past year and the next as one list, with an event going on now only once', () => {
+    const going = event('trip', { title: 'Team trip', allDay: true, start: '2026-11-01', end: '2026-11-04' })
+    const past = [event('tonight', {}), event('last-week', { start: '2026-10-27T18:00:00-06:00', end: '2026-10-27T21:00:00-06:00' }), going]
+    const ahead = [{ ...going, title: 'Team trip (changed)' }, event('tonight', {})]
+    expect(mergeEvents(past, ahead).map((e) => [e.id, e.title])).toEqual([
+      ['last-week', 'Build session'],
+      ['trip', 'Team trip (changed)'],
+      ['tonight', 'Build session'],
+    ])
+  })
+
   it('shows the next 8 weeks in the list straight away, and the rest of the year after "Show later events"', () => {
     // On Tue, Nov 3: 8 weeks later is Tue, Dec 29, the first day of the later ones.
     const days = ['2026-11-05', '2026-12-28', '2026-12-29', '2027-06-01']
@@ -135,7 +162,7 @@ describe('monthGrid', () => {
     const on = (day: string) => nov.find((d) => d.day === day)!
     // [what, day, the titles it shows, how many more]
     const cases: [string, string, string[], number][] = [
-      ['nothing on a past day, even a trip that was on', '2026-11-02', [], 0],
+      ['a past day shows what was on it', '2026-11-02', ['Team trip'], 0],
       ['today: the trip still going, not the event that ended this morning', '2026-11-03', ['Team trip'], 0],
       ['the last day of an all-day event is included', '2026-11-04', ['Team trip'], 0],
       ['an 11 PM event on its day in Chicago', '2026-11-05', ['11 PM Late build'], 0],
@@ -157,10 +184,12 @@ describe('monthGrid', () => {
       event('regional', { title: 'Example Regional', allDay: true, start: '2026-11-06', end: '2026-11-08' }),
       event('sat', { title: 'Saturday build', start: '2026-11-07T10:00:00-06:00', end: '2026-11-07T16:00:00-06:00' }),
       event('trip', { title: 'Team trip', allDay: true, start: '2026-11-01', end: '2026-11-04' }),
+      event('mon', { title: 'Monday build', start: '2026-11-02T18:00:00-06:00', end: '2026-11-02T21:00:00-06:00' }),
     ])
     const on = (day: string) => nov.find((d) => d.day === day)!
     // [what, day, where tapping the day goes, where tapping each of its events goes]
     const taps: [string, string, string | null, string[]][] = [
+      ['a past day: its own event, in the past events, and the trip still going, under today', '2026-11-02', '2026-11-02', ['2026-11-03', '2026-11-02']],
       ['a trip that started before today, listed under today', '2026-11-04', '2026-11-03', ['2026-11-03']],
       ['a day with its own event, and the competition that started the day before', '2026-11-07', '2026-11-07', ['2026-11-06', '2026-11-07']],
       ["a competition's last day, listed under its first", '2026-11-08', '2026-11-06', ['2026-11-06']],
@@ -169,19 +198,20 @@ describe('monthGrid', () => {
     for (const [what, day, goesTo, eventsGoTo] of taps) expect([on(day).listDay, on(day).events.map((e) => e.listDay)], what).toEqual([goesTo, eventsGoTo])
   })
 
-  it("moves a month at a time, and says when past days are empty or a month's events aren't all loaded", () => {
+  it("moves a month at a time, and says when a month's events aren't all loaded, a year back and a year ahead", () => {
     expect([addMonths('2026-12', 1), addMonths('2027-01', -1), addMonths('2026-11', -11)]).toEqual(['2027-01', '2026-12', '2025-12'])
-    // Loaded at 3 PM on Nov 3, a year (52 weeks) ahead: every event through Nov 1, 2027.
+    // Loaded at 3 PM on Nov 3, 52 weeks back and ahead: every event from Nov 5, 2025 through Nov 1, 2027.
     const sunday = new Date('2026-11-01T18:00:00Z')
     // [what, month, now, when the events were loaded, the note]
     const notes: [string, string, Date, string | null, RegExp | null][] = [
-      ['this month, with past days', '2026-11', now, null, /^Events before today aren't shown\.$/],
+      ['this month, with past days, all loaded', '2026-11', now, null, null],
       ['a month that starts today, all loaded', '2026-11', sunday, null, null],
+      ['a year back', '2025-11', now, null, /^Events before Nov 5, 2025 aren't loaded\.$/],
       ['months later, all loaded', '2027-06', now, null, null],
       ['past the year', '2027-11', now, null, /^Events after Nov 1 aren't loaded/],
       ['loaded 2 days earlier', '2027-10', now, '2026-11-01T21:00:00Z', /^Events after Oct 30/],
-      ['loaded a year ago, so both', '2026-11', now, '2025-11-10T15:00:00Z', /before today.*after Nov 8/],
-      ['a past month', '2026-10', now, null, /before today/],
+      ['loaded a year ago', '2026-11', now, '2025-11-10T15:00:00Z', /^Events after Nov 8/],
+      ['a past month, all loaded', '2026-10', now, null, null],
     ]
     for (const [what, month, at, loadedAt, note] of notes) {
       const found = monthGrid(month, [], loadedAt, at).note
@@ -330,8 +360,11 @@ describe('loading', () => {
     vi.resetModules()
     const getCalendarEvents = vi
       .fn()
+      // The first load asks for the past year and the next; the second's past year doesn't work.
+      .mockResolvedValueOnce({ ok: true, value: [] })
       .mockResolvedValueOnce({ ok: true, value: [event('tonight', {})] })
       .mockResolvedValueOnce({ ok: false, error: "Couldn't reach the server. Check your connection and try again." })
+      .mockResolvedValueOnce({ ok: true, value: [] })
     vi.doMock('../../core/calendar', async (original) => ({ ...(await original<object>()), getCalendarEvents }))
     const fresh = await import('./data')
     fresh.resetCalendar()
@@ -367,6 +400,14 @@ describe('sign-ups in demo mode', () => {
     expect(page).toContain('Build session')
     expect(page).not.toContain('Summer camp demo')
     expect(page).toContain('Show later events (1 more day)')
+  })
+
+  it('keeps past events out of the list until someone asks for them, with who went', async () => {
+    const at = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+    const page = await pageWith([event('qualifier', { title: 'FLL Qualifier', start: at(-30), end: at(-29.9) }), event('soon', { start: at(2), end: at(2.1) })])
+    expect(page).toContain('Build session')
+    expect(page).not.toContain('FLL Qualifier')
+    expect(page).toContain('Show past events (1 day)')
   })
 
   // The build session has no link, so this also checks that it gets no button.
@@ -682,7 +723,7 @@ describe('only student leaders and mentors', () => {
 describe('sign-ups on any event (#159)', () => {
   /** A made-up build session, made in Google Calendar: no sign-ups, no link. */
   const madeInGoogle = () => {
-    const found = calendarNow().events.find((e) => !e.fromApp && !e.signUps && signUpLinks(e.description).length === 0)
+    const found = calendarNow().events.find((e) => !hasEnded(e) && !e.fromApp && !e.signUps && signUpLinks(e.description).length === 0)
     if (!found) throw new Error('No made-up build session')
     return found
   }
