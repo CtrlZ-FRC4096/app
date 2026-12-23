@@ -1,8 +1,9 @@
 # Calendar
 
 What's coming up on the team's Google Calendar: build sessions, outreach
-and competitions, up to a year ahead. The list shows the next 8 weeks, with
-**Show later events** for the rest. The home page tile shows the next
+and competitions, up to a year ahead, and the past year's events, with who
+signed up. The list shows the next 8 weeks, with **Show later events** for
+the rest, and **Show past events** for the past year. The home page tile shows the next
 event, like "Next: Build session, Tue 6 PM". This is #12 and #95.
 The month is at the top, above the list (#227).
 
@@ -70,23 +71,28 @@ both days, with its time only on the first. Days and times are Chicago's,
 so an 11 PM event stays on its day on any phone. A day with more than 3
 events shows 2 and "+2 more".
 
-Tap a day or an event to scroll down to that day in the list, where its
+Past days show the events that were on them, so last month's qualifier,
+and who went, is still there to copy. Tap a day or an event to scroll down to that day in the list, where its
 details and buttons are. A day whose only event started earlier, like a
 competition's second day, goes to the day the list shows that event under.
 Days with nothing on aren't buttons. The month scrolls to the day by its
 id, never with a `#` link, because the part of the address after `#` says
 which page is open.
 
-**Previous**, **Next** and **Today** change the month. The page only loads
-events from now to a year ahead (`WEEKS_AHEAD` in `data.ts`, 52 weeks: the
-calendar server function gives at most 366 days at once), so days before
-today show nothing ("Events before today aren't shown"), and a month that
-goes past the year says so: "Events after Jan 13 aren't loaded".
+**Previous**, **Next** and **Today** change the month. The page loads
+events from a year ago to a year ahead (`WEEKS_BACK` and `WEEKS_AHEAD` in
+`data.ts`, 52 weeks each). The calendar server function gives at most 366
+days at once, so `loadEvents()` asks twice and `mergeEvents()` puts them
+together. A month past either end says so: "Events before Nov 5, 2025
+aren't loaded", "Events after Jan 13 aren't loaded".
 
 The list under the month shows the next 8 weeks (`LIST_WEEKS`), so it
 stays short on a phone; **Show later events** adds the rest of the year
-(`splitList()` in `data.ts`). Tapping a later day in the month shows them
-first, then goes to it.
+(`splitList()` in `data.ts`). **Show past events** adds the events that
+ended before today, above the rest, by the day they started
+(`pastByDay()`). Past events show who signed up, but take no more sign-ups.
+An event that ended earlier today is in neither list until tomorrow.
+Tapping a later or past day in the month shows them first, then goes to it.
 
 On a phone or any touch screen, like a tablet, each square shows a dot per
 event instead of titles (blue, or orange for all-day events), and tapping
@@ -162,8 +168,6 @@ Setting up the keys is under "Server functions" in `supabase/README.md`.
 
 ## Ideas for next
 
-- **Past events in the month.** Load the weeks before today too
-  (`loadEvents()` only asks from now on), so past squares aren't empty.
 - **Limits,** like 6 van seats or a sign-up deadline. These need new
   columns or a settings table, and a mentor's approval.
 - **A Slack reminder** the day before an event, to the people signed up,

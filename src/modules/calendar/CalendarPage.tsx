@@ -25,6 +25,7 @@ import {
   hasEnded,
   loadEvents,
   notSignedUp,
+  pastByDay,
   removeEvent,
   setSignUps,
   shownDescription,
@@ -57,19 +58,23 @@ export default function CalendarPage() {
   const [changing, setChanging] = useState<string | null>(null)
   // The list shows the next few weeks until someone asks for the rest of the year.
   const [showLater, setShowLater] = useState(false)
+  // And the past year's events, above the rest, until someone asks for them.
+  const [showPast, setShowPast] = useState(false)
   const { soon, later } = splitList(eventsByDay(events))
-  const days = showLater ? [...soon, ...later] : soon
+  const past = pastByDay(events)
+  const days = [...(showPast ? past : []), ...soon, ...(showLater ? later : [])]
 
-  // Tapping a day in the month that's past the first few weeks shows the rest first, so there's a day to go to.
+  // Tapping a day in the month that's in the past, or past the first few weeks, shows those days first, so there's a day to go to.
   function pickDay(day: string) {
     if (!showLater && later.some((d) => d.day === day)) flushSync(() => setShowLater(true))
+    if (!showPast && past.some((d) => d.day === day)) flushSync(() => setShowPast(true))
     goToDay(day)
   }
 
   return (
     <>
       <PageHead title="Calendar">
-        What's coming up on the team calendar, up to a year ahead. Student leaders and mentors add events here or in Google Calendar, and everyone sees them.
+        What's coming up on the team calendar, up to a year ahead, and the past year's events with who went. Student leaders and mentors add events here or in Google Calendar, and everyone sees them.
       </PageHead>
       <div className="toolbar">
         <button type="button" className="btn btn-sm" disabled={loading} onClick={() => void loadEvents()}>
@@ -104,6 +109,13 @@ export default function CalendarPage() {
         </Callout>
       )}
       <MonthView events={events} loadedAt={loadedAt} onPickDay={pickDay} />
+      {past.length > 0 && (
+        <div className="toolbar">
+          <button type="button" className="btn" style={TAP} onClick={() => setShowPast((shown) => !shown)}>
+            {showPast ? 'Hide past events' : `Show past events (${plural(past.length, 'day', 'days')})`}
+          </button>
+        </div>
+      )}
       {days.length === 0 ? (
         <Panel>
           <p className="panel-body muted">

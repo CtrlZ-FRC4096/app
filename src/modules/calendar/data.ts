@@ -55,6 +55,13 @@ import { createTable, fail, ok, type Fields, type Result, type Row } from '../..
  */
 export const WEEKS_AHEAD = 52
 
+/**
+ * How far back the calendar loads: a year, so past events stay on the month
+ * and under "Show past events", with who signed up. Google Calendar keeps
+ * them; the app used to load only from today on.
+ */
+export const WEEKS_BACK = 52
+
 /** How far ahead the list under the month shows before "Show later events", so it stays short on a phone. */
 export const LIST_WEEKS = 8
 
@@ -63,6 +70,8 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const STALE_MS = 10 * 60 * 1000
 /** How far ahead loadEvents() asks for events. The month's "aren't loaded" note uses it too, so they can't disagree. */
 const AHEAD_MS = WEEKS_AHEAD * 7 * DAY_MS
+/** How far back loadEvents() asks for events. The month's "aren't loaded" note uses it too. */
+const BACK_MS = WEEKS_BACK * 7 * DAY_MS
 
 export interface CalendarState {
   events: CalendarEvent[]
@@ -75,13 +84,34 @@ export interface CalendarState {
 const calendarStore = createStore<CalendarState>('calendar-events', 1, () => ({ events: [], loadedAt: null, error: null }))
 const loadingStore = createStore('calendar-loading', 1, () => false, { persist: false })
 
-/** Load the next few weeks of events. If it doesn't work, the last ones loaded stay. */
+/**
+ * Load the events from a year ago to a year ahead. The server function gives
+ * at most a year at once, so this asks twice. If either doesn't work, the
+ * last ones loaded stay.
+ */
 export async function loadEvents(now: Date = new Date()): Promise<void> {
   if (loadingStore.get()) return
   loadingStore.set(true)
-  const result = await getCalendarEvents(now, new Date(now.getTime() + AHEAD_MS))
-  calendarStore.set((prev) => (result.ok ? { events: result.value, loadedAt: now.toISOString(), error: null } : { ...prev, error: result.error }))
+  const [past, ahead] = await Promise.all([
+    getCalendarEvents(new Date(now.getTime() - BACK_MS), now),
+    getCalendarEvents(now, new Date(now.getTime() + AHEAD_MS)),
+  ])
+  calendarStore.set((prev) => {
+    if (!past.ok) return { ...prev, error: past.error }
+    if (!ahead.ok) return { ...prev, error: ahead.error }
+    return { events: mergeEvents(past.value, ahead.value), loadedAt: now.toISOString(), error: null }
+  })
   loadingStore.set(false)
+}
+
+/**
+ * The past and coming events as one list, in order. An event going on now
+ * comes back from both, so it's kept once: as the coming events have it.
+ */
+export function mergeEvents(past: CalendarEvent[], ahead: CalendarEvent[]): CalendarEvent[] {
+  const byId = new Map<string, CalendarEvent>()
+  for (const event of [...past, ...ahead]) byId.set(event.id, event)
+  return [...byId.values()].sort((a, b) => startTime(a) - startTime(b))
 }
 
 /** The events on this device now, for code outside a page. */
@@ -133,10 +163,14 @@ function lastDay(event: CalendarEvent): string {
   return last < first ? first : last
 }
 
-/** The day the list shows an event under: the day it starts, or today if it's already going. */
+/**
+ * The day the list shows an event under: the day it starts, or today if it's
+ * already going. One that ended before today is under the day it started, in
+ * the past events.
+ */
 function listedOn(event: CalendarEvent, today: string): string {
   const first = firstDay(event)
-  return first < today ? today : first
+  return first < today && lastDay(event) >= today ? today : first
 }
 
 /** Whether an event is over. */
@@ -176,6 +210,23 @@ export interface DayOfEvents {
 export function splitList(days: DayOfEvents[], now: Date = new Date()): { soon: DayOfEvents[]; later: DayOfEvents[] } {
   const last = addDays(chicagoDay(now), LIST_WEEKS * 7)
   return { soon: days.filter((d) => d.day < last), later: days.filter((d) => d.day >= last) }
+}
+
+/**
+ * The events that ended before today, by the day they started, in order,
+ * for "Show past events". One that ended earlier today isn't in either list
+ * until tomorrow, as before.
+ */
+export function pastByDay(events: CalendarEvent[], now: Date = new Date()): DayOfEvents[] {
+  const today = chicagoDay(now)
+  const days = new Map<string, CalendarEvent[]>()
+  for (const event of [...events].sort((a, b) => startTime(a) - startTime(b))) {
+    if (lastDay(event) >= today) continue
+    // The month grid uses listedOn() too, so tapping a past event there always finds its day here.
+    const day = listedOn(event, today)
+    days.set(day, [...(days.get(day) ?? []), event])
+  }
+  return [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, list]) => ({ day, label: dayLabel(day, today), events: list }))
 }
 
 export function eventsByDay(events: CalendarEvent[], now: Date = new Date()): DayOfEvents[] {
@@ -238,7 +289,7 @@ export interface GridDay {
   /** False for the greyed days from the months before and after. */
   inMonth: boolean
   isToday: boolean
-  /** Before today: it shows no events. */
+  /** Before today: its date is greyed, and tapping it shows the past events. */
   past: boolean
   /** All its events, all-day ones first, then by start time. A phone shows a dot for each. */
   events: GridEvent[]
@@ -257,7 +308,7 @@ export interface MonthGrid {
   title: string
   /** Sunday to Saturday, 4 to 6 weeks: as many as the month needs. */
   weeks: GridDay[][]
-  /** "Events before today aren't shown.", "Events after Jan 13 aren't loaded.", both, or null. */
+  /** "Events before Dec 25, 2025 aren't loaded.", "Events after Jan 13 aren't loaded.", both, or null. */
   note: string | null
 }
 
@@ -268,7 +319,8 @@ const GRID_TITLES = 3
  * A month as a calendar grid: weeks from Sunday to Saturday, filled out with
  * the days before and after the month, each with its events in Chicago time,
  * like eventsByDay(). An event that lasts several days is on each of them.
- * Past days show none, because the page only loads events from now on.
+ * Past days show the events that were on them, so the qualifier stays on
+ * the month after it's over. Today and later show what's still to come.
  * `loadedAt` is when the events on this device were loaded (null: never).
  */
 export function monthGrid(month: string, events: CalendarEvent[], loadedAt: string | null = null, now: Date = new Date()): MonthGrid {
@@ -278,27 +330,25 @@ export function monthGrid(month: string, events: CalendarEvent[], loadedAt: stri
   // The Sunday on or before the 1st, and the Saturday on or after the last day.
   const start = addDays(first, -weekday(first))
   const end = addDays(last, 6 - weekday(last))
-  // Each event still to come, with its days worked out once (chicagoDay() is slow-ish on a cheap
-  // phone). Ended ones are dropped with hasEnded(), like the list. All-day events first, then by start.
-  const upcoming = events
-    .filter((event) => !hasEnded(event, now))
+  // Each event, with its days worked out once (chicagoDay() is slow-ish on a cheap phone).
+  // All-day events first, then by start.
+  const all = [...events]
     .sort((a, b) => Number(b.allDay) - Number(a.allDay) || startTime(a) - startTime(b))
-    .map((event) => ({ event, first: firstDay(event), last: lastDay(event), listDay: listedOn(event, today) }))
+    .map((event) => ({ event, first: firstDay(event), last: lastDay(event), listDay: listedOn(event, today), ended: hasEnded(event, now) }))
 
   const weeks: GridDay[][] = []
   for (let day = start; day <= end; day = addDays(day, 1)) {
     if (weekday(day) === 0) weeks.push([])
     const past = day < today
-    const on: GridEvent[] = past
-      ? []
-      : upcoming
-          .filter((e) => e.first <= day && day <= e.last)
-          .map((e) => ({
-            event: e.event,
-            // The start time only on the day it starts.
-            label: !e.event.allDay && e.first === day ? `${clock(new Date(e.event.start))} ${e.event.title}` : e.event.title,
-            listDay: e.listDay,
-          }))
+    // Past days show everything that was on them. Today and later drop the ones that have ended, like the list.
+    const on: GridEvent[] = all
+      .filter((e) => e.first <= day && day <= e.last && (past || !e.ended))
+      .map((e) => ({
+        event: e.event,
+        // The start time only on the day it starts.
+        label: !e.event.allDay && e.first === day ? `${clock(new Date(e.event.start))} ${e.event.title}` : e.event.title,
+        listDay: e.listDay,
+      }))
     const shown = on.length > GRID_TITLES ? on.slice(0, GRID_TITLES - 1) : on
     weeks[weeks.length - 1].push({
       day,
@@ -316,12 +366,13 @@ export function monthGrid(month: string, events: CalendarEvent[], loadedAt: stri
     })
   }
 
-  // loadEvents() asked for events from when it loaded to AHEAD_MS later. The day where that
-  // stops is only partly loaded, so the last whole day is the one before it.
+  // loadEvents() asked for events from BACK_MS before when it loaded to AHEAD_MS after. The days
+  // where that starts and stops are only partly loaded, so the whole days are the ones inside them.
   const loadedFrom = loadedAt ? Date.parse(loadedAt) : now.getTime()
+  const firstLoaded = addDays(chicagoDay(new Date(loadedFrom - BACK_MS)), 1)
   const lastLoaded = addDays(chicagoDay(new Date(loadedFrom + AHEAD_MS)), -1)
   const notes = [
-    start < today && "Events before today aren't shown.",
+    start < firstLoaded && `Events before ${writeDay(firstLoaded, { month: 'short', day: 'numeric', year: 'numeric' })} aren't loaded.`,
     end > lastLoaded && `Events after ${writeDay(lastLoaded, { month: 'short', day: 'numeric' })} aren't loaded.`,
   ].filter(Boolean)
   return { month, title: writeDay(first, { month: 'long', year: 'numeric' }), weeks, note: notes.length ? notes.join(' ') : null }
