@@ -31,12 +31,20 @@ export function SignIn({ error }: { error: string | null }) {
             The first time you sign in, you start as a student. A mentor can change your role. The app only uses your
             name and picture from Slack.
           </p>
+          <p style={{ margin: 0 }}>
+            <a className="btn btn-lg" href={SIGN_IN_VIDEO} target="_blank" rel="noopener">
+              Need help signing in? Watch the video ↗
+            </a>
+          </p>
         </div>
       </Panel>
       <SharedComputer open={switching} />
     </div>
   )
 }
+
+/** A 46-second video of signing in, step by step: the ctrlz4096 workspace, Slack, then Accept and Continue. */
+export const SIGN_IN_VIDEO = 'https://drive.google.com/file/d/1gnUdHa9Drobdc1Qu4uSxzz5mMB5q5FPr/view?usp=sharing'
 
 /** Where people sign out of Slack in a web browser. */
 const SLACK_IN_BROWSER = 'https://app.slack.com/'
