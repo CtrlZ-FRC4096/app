@@ -29,7 +29,7 @@ import {
   type Status,
 } from './data'
 
-const BLANK: GrantFields = { title: '', funder: '', amount: '', deadline: '', link: '', notes: '', checked_on: '' }
+const BLANK: GrantFields = { title: '', funder: '', amount: '', deadline: '', link: '', doc_link: '', notes: '', checked_on: '' }
 
 // The page reads grants with useGrants() and changes them with functions
 // from data.ts. It never saves anything itself.
@@ -124,8 +124,9 @@ function GrantList(props: { grants: Grant[]; onEdit: (grant: Grant) => void }) {
             <span className="note">
               {g.funder}{g.amount ? ` · ${g.amount}` : ''}{g.checked_on ? ` · checked ${g.checked_on}` : ''}
             </span>
-            <span>
+            <span className="toolbar">
               <Pill tone={isDueWithin(g, 3, day) ? 'crit' : isDueWithin(g, 14, day) ? 'warn' : 'plain'}>{deadlineText(g.deadline, day)}</Pill>
+              {g.doc_link && <a href={g.doc_link} target="_blank" rel="noreferrer">Our application doc</a>}
             </span>
             {g.notes && <span className="note" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{g.notes}</span>}
           </div>
@@ -182,6 +183,7 @@ function GrantForm(props: { grant: Grant | null; onDone: () => void }) {
         <label className="field">Amount<input className="input" maxLength={LIMITS.amount} value={fields.amount} onChange={set('amount')} placeholder="Up to $5,000" /></label>
         <label className="field">Deadline (leave empty if rolling)<input className="input" type="date" value={fields.deadline ?? ''} onChange={set('deadline')} /></label>
         <label className="field">Link to the funder's page<input className="input" type="url" maxLength={LIMITS.link} value={fields.link} onChange={set('link')} placeholder="https://" /></label>
+        <label className="field">Link to our application doc (optional)<input className="input" type="url" maxLength={LIMITS.doc_link} value={fields.doc_link} onChange={set('doc_link')} placeholder="https://docs.google.com/..." /></label>
         <label className="field">Last checked on their page<input className="input" type="date" value={fields.checked_on ?? ''} onChange={set('checked_on')} /></label>
         <label className="field">Notes: who can apply, what it pays for, how it fits us<textarea className="input" rows={4} maxLength={LIMITS.notes} value={fields.notes} onChange={set('notes')} /></label>
         <div className="toolbar">

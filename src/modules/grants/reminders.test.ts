@@ -10,7 +10,7 @@ const morgan: Member = { ...pat, id: 'm', slack_user_id: 'U0DEMO0003', name: 'Mo
 const monday = { date: '2026-12-07', day: 'Mon' as const }
 
 const grant = (id: string, more: Partial<Grant>): Grant => ({
-  id, title: `Grant ${id}`, funder: 'Made-up Fund', amount: '', deadline: null, link: '', notes: '', status: 'looking',
+  id, title: `Grant ${id}`, funder: 'Made-up Fund', amount: '', deadline: null, link: '', doc_link: '', notes: '', status: 'looking',
   owner: 'p', checked_on: null, created_at: '2026-11-01T00:00:00Z', created_by: 'p', ...more,
 })
 
