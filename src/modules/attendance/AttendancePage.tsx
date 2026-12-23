@@ -11,6 +11,9 @@ import { rangeText } from './periods'
 import { MONDAYS_PATH, TEAM_ATTENDANCE, useCountRange, useMyAttendance } from './data'
 import { today } from './time'
 
+/** A 78-second video: the Slack poll, clocking in and out, the kiosk, points and hours, missing hours, and Monday off requests. */
+export const ATTENDANCE_VIDEO = 'https://drive.google.com/file/d/121eg_633ukHF1uUAjpr92uUABI5H4J7q/view?usp=sharing'
+
 // Your own attendance, the same for every role. Mentors and admins see
 // everyone's on Team attendance, in the Admin menu (TeamAttendancePage.tsx).
 // The Monday off link (#/attendance/mondays) opens this page at your Required
@@ -43,7 +46,10 @@ export default function AttendancePage() {
           <>Your own points and hours. Everyone's are on <a href={href(TEAM_ATTENDANCE)}>Team attendance</a>, in the Admin menu.</>
         ) : (
           "Your points and hours, from the Slack poll and when you clocked in and out. Ask a mentor to fix anything that's wrong."
-        )}
+        )}{' '}
+        <a href={ATTENDANCE_VIDEO} target="_blank" rel="noopener" style={{ display: 'inline-block', padding: '10px 0' }}>
+          Watch the how-to video ↗
+        </a>
       </PageHead>
       <ClockPanel />
       <RangePicker range={range} />
