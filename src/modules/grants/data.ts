@@ -11,7 +11,7 @@
  *
  * The table is made by supabase/migrations/..._grants.sql. Its rules, from
  * ..._grants_student_leaders.sql, only let student leaders, mentors and
- * admins in.
+ * admins in. Sponsors, at the end, are the same (..._sponsors.sql).
  */
 import { createTable, fail, ok, type Fields, type Result, type Row } from '../../core/table'
 import { DEMO_PEOPLE } from '../../core/demo'
@@ -343,4 +343,115 @@ export function useGrantAttention(): Notice[] {
   return grants
     .filter((g) => g.owner === id && isDueWithin(g, ATTENTION_DAYS))
     .map((g) => ({ tone: g.deadline && g.deadline <= dayFrom(today(), 3) ? 'crit' : 'warn', text: `${g.funder}: ${g.title}. ${deadlineText(g.deadline)}.` }))
+}
+
+// ---------------------------------------------------------------------------
+// Sponsors: companies and people who support the team. The table is made by
+// supabase/migrations/..._sponsors.sql, with the same rules as grants.
+
+/** One row of the sponsors table. The fields match its columns. */
+export interface Sponsor extends Row {
+  /** Like "Example Machine Shop". */
+  name: string
+  /** What they give, like "$1,000 a season" or "5% off parts". '' if unknown. */
+  gives: string
+  /** Their website, or ''. */
+  link: string
+  notes: string
+  /** False for a past sponsor, kept so we remember them. */
+  current: boolean
+  created_by: string | null
+}
+
+/** The database allows the same: see the checks in ..._sponsors.sql. */
+export const SPONSOR_LIMITS = { name: 120, gives: 120, link: 500, notes: 2000 }
+
+/** What someone types for a sponsor. */
+export type SponsorFields = Pick<Sponsor, 'name' | 'gives' | 'link' | 'notes'>
+
+/** Current sponsors first, then by name. */
+export function sponsorOrder(a: Pick<Sponsor, 'current' | 'name'>, b: Pick<Sponsor, 'current' | 'name'>): number {
+  return Number(b.current) - Number(a.current) || a.name.localeCompare(b.name)
+}
+
+// Made up: these sponsors don't exist.
+const EXAMPLE_SPONSORS: Sponsor[] = [
+  {
+    id: '00000000-0000-4000-8000-0000000b0001',
+    name: 'Example Machine Shop',
+    gives: 'Cuts our aluminum plates',
+    link: 'https://example.com/machine-shop',
+    notes: 'Send them a photo of the robot after each competition.',
+    current: true,
+    created_at: '2026-09-01T12:00:00Z',
+    created_by: DEMO_PEOPLE.pat,
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000b0002',
+    name: 'Made-up Credit Union',
+    gives: '$1,000 a season',
+    link: '',
+    notes: 'Logo on the robot and the team shirt.',
+    current: true,
+    created_at: '2026-09-02T12:00:00Z',
+    created_by: DEMO_PEOPLE.casey,
+  },
+  {
+    id: '00000000-0000-4000-8000-0000000b0003',
+    name: 'Sample Pizza Place',
+    gives: 'Food at kickoff',
+    link: '',
+    notes: 'Stopped after the 2025 season.',
+    current: false,
+    created_at: '2026-09-03T12:00:00Z',
+    created_by: DEMO_PEOPLE.pat,
+  },
+]
+
+export const sponsorsTable = createTable<Sponsor>('sponsors', { demo: EXAMPLE_SPONSORS, sort: sponsorOrder })
+
+/** Every sponsor, current ones first, then by name. */
+export function useSponsors(): Sponsor[] {
+  return sponsorsTable.useRows()
+}
+
+/** What's wrong with a sponsor, to tell the person, or null if it can be saved. Expects tidied fields. */
+export function checkSponsor(fields: SponsorFields): string | null {
+  if (!fields.name) return 'Give the sponsor a name.'
+  for (const key of ['name', 'gives', 'link', 'notes'] as const) {
+    if (fields[key].length > SPONSOR_LIMITS[key]) return `Keep the ${key === 'gives' ? 'what they give' : key} under ${SPONSOR_LIMITS[key]} characters.`
+  }
+  if (fields.link && !/^https?:\/\/\S+$/.test(fields.link)) return 'The website should start with https://.'
+  return null
+}
+
+const tidySponsor = (fields: SponsorFields): SponsorFields => ({
+  name: fields.name.trim(),
+  gives: fields.gives.trim(),
+  link: fields.link.trim(),
+  notes: fields.notes.trim(),
+})
+
+/** Add a sponsor, as current. */
+export async function addSponsor(fields: SponsorFields): Promise<Result<Sponsor>> {
+  const tidied = tidySponsor(fields)
+  const problem = checkSponsor(tidied)
+  if (problem) return fail(problem)
+  return sponsorsTable.insert({ ...tidied, current: true })
+}
+
+export async function editSponsor(id: string, fields: SponsorFields): Promise<Result<Sponsor>> {
+  const tidied = tidySponsor(fields)
+  const problem = checkSponsor(tidied)
+  if (problem) return fail(problem)
+  return sponsorsTable.update(id, tidied)
+}
+
+/** Mark a sponsor current, or past when they stop. */
+export async function setSponsorCurrent(id: string, current: boolean): Promise<Result<Sponsor>> {
+  return sponsorsTable.update(id, { current })
+}
+
+export async function removeSponsor(id: string): Promise<Result> {
+  return sponsorsTable.remove(id)
 }

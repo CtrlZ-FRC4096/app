@@ -27,6 +27,15 @@ students can't open it, and the database doesn't give them the rows.
 Nothing here calls Claude or any other paid service: the search is done by
 a person in Claude Code, and the Slack message uses the team's existing bot.
 
+## Sponsors
+
+The **Sponsors** list, under Active, is the companies and people who
+support the team: what they give, their website, and notes like "logo on
+the robot". When one stops, **Mark as past** keeps them on the list (shown
+with "All, including past") instead of deleting them. Same people as
+grants: student leaders, mentors and admins. Code: the Sponsors part of
+`data.ts`, and `SponsorsPanel.tsx`.
+
 ## Active and Ideas
 
 The page has two lists. **Active** is grants someone is working on or
@@ -45,9 +54,12 @@ Looking into it: only those count for deadlines.
 
 | File | Job |
 |:--|:--|
-| `data.ts` | The `grants` table, its rules, and reading Claude's list. |
+| `data.ts` | The `grants` and `sponsors` tables, their rules, and reading Claude's list. |
 | `GrantsPage.tsx` | The page. |
+| `SponsorsPanel.tsx` | The Sponsors list and its form. |
 | `reminders.ts` | The Monday Slack message. |
 | `supabase/migrations/..._grants.sql` | The table. |
 | `supabase/migrations/..._grants_student_leaders.sql` | Its permission rules. |
 | `supabase/tests/grants.test.ts` | Tests for who can do what. |
+| `supabase/migrations/..._sponsors.sql` | The sponsors table and its permission rules. |
+| `supabase/tests/sponsors.test.ts` | Tests for who can do what with sponsors. |
