@@ -26,6 +26,20 @@ why above its buttons, until you save again.
   Student leaders and mentors also see **Edit list**, to sign someone else
   up or take anyone off. These are kept in the `calendar_signups` table.
 
+  **Jobs.** An event that takes sign-ups in the app can have jobs, like
+  Concessions, Setup and Teardown at an FLL event. Student leaders and
+  mentors tap **Add job** on the event, and give each a name and,
+  if they like, a time ("9 AM – 1 PM"). Then each job has its own line,
+  with who's doing it ("Going (2): …") and its own **Sign up** button, and
+  the event's own Sign up button goes. One person can take several jobs,
+  but each only once. Anyone who signed up before there were jobs is listed
+  as "Signed up before there were jobs". **Edit list** shows each job, to
+  sign someone up for it, take people off, or **Remove job**, which takes
+  everyone off it too. Jobs can't be changed: remove one and add it again.
+  There are no limits on how many sign up for a job yet. Jobs are kept in
+  the `calendar_jobs` table, and each sign-up's `job_id` says which job
+  it's for (null for the event as a whole).
+
   For **any** event still to come, including ones made in Google Calendar,
   student leaders and mentors see **Take sign-ups** (#159). It turns on
   sign-ups in the app and changes nothing else about the event: only a
@@ -124,6 +138,8 @@ them with no connection, with when they're from.
 | Change and remove events the app added | No | Yes | The `calendar` server function (`calendarRequest()` and `mayChange()`) |
 | Take sign-ups and stop sign-ups, on any event | No | Yes | The `calendar` server function (`calendarRequest()`), which changes only the event's sign-ups mark (`signUpsPatch()`) |
 | Sign someone else up, or take anyone off | No | Yes | The `calendar_signups` table's rules (`private.is_leader()`) |
+| See an event's jobs, and sign up for them | Yes | Yes | The `calendar_jobs` and `calendar_signups` tables' rules |
+| Add and remove jobs | No | Yes | The `calendar_jobs` table's rules (`private.is_leader()`) |
 
 The app also marks each event it adds with who added it
 (`teamAppAddedBy`), as a record. It doesn't change who can edit it.
@@ -164,6 +180,9 @@ Setting up the keys is under "Server functions" in `supabase/README.md`.
 
 - **Past events in the month.** Load the weeks before today too
   (`loadEvents()` only asks from now on), so past squares aren't empty.
+- **Limits on jobs,** like 4 people for Concessions. The limit has to be
+  checked in the database (a trigger or a policy on `calendar_signups`),
+  not only by hiding the button.
 - **Limits,** like 6 van seats or a sign-up deadline. These need new
   columns or a settings table, and a mentor's approval.
 - **A Slack reminder** the day before an event, to the people signed up,

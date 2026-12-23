@@ -47,12 +47,17 @@ import {
   updatedText,
   useCalendarSummary,
   type EventForm,
+  addJob,
+  jobsTable,
+  jobText,
+  removeJob,
 } from './data'
 
 beforeEach(() => {
   resetCalendar()
   resetDemoCalendar()
   signUpsTable.reset()
+  jobsTable.reset()
   setDemoRole('student')
 })
 
@@ -575,6 +580,82 @@ describe('signing up in the app', () => {
   })
 })
 
+describe('jobs', () => {
+  /** Adds jobs to the outreach night as a leader, then views the app as a student again. */
+  async function withJobs(...names: string[]) {
+    setDemoRole('leader')
+    const jobs = []
+    for (const name of names) {
+      const added = await addJob(outreach, { name, shift: '' })
+      if (!added.ok) throw new Error(added.error)
+      jobs.push(added.value)
+    }
+    setDemoRole('student')
+    return jobs
+  }
+
+  it('lets a leader add jobs with a name and an optional time, but not a blank, long or repeated name, or on an event without sign-ups or over', async () => {
+    setDemoRole('leader')
+    expect(await addJob(outreach, { name: ' Concessions ', shift: ' 9 AM – 1 PM ' })).toMatchObject({ ok: true, value: { event_id: 'demo-outreach', name: 'Concessions', shift: '9 AM – 1 PM' } })
+    // [what, event, job, words in the error]
+    const refused: [string, CalendarEvent, { name: string; shift: string }, string][] = [
+      ['blank', outreach, { name: '  ', shift: '' }, 'name'],
+      ['long name', outreach, { name: 'x'.repeat(41), shift: '' }, '40 letters'],
+      ['long time', outreach, { name: 'Setup', shift: 'x'.repeat(41) }, '40 letters'],
+      ['same name', outreach, { name: 'concessions', shift: '' }, 'already has a job'],
+      ['no sign-ups', { ...outreach, signUps: false }, { name: 'Setup', shift: '' }, 'Take sign-ups'],
+      ['over', { ...outreach, start: '2020-11-13T18:00:00-06:00', end: '2020-11-13T20:00:00-06:00' }, { name: 'Setup', shift: '' }, 'over'],
+    ]
+    for (const [what, onEvent, job, words] of refused) expect(await addJob(onEvent, job), what).toEqual({ ok: false, error: expect.stringContaining(words) })
+    expect(jobsTable.rows().map((j) => j.name)).toEqual(['Concessions'])
+    expect([jobText({ name: 'Setup', shift: '' }), jobText({ name: 'Setup', shift: '7 – 9 AM' })]).toEqual(['Setup', 'Setup, 7 – 9 AM'])
+  })
+
+  it('has people sign up for a job, several jobs each, once per job, but not the event as a whole', async () => {
+    const [setup, teardown] = await withJobs('Setup', 'Teardown')
+    expect(await signUp(outreach)).toEqual({ ok: false, error: 'Pick a job to sign up for.' })
+    expect(await signUp(outreach, undefined, setup.id)).toMatchObject({ ok: true, value: { job_id: setup.id, created_by: DEMO_PEOPLE.alex } })
+    expect(await signUp(outreach, undefined, teardown.id)).toMatchObject({ ok: true })
+    expect(await signUp(outreach, undefined, setup.id)).toEqual({ ok: false, error: "You're already signed up." })
+    expect(await signUp(outreach, undefined, 'gone')).toEqual({ ok: false, error: expect.stringContaining("isn't on this event") })
+    expect(signUpsFor(signUpsTable.rows(), outreach, setup.id).map((s) => s.created_by)).toEqual([DEMO_PEOPLE.alex])
+    expect(await cancelSignUp(outreach, undefined, setup.id)).toEqual({ ok: true, value: null })
+    expect(await cancelSignUp(outreach, undefined, setup.id)).toEqual({ ok: false, error: "You aren't signed up for this job." })
+    expect(signUpsFor(signUpsTable.rows(), outreach, teardown.id)).toHaveLength(1)
+  })
+
+  it("removes a job's sign-ups with it", async () => {
+    const [setup, teardown] = await withJobs('Setup', 'Teardown')
+    await signUp(outreach, undefined, setup.id)
+    await signUp(outreach, undefined, teardown.id)
+    setDemoRole('mentor')
+    expect(await removeJob(setup)).toEqual({ ok: true, value: null })
+    expect(jobsTable.rows().map((j) => j.name)).toEqual(['Teardown'])
+    expect(signUpsTable.rows().filter((s) => s.job_id !== null).map((s) => s.job_id)).toEqual([teardown.id])
+  })
+
+  it('shows each job with who is going and its own Sign up button, and Add job only to leaders', async () => {
+    await loadEvents()
+    const loaded = calendarNow().events.find((e) => e.id === 'demo-outreach')!
+    setDemoRole('leader')
+    await addJob(loaded, { name: 'Concessions', shift: '9 AM – 1 PM' })
+    await addJob(loaded, { name: 'Teardown', shift: '' })
+    expect(await signUp(loaded, DEMO_PEOPLE.morgan, jobsTable.rows()[0].id)).toMatchObject({ ok: true })
+    expect(renderToString(createElement(CalendarPage))).toContain('>Add job<')
+    setDemoRole('student')
+    const page = plain(renderToString(createElement(CalendarPage)))
+    expect(page).toContain('Concessions, 9 AM – 1 PM')
+    expect(page).toContain('Going (1): Morgan Lee')
+    expect(page).toContain('Teardown')
+    // Jordan and Pat signed up before there were jobs.
+    expect(page).toMatch(/Signed up before there were jobs: (<!-- -->)?Jordan Kim, Pat Chen/)
+    expect(page).not.toContain('Going (2)')
+    expect(page).not.toContain('>Add job<')
+    // One Sign up for each job, and one for the made-up competition's link.
+    expect(page.match(/>Sign up</g)).toHaveLength(3)
+  })
+})
+
 // The database refuses these too (supabase/tests/calendar.test.ts and
 // calendar-signups.test.ts). Here, a student is told who to ask.
 describe('only student leaders and mentors', () => {
@@ -585,6 +666,8 @@ describe('only student leaders and mentors', () => {
       ['sign someone else up', () => signUp(outreach, DEMO_PEOPLE.morgan)],
       ['take someone else off', () => cancelSignUp(outreach, DEMO_PEOPLE.jordan)],
       ['turn sign-ups on or off', () => setSignUps(outreach, false)],
+      ['add jobs', () => addJob(outreach, { name: 'Setup', shift: '' })],
+      ['remove jobs', () => removeJob({ id: 'a-job', event_id: 'demo-outreach', name: 'Setup', shift: '', created_at: '2026-11-01T15:00:00Z', created_by: null })],
     ]
     for (const [doing, attempt] of tries) {
       expect(await attempt(), doing).toEqual({ ok: false, error: expect.stringContaining(`Only student leaders and mentors can ${doing}`) })
