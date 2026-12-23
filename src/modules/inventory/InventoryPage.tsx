@@ -20,6 +20,9 @@ import {
   type Item,
 } from './data'
 
+/** A 90-second video: finding parts, taking and adding them, Order more, adding a part, and a mentor's Edit. */
+export const INVENTORY_VIDEO = 'https://drive.google.com/file/d/12Q9uGqVujUJG_bsAzCA4R-CwrfJug0j8/view?usp=sharing'
+
 // The page reads parts with a hook (useItems) and changes them with
 // functions from data.ts. It never saves anything itself.
 export default function InventoryPage() {
@@ -51,7 +54,10 @@ export default function InventoryPage() {
   return (
     <>
       <PageHead title="Parts">
-        Parts, where they live, and how many are left.
+        Parts, where they live, and how many are left.{' '}
+        <a href={INVENTORY_VIDEO} target="_blank" rel="noopener" style={{ display: 'inline-block', padding: '10px 0' }}>
+          Watch the how-to video ↗
+        </a>
       </PageHead>
       {/* Anyone on the team can add parts, and take or add stock. Changing and deleting parts is for mentors. */}
       {adding && <AddItemForm onDone={() => setAdding(false)} />}
