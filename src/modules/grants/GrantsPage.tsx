@@ -3,6 +3,7 @@ import { useMemberNames, useMembers } from '../../core/members'
 import { isLeader } from '../../core/session'
 import { toast } from '../../core/toast'
 import { InView, PageHead, Panel, Pill } from '../../core/ui'
+import { SponsorsPanel } from './SponsorsPanel'
 import {
   LIMITS,
   STATUSES,
@@ -38,7 +39,7 @@ export default function GrantsPage() {
   return (
     <>
       <PageHead title="Fundraising">
-        Grants, sponsors and other funding. Active ones are being worked on or waiting to hear back; Ideas are ones we could apply to. Add one yourself, or paste a list from Claude Code's /find-grants. Whoever follows one up gets a Slack message about it each Monday.
+        Our sponsors, and grants and other funding. Active grants are being worked on or waiting to hear back; Ideas are ones we could apply to. Add one yourself, or paste a list from Claude Code's /find-grants. Whoever follows one up gets a Slack message about it each Monday.
       </PageHead>
 
       {editing && (
@@ -54,6 +55,8 @@ export default function GrantsPage() {
           <GrantList grants={split.active} onEdit={setEditing} />
         )}
       </Panel>
+
+      <SponsorsPanel />
 
       <Panel
         title="Ideas"

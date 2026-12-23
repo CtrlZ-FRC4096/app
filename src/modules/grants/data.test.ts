@@ -4,6 +4,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addGrant,
+  addSponsor,
+  checkSponsor,
+  editSponsor,
   checkGrant,
   dayFrom,
   deadlineText,
@@ -14,14 +17,19 @@ import {
   isDueWithin,
   readClaudeList,
   sameGrant,
+  setSponsorCurrent,
   setStatus,
+  sponsorOrder,
+  sponsorsTable,
   splitGrants,
   tidy,
   type GrantFields,
+  type SponsorFields,
 } from './data'
 
 beforeEach(() => {
   grantsTable.reset()
+  sponsorsTable.reset()
 })
 
 const fields = (more: Partial<GrantFields> = {}): GrantFields => ({ title: 'Tools Grant', funder: 'Made-up Fund', amount: '', deadline: '', link: '', notes: '', checked_on: '', ...more })
@@ -140,5 +148,49 @@ describe('importGrants', () => {
     expect(grantsTable.rows()).toHaveLength(before + 1)
     expect(grantsTable.rows().find((g) => g.title === 'Shop Tools Grant')?.status).toBe('new')
     if (result.ok) expect(importedText(result.value)).toBe("Added 1 grant, 2 already on the list, 1 couldn't be read.")
+  })
+})
+
+const sponsor = (more: Partial<SponsorFields> = {}): SponsorFields => ({ name: 'Made-up Hardware', gives: '', link: '', notes: '', ...more })
+
+describe('checkSponsor', () => {
+  it('needs a name, short enough text, and a website that is a web address', () => {
+    const cases = [
+      [sponsor(), null],
+      [sponsor({ link: 'https://example.com' }), null],
+      [sponsor({ name: '' }), 'name'],
+      [sponsor({ gives: 'x'.repeat(121) }), 'what they give'],
+      [sponsor({ link: 'example.com' }), 'https://'],
+    ] as const
+    for (const [fields, words] of cases) {
+      const problem = checkSponsor(fields)
+      if (words === null) expect(problem, fields.name).toBeNull()
+      else expect(problem, JSON.stringify(fields)).toContain(words)
+    }
+  })
+})
+
+describe('sponsorOrder', () => {
+  it('puts current sponsors first, then sorts by name', () => {
+    const list = [
+      { name: 'Beta', current: false },
+      { name: 'Delta', current: true },
+      { name: 'Alpha', current: false },
+      { name: 'Charlie', current: true },
+    ]
+    expect([...list].sort(sponsorOrder).map((s) => s.name)).toEqual(['Charlie', 'Delta', 'Alpha', 'Beta'])
+  })
+})
+
+describe('addSponsor, editSponsor and setSponsorCurrent', () => {
+  it('adds a sponsor as current, tidied, then edits it and marks it past', async () => {
+    const added = await addSponsor(sponsor({ name: '  Made-up Hardware  ', gives: '$250' }))
+    expect(added.ok && added.value).toMatchObject({ name: 'Made-up Hardware', gives: '$250', current: true })
+    if (!added.ok) return
+    const edited = await editSponsor(added.value.id, sponsor({ gives: 'Tools' }))
+    expect(edited.ok && edited.value).toMatchObject({ gives: 'Tools' })
+    expect((await setSponsorCurrent(added.value.id, false)).ok).toBe(true)
+    expect(sponsorsTable.rows().find((s) => s.id === added.value.id)?.current).toBe(false)
+    expect(await addSponsor(sponsor({ name: ' ' }))).toMatchObject({ ok: false })
   })
 })
