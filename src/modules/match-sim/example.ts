@@ -14,7 +14,7 @@ export const MADE_BY_CLAUDE: Design = {
   accel: 8.5,
   turnSpeed: 315,
   bump: true,
-  intake: { sides: 'front', width: 28, reach: 9, perSecond: 18, deploy: 0.25 },
+  intake: { sides: 'front', width: 28, reach: 9, perSecond: 18, deploy: 0.25, hopper: false },
   capacity: 38,
   expands: 0,
   preload: 8,

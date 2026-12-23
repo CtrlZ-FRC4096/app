@@ -705,12 +705,9 @@ function EventFormFields(props: {
         <Pick label="Sign-ups" options={SIGN_UP_KINDS} value={form.signUps} onChange={(signUps) => set({ signUps })} />
       </div>
       {form.signUps === 'In the app' && <span className="note">People tap Sign up on the event, and everyone can see who's going.</span>}
-      {/* An event can't have both kinds of Sign up button, so saving with In the app leaves its links out. Say so first. */}
-      {form.signUps === 'In the app' && form.links.some((row) => row.link.trim()) && (
-        <span className="note">This event also has a sign-up link. Saving with In the app removes it: pick With a link to keep it.</span>
-      )}
-      {form.signUps === 'With a link' && (
-        <SignUpLinkRows links={form.links} id={id} onChange={(links) => set({ links })} />
+      {/* With In the app, links are optional, like FIRST's volunteer sign-up next to the roles. */}
+      {form.signUps !== 'No sign-ups' && (
+        <SignUpLinkRows links={form.links} id={id} optional={form.signUps === 'In the app'} onChange={(links) => set({ links })} />
       )}
       {problem && (
         <Callout title="Couldn't save">
@@ -726,7 +723,7 @@ function EventFormFields(props: {
 }
 
 /** The sign-up links in the event form: a row for each, with an optional name like "Hotel". */
-function SignUpLinkRows(props: { links: SignUpLink[]; id: (name: string) => string; onChange: (links: SignUpLink[]) => void }) {
+function SignUpLinkRows(props: { links: SignUpLink[]; id: (name: string) => string; optional?: boolean; onChange: (links: SignUpLink[]) => void }) {
   const { links } = props
   const change = (i: number, changes: Partial<SignUpLink>) => props.onChange(links.map((row, j) => (j === i ? { ...row, ...changes } : row)))
   // Removing the last row leaves an empty one, so there's always a box to paste into.
@@ -734,7 +731,9 @@ function SignUpLinkRows(props: { links: SignUpLink[]; id: (name: string) => stri
 
   return (
     <div className="field">
-      Sign-up links, to a Google Form or Slack post. Name each one if there's more than one, like "Travel" and "Hotel".
+      {props.optional
+        ? 'Sign-up links too (optional), like FIRST\'s volunteer sign-up. Each gets its own button next to the app\'s.'
+        : 'Sign-up links, to a Google Form or Slack post. Name each one if there\'s more than one, like "Travel" and "Hotel".'}
       {links.map((row, i) => (
         // flexWrap: on a phone the name, link and Remove stack instead of making the page scroll sideways.
         <div key={i} className="toolbar" style={{ alignItems: 'end' }}>

@@ -539,7 +539,11 @@ export interface EventForm {
   location: string
   description: string
   signUps: SignUpKind
-  /** The sign-up links, in order, when signUps is 'With a link'. Always at least one row, so the form has a box to fill in. */
+  /**
+   * The sign-up links, in order: needed with 'With a link', and optional with
+   * 'In the app', like a link to FIRST's volunteer sign-up next to the roles.
+   * Always at least one row, so the form has a box to fill in.
+   */
   links: SignUpLink[]
 }
 
@@ -601,7 +605,9 @@ export function eventFromForm(form: EventForm): Result<EventInput> {
   // or sit next to the in-app Sign up button, so people would see two kinds.
   if (signUpLinks(form.description).length > 0) return fail('Sign-up links go under Sign-ups, not in Details: pick "With a link" and paste each link in a Link box.')
   let description = form.description.trim()
-  if (form.signUps === 'With a link') {
+  // With In the app the links are optional: only the rows filled in are saved.
+  const anyLink = form.links.some((row) => row.name.trim() || row.link.trim())
+  if (form.signUps === 'With a link' || (form.signUps === 'In the app' && anyLink)) {
     const lines = signUpLines(form.links)
     if (!lines.ok) return lines
     description = [description, ...lines.value].filter(Boolean).join('\n')
@@ -684,7 +690,8 @@ export async function setSignUps(event: CalendarEvent, on: boolean): Promise<Res
  * events that take them.
  */
 export function canTakeSignUps(event: CalendarEvent, now: Date = new Date()): boolean {
-  return !event.signUps && !hasEnded(event, now) && signUpLinks(event.description).length === 0
+  // An event with sign-up links can take sign-ups in the app too: it keeps its link buttons.
+  return !event.signUps && !hasEnded(event, now)
 }
 
 // ---------------------------------------------------------------------------
