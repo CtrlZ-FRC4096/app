@@ -6,4 +6,6 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   /** The team database's publishable key (sb_publishable_...). Never the secret key. */
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
+  /** The match simulator's server, like wss://sim.example.edu (sim-server/README.md). Leave it out and people can only play alone. */
+  readonly VITE_MATCH_SIM_URL?: string
 }

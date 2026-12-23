@@ -1,0 +1,94 @@
+/* The match simulator. Everything starts with ms-, so it can't change other modules. */
+.ms-heading { font-size: 20px; margin: 22px 0 10px; }
+.ms-start, .ms-stack { display: grid; gap: 14px; }
+.ms-code { width: 92px; font-family: var(--mono); text-transform: uppercase; font-size: 16px; }
+.ms-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 12px; margin-bottom: 14px; }
+.ms-card { margin: 0; overflow: hidden; display: flex; flex-direction: column; }
+.ms-chosen { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.ms-card-main { display: grid; gap: 8px; align-content: start; flex: 1; width: 100%; padding: 13px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+button.ms-card-main { cursor: pointer; }
+button.ms-card-main:hover { background: var(--surface-2); }
+.ms-card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ms-swatch { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.ms-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.ms-card-actions { display: flex; gap: 8px; padding: 0 14px 12px; }
+.ms-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 18px; font-size: 14px; }
+.ms-keys .note { grid-column: 1 / -1; margin: 4px 0 0; }
+.ms-keys kbd { display: inline-block; min-width: 24px; margin-right: 3px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface-2); font-family: var(--mono); font-size: 12px; text-align: center; }
+.ms-preview { display: block; width: 100%; height: 300px; background: var(--surface-2); }
+.ms-problem { margin: 0 0 10px; color: var(--crit); }
+.ms-stats { padding: 14px 0 0; }
+.ms-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 16px; }
+.ms-form fieldset { grid-column: 1 / -1; display: grid; gap: 12px; margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.ms-form legend { float: left; padding: 0; font-weight: 600; }
+.ms-sliders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px 24px; }
+.ms-slider { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; font-size: 14px; }
+.ms-slider input[type='range'] { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--blue); cursor: pointer; }
+.ms-value { display: flex; align-items: center; gap: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ms-value .input { width: 58px; min-height: 0; padding: 3px 7px; text-align: right; }
+.ms-picks { display: flex; flex-wrap: wrap; gap: 14px 24px; }
+.ms-adjust summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.ms-adjust[open] summary { margin-bottom: 8px; }
+.ms-adjust .toolbar { margin-top: 12px; align-items: center; }
+.ms-form > .field .input { width: 100%; min-width: 0; }
+.ms-form .pick button { text-transform: capitalize; }
+.ms-color { padding: 4px; width: 100%; }
+
+/* The match fills the window. It's always dark, like an arena, so its colors are its own. */
+body.ms-playing { overflow: hidden; }
+.ms-arena { position: fixed; inset: 0; z-index: 100; background: #15171b; color: #fff; user-select: none; -webkit-user-select: none; touch-action: none; font-variant-numeric: tabular-nums; }
+.ms-arena > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ms-wait { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; }
+.ms-hud { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 1fr auto 1fr; border-radius: 10px; overflow: hidden; text-align: center; pointer-events: none; }
+.ms-hud > div { display: grid; padding: 5px 14px 7px; min-width: 104px; }
+.ms-hud strong { font-family: var(--display); font-size: 34px; line-height: 1; }
+.ms-hud span { font-size: 12px; white-space: nowrap; }
+.ms-side-0 { --side: #1f5fc4; }
+.ms-side-1 { --side: #bf2333; }
+.ms-score { background: var(--side); }
+.ms-score.ms-side-1 { order: 3; }
+.ms-clock { order: 2; background: #000; }
+.ms-mine { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; pointer-events: none; text-align: center; font-weight: 600; }
+.ms-mine > span:last-child { order: -1; padding: 3px 10px; border-radius: 6px; background: rgb(0 0 0 / 0.65); }
+.ms-mine > span:last-child:empty { display: none; }
+.ms-fuel { position: relative; overflow: hidden; min-width: 190px; padding: 6px 16px; border-radius: 8px; background: rgb(0 0 0 / 0.65); }
+.ms-fuel i { position: absolute; left: 0; bottom: 0; height: 4px; background: #ffd21f; }
+.ms-corner { position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); display: flex; gap: 6px; }
+.ms-corner button, .ms-buttons button { min-height: 40px; padding: 6px 12px; border: 0; border-radius: 8px; background: rgb(0 0 0 / 0.6); color: #fff; font: inherit; font-size: 14px; cursor: pointer; }
+.ms-corner button:hover { background: rgb(60 64 72 / 0.9); }
+.ms-delay { position: absolute; left: 10px; bottom: 8px; font-size: 12px; opacity: 0.7; }
+.ms-sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; gap: 14px; width: min(94vw, 580px); max-height: 88dvh; overflow: auto; padding: 20px; border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-lg); touch-action: auto; }
+.ms-sheet h2, .ms-sheet p { margin: 0; }
+.ms-results, .ms-seats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ms-results > div, .ms-seats > div { display: grid; gap: 6px; align-content: start; min-width: 0; padding-top: 8px; border-top: 4px solid var(--side); }
+.ms-results ul { margin: 0; padding: 0; list-style: none; }
+.ms-results li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.ms-results li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-me { font-weight: 700; }
+.ms-seats span, .ms-seats button { display: grid; align-content: center; min-height: 48px; padding: 5px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; }
+.ms-seats span.ms-me { font-weight: 700; }
+.ms-seats small { font-weight: 400; color: var(--muted); }
+.ms-seats button { border-style: dashed; background: none; cursor: pointer; }
+.ms-seats button:hover { border-color: var(--blue); }
+.ms-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .ms-touch { position: absolute; inset: auto max(14px, env(safe-area-inset-left)) max(14px, env(safe-area-inset-bottom)); display: flex; align-items: end; justify-content: space-between; pointer-events: none; }
+  .ms-touch > * { pointer-events: auto; touch-action: none; }
+  .ms-mine { bottom: auto; top: 78px; }
+}
+.ms-stick { width: 124px; height: 124px; flex: none; display: grid; place-content: center; border-radius: 50%; background: rgb(255 255 255 / 0.14); }
+.ms-stick i { width: 52px; height: 52px; border-radius: 50%; background: rgb(255 255 255 / 0.7); }
+.ms-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ms-buttons button { min-height: 58px; min-width: 78px; font-weight: 600; }
+.ms-buttons button:active { background: #f07a1d; }
+@media (max-width: 720px) {
+  .ms-hud { left: 10px; transform: none; }
+  .ms-hud > div { min-width: 0; padding: 4px 9px 5px; }
+  .ms-hud strong { font-size: 24px; }
+  .ms-hud span { font-size: 11px; }
+  .ms-corner { top: 78px; }
+  .ms-mine { bottom: max(18px, env(safe-area-inset-bottom)); }
+}
+@media (max-width: 720px) and (hover: none) and (pointer: coarse) {
+  .ms-mine { top: 126px; bottom: auto; }
+}
