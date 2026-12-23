@@ -492,8 +492,11 @@ describe('the event form', () => {
       ],
     ]
     for (const [more, description] of cases) expect(eventFromForm(form({ signUps: 'With a link', ...more }))).toMatchObject({ ok: true, value: { description, signUps: false } })
-    // In-app sign-ups leave any link rows out.
-    expect(eventFromForm(form({ signUps: 'In the app', links: links(['', 'https://forms.gle/abc123']) }))).toMatchObject({ value: { description: '', signUps: true } })
+    // In-app sign-ups can have links too, like FIRST's volunteer sign-up, but don't need one.
+    expect(eventFromForm(form({ signUps: 'In the app', links: links(['FIRST volunteers', 'https://www.firstinspires.org/volunteer']) }))).toMatchObject({
+      value: { description: 'Sign up (FIRST volunteers): https://www.firstinspires.org/volunteer', signUps: true },
+    })
+    expect(eventFromForm(form({ signUps: 'In the app', links: links(['', '']) }))).toMatchObject({ value: { description: '', signUps: true } })
   })
 
   it('says what to fix', () => {
@@ -827,12 +830,12 @@ describe('sign-ups on any event (#159)', () => {
     expect(await setSignUps(over, true)).toEqual({ ok: false, error: expect.stringContaining('over') })
   })
 
-  it('offers Take sign-ups on events still to come without sign-ups in the app or a sign-up link', () => {
+  it('offers Take sign-ups on events still to come without sign-ups in the app, even with a sign-up link', () => {
     const cases: [string, CalendarEvent, boolean][] = [
       ['made in Google Calendar', event('a', {}), true],
       ['already taking them', event('b', { signUps: true }), false],
       ['over', event('c', { end: '2026-11-03T14:00:00-06:00', start: '2026-11-03T12:00:00-06:00' }), false],
-      ['with a sign-up link', event('d', { description: 'Sign up: https://forms.gle/abc123' }), false],
+      ['with a sign-up link, which it keeps', event('d', { description: 'Sign up: https://forms.gle/abc123' }), true],
     ]
     for (const [what, e, offered] of cases) expect(canTakeSignUps(e, now), what).toBe(offered)
   })
