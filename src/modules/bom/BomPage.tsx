@@ -142,7 +142,7 @@ export default function BomPage() {
   if (!robot) {
     return (
       <>
-        <PageHead title="Bill of materials">{INTRO}{' '}{VIDEO_LINK}</PageHead>
+        <PageHead title="BOM">{INTRO}{' '}{VIDEO_LINK}</PageHead>
         {leader ? (
           <RobotForm robot={null} intro="Start the BOM by naming the robot. Then add its systems, like Intake, and the parts in each." onDone={(saved) => saved && setRobotId(saved.id)} />
         ) : (
@@ -156,7 +156,7 @@ export default function BomPage() {
 
   return (
     <>
-      <PageHead title={robot.name}>{INTRO}{' '}{VIDEO_LINK}</PageHead>
+      <PageHead title="BOM">{INTRO}{' '}{VIDEO_LINK}</PageHead>
       <div className="toolbar">
         <Pick label="View" options={['Parts', 'Dashboard']} value={view} onChange={setView} />
         {robots.length > 1 && (
