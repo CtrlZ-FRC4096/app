@@ -56,6 +56,7 @@ import {
   jobGoingText,
   readSpots,
   setJobSpots,
+  duplicateEvent,
 } from './data'
 
 beforeEach(() => {
@@ -574,15 +575,36 @@ describe('adding, changing and removing events', () => {
     expect(calendarNow().events).toEqual([])
   })
 
+  it("duplicates an event as a new one, with its roles and spots but not who signed up, and roles only when the copy takes sign-ups in the app", async () => {
+    setDemoRole('leader')
+    await addJob(outreach, { name: 'Concessions (AM)', shift: '8 AM – 12:30 PM', spots: '2' })
+    await addJob(outreach, { name: 'Moving tables', shift: '', spots: '' })
+    await signUp(outreach, DEMO_PEOPLE.morgan, jobsTable.rows()[0].id)
+    const nextYear = { ...formFromEvent(outreach), day: '2099-12-04' }
+    const copy = await duplicateEvent(outreach, nextYear)
+    if (!copy.ok) throw new Error(copy.error)
+    expect(copy.value).toMatchObject({ title: 'Outreach', signUps: true, fromApp: true })
+    expect(copy.value.id).not.toBe(outreach.id)
+    const copied = jobsTable.rows().filter((j) => j.event_id === copy.value.id)
+    expect(copied.map((j) => [j.name, j.shift, j.spots])).toEqual([['Concessions (AM)', '8 AM – 12:30 PM', 2], ['Moving tables', '', null]])
+    expect(signUpsTable.rows().filter((s) => s.event_id === copy.value.id)).toEqual([])
+    // Without sign-ups in the app, the copy gets no roles.
+    const plain = await duplicateEvent(outreach, { ...nextYear, signUps: 'No sign-ups' })
+    if (!plain.ok) throw new Error(plain.error)
+    expect(jobsTable.rows().filter((j) => j.event_id === plain.value.id)).toEqual([])
+  })
+
   it('shows Add event, Change, Remove and Edit list only to student leaders and mentors', async () => {
     await loadEvents()
     // The made-up outreach night was added from the app, and takes sign-ups in the app.
     const student = renderToString(createElement(CalendarPage))
-    for (const button of ['Add event', 'Change', 'Remove', 'Edit list']) expect(student).not.toContain(`>${button}<`)
+    for (const button of ['Add event', 'Change', 'Remove', 'Edit list', 'Duplicate']) expect(student).not.toContain(`>${button}<`)
     for (const role of ['leader', 'mentor'] as const) {
       setDemoRole(role)
       const page = renderToString(createElement(CalendarPage))
       for (const button of ['Add event', 'Change', 'Remove', 'Edit list']) expect(page.match(new RegExp(`>${button}<`, 'g'))).toHaveLength(1)
+      // Duplicate is on every event, including ones made in Google Calendar.
+      expect(page.match(/>Duplicate</g)?.length).toBeGreaterThan(1)
     }
   })
 })
