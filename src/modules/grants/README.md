@@ -17,6 +17,10 @@ students can't open it, and the database doesn't give them the rows.
 2. The mentor pastes the list into **Paste a list from Claude**. Ones
    already on the page (same link, or same funder and name) are skipped;
    the rest are added as **New**, followed up by that mentor.
+   A list made some other way, like one copied from a tracker, can give
+   each grant a `"status"`: a status's name as the page shows it
+   ("Applied", "Not chosen") or as it's stored ("rejected"), in any case.
+   One the app doesn't know isn't added, and the page says which.
 3. Student leaders and mentors can also add, edit and delete grants by hand, change a grant's
    status, and change who follows it up.
 4. Every Monday afternoon, each person who follows up a grant gets a Slack

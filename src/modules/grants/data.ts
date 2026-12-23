@@ -240,6 +240,8 @@ export async function removeGrant(id: string): Promise<Result> {
 // ---------------------------------------------------------------------------
 // Pasting Claude's list. The /find-grants skill ends with a JSON list of
 // objects with the GrantFields keys. This reads it and adds the new ones.
+// A list can also give each one a status, like "Applied" or "won", to bring
+// in a tracker kept somewhere else; without one it's New.
 
 /** The same grant: the same page, or the same funder and name. */
 export function sameGrant(a: Pick<Grant, 'title' | 'funder' | 'link'>, b: Pick<Grant, 'title' | 'funder' | 'link'>): boolean {
@@ -251,12 +253,26 @@ export function sameGrant(a: Pick<Grant, 'title' | 'funder' | 'link'>, b: Pick<G
 
 const text = (value: unknown) => (typeof value === 'string' ? value : value === null || value === undefined ? '' : String(value))
 
+/** A grant from a pasted list: its fields and its status. */
+export type PastedGrant = GrantFields & { status: Status }
+
+/**
+ * A pasted status, read as one of ours. It can be the name the page shows
+ * ("Not chosen") or the stored one ("rejected"), in any case. Nothing means
+ * New; anything else is null.
+ */
+export function readStatus(value: string): Status | null {
+  const wanted = value.trim().toLowerCase()
+  if (!wanted) return 'new'
+  return STATUSES.find((s) => s === wanted || STATUS_NAMES[s].toLowerCase() === wanted) ?? null
+}
+
 /**
  * The grants in Claude's list, checked. The JSON can be inside a ```json
  * block with words around it. Each one that can't be saved is a problem,
  * which says which and why; the rest are still read.
  */
-export function readClaudeList(pasted: string): Result<{ grants: GrantFields[]; problems: string[] }> {
+export function readClaudeList(pasted: string): Result<{ grants: PastedGrant[]; problems: string[] }> {
   const start = pasted.indexOf('[')
   const end = pasted.lastIndexOf(']')
   if (start === -1 || end < start) return fail("That doesn't look like Claude's list. Paste everything from the [ to the ] at the end of what /find-grants wrote.")
@@ -267,7 +283,7 @@ export function readClaudeList(pasted: string): Result<{ grants: GrantFields[]; 
     return fail("Part of the list is missing or changed, so it can't be read. Copy the whole list again, from [ to ].")
   }
   if (!Array.isArray(parsed)) return fail("That doesn't look like Claude's list.")
-  const grants: GrantFields[] = []
+  const grants: PastedGrant[] = []
   const problems: string[] = []
   parsed.forEach((item, index) => {
     const raw = (item ?? {}) as Record<string, unknown>
@@ -280,9 +296,12 @@ export function readClaudeList(pasted: string): Result<{ grants: GrantFields[]; 
       notes: text(raw.notes),
       checked_on: text(raw.checked_on),
     })
-    const problem = checkGrant(fields)
-    if (problem) problems.push(`Number ${index + 1} (${fields.title || 'no name'}): ${problem}`)
-    else grants.push(fields)
+    const status = readStatus(text(raw.status))
+    const problem =
+      checkGrant(fields) ??
+      (status === null ? `"${text(raw.status)}" isn't a status. Use one of: ${STATUSES.map((s) => STATUS_NAMES[s]).join(', ')}.` : null)
+    if (problem || status === null) problems.push(`Number ${index + 1} (${fields.title || 'no name'}): ${problem}`)
+    else grants.push({ ...fields, status })
   })
   return ok({ grants, problems })
 }
@@ -294,13 +313,13 @@ export interface Imported {
   problems: string[]
 }
 
-/** Add the grants in Claude's list that aren't here yet, as New, followed up by you. */
+/** Add the grants in Claude's list that aren't here yet, followed up by you: as New, or with the list's status. */
 export async function importGrants(pasted: string): Promise<Result<Imported>> {
   const read = readClaudeList(pasted)
   if (!read.ok) return read
   const { grants, problems } = read.value
   const known: Pick<Grant, 'title' | 'funder' | 'link'>[] = [...grantsTable.rows()]
-  const fresh: GrantFields[] = []
+  const fresh: PastedGrant[] = []
   for (const grant of grants) {
     if (known.some((k) => sameGrant(k, grant))) continue
     fresh.push(grant)
@@ -308,7 +327,7 @@ export async function importGrants(pasted: string): Promise<Result<Imported>> {
   }
   if (fresh.length > 0) {
     const owner = currentUser()?.id ?? null
-    const added = await grantsTable.insertMany(fresh.map((g): Fields<Grant> => ({ ...g, status: 'new', owner })))
+    const added = await grantsTable.insertMany(fresh.map((g): Fields<Grant> => ({ ...g, owner })))
     if (!added.ok) return added
   }
   return ok({ added: fresh.length, alreadyHere: grants.length - fresh.length, problems })

@@ -18,6 +18,7 @@ import {
   isAlreadySponsor,
   isDueWithin,
   readClaudeList,
+  readStatus,
   sameGrant,
   setSponsorCurrent,
   setStatus,
@@ -125,7 +126,7 @@ describe('readClaudeList', () => {
     const read = readClaudeList(pasted)
     expect(read.ok).toBe(true)
     if (!read.ok) return
-    expect(read.value.grants).toEqual([fields({ title: 'A', funder: 'F', deadline: '2027-03-01', amount: '', checked_on: null })])
+    expect(read.value.grants).toEqual([{ ...fields({ title: 'A', funder: 'F', deadline: '2027-03-01', amount: '', checked_on: null }), status: 'new' }])
     expect(read.value.problems).toEqual([expect.stringContaining('Number 2')])
   })
 
@@ -134,6 +135,22 @@ describe('readClaudeList', () => {
       const read = readClaudeList(pasted)
       expect(read.ok || read.error).toMatch(/Paste|Copy/)
     }
+  })
+})
+
+describe('readStatus', () => {
+  it('reads a status by the name the page shows or the stored one, in any case, and New when there is none', () => {
+    const cases = [
+      ['', 'new'],
+      ['  ', 'new'],
+      ['Applied', 'applied'],
+      ['won', 'won'],
+      ['Not chosen', 'rejected'],
+      ['REJECTED', 'rejected'],
+      ['looking into it', 'looking'],
+      ['Submitted', null],
+    ] as const
+    for (const [pasted, status] of cases) expect(readStatus(pasted), pasted).toBe(status)
   })
 })
 
@@ -152,6 +169,16 @@ describe('importGrants', () => {
     expect(grantsTable.rows()).toHaveLength(before + 1)
     expect(grantsTable.rows().find((g) => g.title === 'Shop Tools Grant')?.status).toBe('new')
     if (result.ok) expect(importedText(result.value)).toBe("Added 1 grant, 2 already on the list, 1 couldn't be read.")
+  })
+
+  it("adds each one with the list's status, and says which status it couldn't read", async () => {
+    const list = JSON.stringify([
+      { title: 'Won Grant', funder: 'Made-up Fund', status: 'Won' },
+      { title: 'Odd Grant', funder: 'Made-up Fund', status: 'Submitted' },
+    ])
+    const result = await importGrants(list)
+    expect(result.ok && result.value).toMatchObject({ added: 1, problems: [expect.stringContaining('"Submitted" isn\'t a status')] })
+    expect(grantsTable.rows().find((g) => g.title === 'Won Grant')?.status).toBe('won')
   })
 })
 
