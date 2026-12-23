@@ -46,6 +46,15 @@ grant; edit it there afterwards. If a sponsor with the same name is already
 listed (past ones too), the grant says "Already a sponsor" instead
 (`addSponsorFromGrant()` in `data.ts`).
 
+## Application docs
+
+Each grant can link to **our own application**: the doc with what we
+wrote, usually a Google Doc in the team's Fundraising > Essays folder. Add
+it with **Edit** ("Link to our application doc"); the grant then shows
+**Our application doc** next to its deadline. It's the `doc_link` column,
+added by `..._grants_doc_link.sql`, with the same permission rules as the
+rest of the grant.
+
 ## Active and Ideas
 
 The page has two lists. **Active** is grants someone is working on or
@@ -70,6 +79,7 @@ Looking into it: only those count for deadlines.
 | `reminders.ts` | The Monday Slack message. |
 | `supabase/migrations/..._grants.sql` | The table. |
 | `supabase/migrations/..._grants_student_leaders.sql` | Its permission rules. |
+| `supabase/migrations/..._grants_doc_link.sql` | The link to our application doc. |
 | `supabase/tests/grants.test.ts` | Tests for who can do what. |
 | `supabase/migrations/..._sponsors.sql` | The sponsors table and its permission rules. |
 | `supabase/tests/sponsors.test.ts` | Tests for who can do what with sponsors. |

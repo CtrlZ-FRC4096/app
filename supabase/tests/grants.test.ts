@@ -58,10 +58,12 @@ describe('grants', () => {
     expect(await db.as(mentor, 'select * from public.grants')).toEqual([])
   })
 
-  it('refuses a missing name, an unknown status and a link that is not a web address', async () => {
+  it('refuses a missing name, an unknown status, and a link or doc link that is not a web address', async () => {
     await expect(add(mentor, '')).rejects.toThrow('check constraint')
     await expect(add(mentor, 'Grant', 'javascript:alert(1)')).rejects.toThrow('check constraint')
     const [grant] = await add(mentor)
+    await expect(db.as(mentor, "update public.grants set doc_link = 'javascript:alert(1)' where id = $1", [grant.id])).rejects.toThrow('check constraint')
+    expect(await db.as(mentor, "update public.grants set doc_link = 'https://example.com/docs/ours' where id = $1 returning doc_link", [grant.id])).toEqual([{ doc_link: 'https://example.com/docs/ours' }])
     await expect(db.as(mentor, "update public.grants set status = 'maybe' where id = $1", [grant.id])).rejects.toThrow('check constraint')
   })
 })

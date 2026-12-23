@@ -62,6 +62,8 @@ export interface Grant extends Row {
   deadline: string | null
   /** The funder's own page about it, or ''. */
   link: string
+  /** Our own application for it, like a Google Doc in Fundraising > Essays, or ''. */
+  doc_link: string
   /** Who can apply, what it pays for, how well it fits us. */
   notes: string
   status: Status
@@ -73,10 +75,10 @@ export interface Grant extends Row {
 }
 
 /** The database allows the same: see the checks in ..._grants.sql. */
-export const LIMITS = { title: 120, funder: 120, amount: 60, link: 500, notes: 2000 }
+export const LIMITS = { title: 120, funder: 120, amount: 60, link: 500, doc_link: 500, notes: 2000 }
 
 /** What a mentor (or Claude's list) gives for one grant. */
-export type GrantFields = Pick<Grant, 'title' | 'funder' | 'amount' | 'deadline' | 'link' | 'notes' | 'checked_on'>
+export type GrantFields = Pick<Grant, 'title' | 'funder' | 'amount' | 'deadline' | 'link' | 'doc_link' | 'notes' | 'checked_on'>
 
 // ---------------------------------------------------------------------------
 // Dates. "Today" is the date on the person's own device, as on the Task board.
@@ -135,6 +137,7 @@ const EXAMPLE_GRANTS: Grant[] = [
     amount: 'Up to $5,000',
     deadline: dayFrom(day, 9),
     link: 'https://example.org/youth-stem-grant',
+    doc_link: 'https://example.com/docs/youth-stem-grant-application',
     notes: 'For 501(c)(3)s in the county running youth STEM programs. Pays for equipment and program costs, not travel. Strong fit: our FTC events and outreach count.',
     status: 'looking',
     owner: DEMO_PEOPLE.pat,
@@ -149,6 +152,7 @@ const EXAMPLE_GRANTS: Grant[] = [
     amount: '$1,000 to $2,500',
     deadline: dayFrom(day, 40),
     link: 'https://example.com/community/robotics',
+    doc_link: '',
     notes: 'For FIRST teams near their plants. Wants a demo and a logo on the robot.',
     status: 'new',
     owner: DEMO_PEOPLE.pat,
@@ -163,6 +167,7 @@ const EXAMPLE_GRANTS: Grant[] = [
     amount: '$10 per volunteer hour',
     deadline: null,
     link: 'https://example.com/giving',
+    doc_link: '',
     notes: 'Rolling. A parent who works there logs their mentoring hours and the company gives to Illini Robotics.',
     status: 'applied',
     owner: DEMO_PEOPLE.pat,
@@ -172,7 +177,7 @@ const EXAMPLE_GRANTS: Grant[] = [
   },
 ]
 
-export const grantsTable = createTable<Grant>('grants', { demo: EXAMPLE_GRANTS, sort: grantOrder })
+export const grantsTable = createTable<Grant>('grants', { demo: EXAMPLE_GRANTS, version: 2, sort: grantOrder })
 
 /** Every grant, open ones first and soonest deadline first. */
 export function useGrants(): Grant[] {
@@ -192,6 +197,7 @@ export function tidy(fields: GrantFields): GrantFields {
     amount: fields.amount.trim(),
     deadline,
     link: fields.link.trim(),
+    doc_link: fields.doc_link.trim(),
     notes: fields.notes.trim(),
     checked_on: checked,
   }
@@ -201,10 +207,11 @@ export function tidy(fields: GrantFields): GrantFields {
 export function checkGrant(fields: GrantFields): string | null {
   if (!fields.title) return 'Give it a name, like "Youth STEM Grant".'
   if (!fields.funder) return 'Say who gives the money.'
-  for (const key of ['title', 'funder', 'amount', 'link', 'notes'] as const) {
-    if (fields[key].length > LIMITS[key]) return `Keep the ${key} under ${LIMITS[key]} characters.`
+  for (const key of ['title', 'funder', 'amount', 'link', 'doc_link', 'notes'] as const) {
+    if (fields[key].length > LIMITS[key]) return `Keep the ${key === 'doc_link' ? 'doc link' : key} under ${LIMITS[key]} characters.`
   }
   if (fields.link && !/^https?:\/\/\S+$/.test(fields.link)) return 'The link should start with https://.'
+  if (fields.doc_link && !/^https?:\/\/\S+$/.test(fields.doc_link)) return 'The link to our application doc should start with https://. Copy it from the address bar.'
   if (fields.deadline && !isDay(fields.deadline)) return 'Write the deadline as a date, like 2027-02-15.'
   if (fields.checked_on && !isDay(fields.checked_on)) return 'Write the date it was checked like 2026-12-03.'
   return null
@@ -293,6 +300,7 @@ export function readClaudeList(pasted: string): Result<{ grants: PastedGrant[]; 
       amount: text(raw.amount),
       deadline: text(raw.deadline),
       link: text(raw.link),
+      doc_link: text(raw.doc_link),
       notes: text(raw.notes),
       checked_on: text(raw.checked_on),
     })

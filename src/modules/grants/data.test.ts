@@ -37,7 +37,7 @@ beforeEach(() => {
   sponsorsTable.reset()
 })
 
-const fields = (more: Partial<GrantFields> = {}): GrantFields => ({ title: 'Tools Grant', funder: 'Made-up Fund', amount: '', deadline: '', link: '', notes: '', checked_on: '', ...more })
+const fields = (more: Partial<GrantFields> = {}): GrantFields => ({ title: 'Tools Grant', funder: 'Made-up Fund', amount: '', deadline: '', link: '', doc_link: '', notes: '', checked_on: '', ...more })
 
 describe('checkGrant', () => {
   it('needs a name and a funder, a web link, and real dates', () => {
@@ -47,6 +47,8 @@ describe('checkGrant', () => {
       [{ funder: '' }, 'gives the money'],
       [{ link: 'example.org' }, 'https://'],
       [{ link: 'https://example.org/grant' }, null],
+      [{ doc_link: 'docs.google.com/document/d/abc' }, 'application doc'],
+      [{ doc_link: 'https://example.com/docs/our-application' }, null],
       [{ deadline: '2027-02-30' }, 'deadline'],
       [{ deadline: '2027-02-15' }, null],
       [{ checked_on: 'yesterday' }, 'checked'],
