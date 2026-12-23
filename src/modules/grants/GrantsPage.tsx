@@ -217,7 +217,7 @@ function PasteList() {
       <form className="panel-body stack" style={{ gap: 12 }} onSubmit={paste}>
         <p className="muted">
           To look for new grants, open Claude Code in this app's folder and type <code>/find-grants</code>. It searches the web and ends with a list.
-          Copy the list, paste it here, and the ones we don't have yet are added as New, followed up by you.
+          Copy the list, paste it here, and the ones we don't have yet are added, followed up by you. They're New unless the list gives each a <code>status</code>, like <code>"Applied"</code> or <code>"Won"</code>.
         </p>
         <label className="field">
           Claude's list
