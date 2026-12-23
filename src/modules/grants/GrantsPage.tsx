@@ -9,10 +9,12 @@ import {
   STATUSES,
   STATUS_NAMES,
   addGrant,
+  addSponsorFromGrant,
   deadlineText,
   editGrant,
   importGrants,
   importedText,
+  isAlreadySponsor,
   isDueWithin,
   removeGrant,
   setOwner,
@@ -20,6 +22,7 @@ import {
   splitGrants,
   today,
   useGrants,
+  useSponsors,
   type Grant,
   type GrantFields,
   type IdeasShown,
@@ -86,6 +89,7 @@ export default function GrantsPage() {
 function GrantList(props: { grants: Grant[]; onEdit: (grant: Grant) => void }) {
   const nameOf = useMemberNames()
   const owners = useMembers().filter((m) => m.active && isLeader(m.role))
+  const sponsors = useSponsors()
   const day = today()
 
   async function changeStatus(grant: Grant, status: Status) {
@@ -96,6 +100,11 @@ function GrantList(props: { grants: Grant[]; onEdit: (grant: Grant) => void }) {
   async function changeOwner(grant: Grant, owner: string) {
     const result = await setOwner(grant.id, owner || null)
     if (!result.ok) toast(result.error)
+  }
+
+  async function addAsSponsor(grant: Grant) {
+    const result = await addSponsorFromGrant(grant)
+    toast(result.ok ? `Added ${grant.funder} to Sponsors.` : result.error)
   }
 
   async function remove(grant: Grant) {
@@ -129,6 +138,12 @@ function GrantList(props: { grants: Grant[]; onEdit: (grant: Grant) => void }) {
               {g.owner && !owners.some((m) => m.id === g.owner) && <option value={g.owner}>{nameOf(g.owner)}</option>}
               {owners.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
             </select>
+            {g.status === 'won' &&
+              (isAlreadySponsor(g, sponsors) ? (
+                <Pill tone="plain">Already a sponsor</Pill>
+              ) : (
+                <button type="button" className="btn btn-sm" onClick={() => void addAsSponsor(g)}>Add as sponsor</button>
+              ))}
             <button type="button" className="btn btn-sm" onClick={() => props.onEdit(g)}>Edit</button>
             <button type="button" className="btn btn-sm" onClick={() => void remove(g)}>Delete</button>
           </div>

@@ -36,6 +36,12 @@ with "All, including past") instead of deleting them. Same people as
 grants: student leaders, mentors and admins. Code: the Sponsors part of
 `data.ts`, and `SponsorsPanel.tsx`.
 
+A grant set to **Won** has an **Add as sponsor** button. It adds the
+funder to Sponsors with the grant's amount and link, and a note naming the
+grant; edit it there afterwards. If a sponsor with the same name is already
+listed (past ones too), the grant says "Already a sponsor" instead
+(`addSponsorFromGrant()` in `data.ts`).
+
 ## Active and Ideas
 
 The page has two lists. **Active** is grants someone is working on or
