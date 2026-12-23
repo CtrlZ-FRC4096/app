@@ -40,12 +40,12 @@ export function grantsDigest(name: string, theirs: Grant[], day: string): string
   const parts = [`Hi ${slackEscape(name)}, here are your grants this week.`]
   if (due.length > 0) parts.push(`*Due in the next ${DIGEST_DAYS} days*`, ...list(due, day))
   if (fresh.length > 0) parts.push(`*New, not looked at yet (${fresh.length})*`, ...list(fresh, day))
-  parts.push(appLink('grants', 'Open Grants'))
+  parts.push(appLink('grants', 'Open Fundraising'))
   return parts.join('\n')
 }
 
 export const weeklyGrantsDigest: Reminder = {
-  name: 'Grants: weekly digest',
+  name: 'Fundraising: weekly grants digest',
   days: ['Mon'],
   tables: ['grants'],
   messages: ({ members, grants }, today) => {

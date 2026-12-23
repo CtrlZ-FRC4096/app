@@ -1,4 +1,8 @@
-# Grants
+# Fundraising
+
+Shown in the app as **Fundraising** (it used to be called Grants). The
+folder, the page's address (`#/grants`) and the `grants` table keep the old
+name, so links and saved data keep working.
 
 A list of grants, sponsorships and other funding the team could apply for,
 and where each one stands. **Student leaders, mentors and admins**:

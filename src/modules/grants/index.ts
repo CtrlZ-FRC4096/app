@@ -4,8 +4,8 @@ import { useGrantAttention, useGrantSummary } from './data'
 
 export const grants: ModuleDefinition = {
   id: 'grants',
-  name: 'Grants',
-  purpose: 'Grants and sponsors we could apply to, their deadlines, and who is following each up.',
+  name: 'Fundraising',
+  purpose: 'Grants, sponsors and other funding we could apply to, their deadlines, and who is following each up.',
   group: 'team',
   roles: ['leader', 'mentor', 'admin'],
   load: () => import('./GrantsPage'),

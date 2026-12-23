@@ -28,7 +28,7 @@ describe('grantsDigest', () => {
       '• <https://example.org/g|Made-up Fund: Grant 1> (Up to $5,000). Due Dec 20.',
       '*New, not looked at yet (1)*',
       '• Made-up Fund: Grant 2. No deadline.',
-      `<${APP_ADDRESS}#/grants|Open Grants>`,
+      `<${APP_ADDRESS}#/grants|Open Fundraising>`,
     ].join('\n'))
   })
 
