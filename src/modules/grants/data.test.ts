@@ -15,6 +15,7 @@ import {
   readClaudeList,
   sameGrant,
   setStatus,
+  splitGrants,
   tidy,
   type GrantFields,
 } from './data'
@@ -60,6 +61,22 @@ describe('deadlineText and isDueWithin', () => {
     expect(isDueWithin({ ...open, status: 'applied' }, 14, day)).toBe(false)
     expect(isDueWithin({ ...open, deadline: '2026-12-01' }, 14, day)).toBe(false)
     expect(isDueWithin({ ...open, deadline: null }, 14, day)).toBe(false)
+  })
+})
+
+describe('splitGrants', () => {
+  it('puts grants being worked on in Active, and the rest in Ideas', () => {
+    const grants = (['new', 'looking', 'applied', 'won', 'rejected', 'skipped'] as const).map((status) => ({ status }))
+    const statuses = (list: { status: string }[]) => list.map((g) => g.status)
+    const cases = [
+      ['new', ['looking', 'applied'], ['new']],
+      ['all', ['looking', 'applied'], ['new', 'won', 'rejected', 'skipped']],
+    ] as const
+    for (const [shown, active, ideas] of cases) {
+      const split = splitGrants(grants, shown)
+      expect(statuses(split.active), `Active, showing ${shown}`).toEqual(active)
+      expect(statuses(split.ideas), `Ideas, showing ${shown}`).toEqual(ideas)
+    }
   })
 })
 

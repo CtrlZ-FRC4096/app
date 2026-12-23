@@ -5,7 +5,6 @@ import { toast } from '../../core/toast'
 import { InView, PageHead, Panel, Pill } from '../../core/ui'
 import {
   LIMITS,
-  OPEN,
   STATUSES,
   STATUS_NAMES,
   addGrant,
@@ -17,14 +16,14 @@ import {
   removeGrant,
   setOwner,
   setStatus,
+  splitGrants,
   today,
   useGrants,
   type Grant,
   type GrantFields,
+  type IdeasShown,
   type Status,
 } from './data'
-
-type Show = 'open' | 'all'
 
 const BLANK: GrantFields = { title: '', funder: '', amount: '', deadline: '', link: '', notes: '', checked_on: '' }
 
@@ -32,12 +31,59 @@ const BLANK: GrantFields = { title: '', funder: '', amount: '', deadline: '', li
 // from data.ts. It never saves anything itself.
 export default function GrantsPage() {
   const grants = useGrants()
+  const [show, setShow] = useState<IdeasShown>('new')
+  const [editing, setEditing] = useState<Grant | 'new' | null>(null)
+  const split = splitGrants(grants, show)
+
+  return (
+    <>
+      <PageHead title="Fundraising">
+        Grants, sponsors and other funding. Active ones are being worked on or waiting to hear back; Ideas are ones we could apply to. Add one yourself, or paste a list from Claude Code's /find-grants. Whoever follows one up gets a Slack message about it each Monday.
+      </PageHead>
+
+      {editing && (
+        <InView key={editing === 'new' ? 'new' : editing.id}>
+          <GrantForm grant={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />
+        </InView>
+      )}
+
+      <Panel title="Active" aside={<span className="note">Looking into it or applied</span>}>
+        {split.active.length === 0 ? (
+          <p className="panel-body muted">Nothing active. Set a grant to Looking into it or Applied, and it moves up here.</p>
+        ) : (
+          <GrantList grants={split.active} onEdit={setEditing} />
+        )}
+      </Panel>
+
+      <Panel
+        title="Ideas"
+        aside={
+          <div className="toolbar">
+            <select className="input" aria-label="Which ideas to show" value={show} onChange={(e) => setShow(e.target.value as IdeasShown)}>
+              <option value="new">New</option>
+              <option value="all">All, including won and skipped</option>
+            </select>
+            <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>Add a grant</button>
+          </div>
+        }
+      >
+        {split.ideas.length === 0 ? (
+          <p className="panel-body muted">Nothing here. Add one, or paste a list from /find-grants below.</p>
+        ) : (
+          <GrantList grants={split.ideas} onEdit={setEditing} />
+        )}
+      </Panel>
+
+      <PasteList />
+    </>
+  )
+}
+
+/** One of the page's lists of grants, each with its status, who follows it up, and Edit and Delete. */
+function GrantList(props: { grants: Grant[]; onEdit: (grant: Grant) => void }) {
   const nameOf = useMemberNames()
   const owners = useMembers().filter((m) => m.active && isLeader(m.role))
-  const [show, setShow] = useState<Show>('open')
-  const [editing, setEditing] = useState<Grant | 'new' | null>(null)
   const day = today()
-  const shown = show === 'open' ? grants.filter((g) => OPEN.includes(g.status) || g.status === 'applied') : grants
 
   async function changeStatus(grant: Grant, status: Status) {
     const result = await setStatus(grant.id, status)
@@ -56,67 +102,36 @@ export default function GrantsPage() {
   }
 
   return (
-    <>
-      <PageHead title="Fundraising">
-        Grants, sponsors and other funding we could apply to. Add one yourself, or paste a list from Claude Code's /find-grants. Whoever follows one up gets a Slack message about it each Monday.
-      </PageHead>
-
-      <PasteList />
-
-      {editing && (
-        <InView key={editing === 'new' ? 'new' : editing.id}>
-          <GrantForm grant={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />
-        </InView>
-      )}
-
-      <Panel
-        title="Grants"
-        aside={
-          <div className="toolbar">
-            <select className="input" aria-label="Which to show" value={show} onChange={(e) => setShow(e.target.value as Show)}>
-              <option value="open">Open and applied</option>
-              <option value="all">All, including won and skipped</option>
+    <div className="row-list">
+      {props.grants.map((g) => (
+        <div key={g.id} style={{ flexWrap: 'wrap' }}>
+          <div style={{ flex: '1 1 260px', minWidth: 0, display: 'grid', gap: 4 }}>
+            <strong style={{ overflowWrap: 'anywhere' }}>
+              {g.link ? <a href={g.link} target="_blank" rel="noreferrer">{g.title}</a> : g.title}
+            </strong>
+            <span className="note">
+              {g.funder}{g.amount ? ` · ${g.amount}` : ''}{g.checked_on ? ` · checked ${g.checked_on}` : ''}
+            </span>
+            <span>
+              <Pill tone={isDueWithin(g, 3, day) ? 'crit' : isDueWithin(g, 14, day) ? 'warn' : 'plain'}>{deadlineText(g.deadline, day)}</Pill>
+            </span>
+            {g.notes && <span className="note" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{g.notes}</span>}
+          </div>
+          <div className="toolbar" style={{ flex: '1 1 260px' }}>
+            <select className="input" aria-label={`Status of ${g.title}`} value={g.status} onChange={(e) => void changeStatus(g, e.target.value as Status)}>
+              {STATUSES.map((s) => <option key={s} value={s}>{STATUS_NAMES[s]}</option>)}
             </select>
-            <button type="button" className="btn btn-primary" onClick={() => setEditing('new')}>Add a grant</button>
+            <select className="input" aria-label={`Who follows up ${g.title}`} value={g.owner ?? ''} onChange={(e) => void changeOwner(g, e.target.value)}>
+              <option value="">Nobody yet</option>
+              {g.owner && !owners.some((m) => m.id === g.owner) && <option value={g.owner}>{nameOf(g.owner)}</option>}
+              {owners.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+            <button type="button" className="btn btn-sm" onClick={() => props.onEdit(g)}>Edit</button>
+            <button type="button" className="btn btn-sm" onClick={() => void remove(g)}>Delete</button>
           </div>
-        }
-      >
-        {shown.length === 0 ? (
-          <p className="panel-body muted">Nothing here yet. Add one, or paste a list from /find-grants above.</p>
-        ) : (
-          <div className="row-list">
-            {shown.map((g) => (
-              <div key={g.id} style={{ flexWrap: 'wrap' }}>
-                <div style={{ flex: '1 1 260px', minWidth: 0, display: 'grid', gap: 4 }}>
-                  <strong style={{ overflowWrap: 'anywhere' }}>
-                    {g.link ? <a href={g.link} target="_blank" rel="noreferrer">{g.title}</a> : g.title}
-                  </strong>
-                  <span className="note">
-                    {g.funder}{g.amount ? ` · ${g.amount}` : ''}{g.checked_on ? ` · checked ${g.checked_on}` : ''}
-                  </span>
-                  <span>
-                    <Pill tone={isDueWithin(g, 3, day) ? 'crit' : isDueWithin(g, 14, day) ? 'warn' : 'plain'}>{deadlineText(g.deadline, day)}</Pill>
-                  </span>
-                  {g.notes && <span className="note" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{g.notes}</span>}
-                </div>
-                <div className="toolbar" style={{ flex: '1 1 260px' }}>
-                  <select className="input" aria-label={`Status of ${g.title}`} value={g.status} onChange={(e) => void changeStatus(g, e.target.value as Status)}>
-                    {STATUSES.map((s) => <option key={s} value={s}>{STATUS_NAMES[s]}</option>)}
-                  </select>
-                  <select className="input" aria-label={`Who follows up ${g.title}`} value={g.owner ?? ''} onChange={(e) => void changeOwner(g, e.target.value)}>
-                    <option value="">Nobody yet</option>
-                    {g.owner && !owners.some((m) => m.id === g.owner) && <option value={g.owner}>{nameOf(g.owner)}</option>}
-                    {owners.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </select>
-                  <button type="button" className="btn btn-sm" onClick={() => setEditing(g)}>Edit</button>
-                  <button type="button" className="btn btn-sm" onClick={() => void remove(g)}>Delete</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
-    </>
+        </div>
+      ))}
+    </div>
   )
 }
 

@@ -27,6 +27,14 @@ students can't open it, and the database doesn't give them the rows.
 Nothing here calls Claude or any other paid service: the search is done by
 a person in Claude Code, and the Slack message uses the team's existing bot.
 
+## Active and Ideas
+
+The page has two lists. **Active** is grants someone is working on or
+waiting to hear back about: Looking into it or Applied. **Ideas** is the
+rest: only New ones at first, or everything else, won and skipped included
+(`splitGrants()` in `data.ts`). Changing a grant's status moves it between
+them. Paste a list from Claude is at the bottom.
+
 ## Statuses
 
 New → Looking into it → Applied → Won or Not chosen. **Skipped** keeps a
