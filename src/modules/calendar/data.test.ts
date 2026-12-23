@@ -7,6 +7,7 @@ import { renderToString } from 'react-dom/server'
 import { addCalendarEvent, resetDemoCalendar, type CalendarEvent } from '../../core/calendar'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
+import { parseRoute } from '../../core/router'
 import CalendarPage from './CalendarPage'
 import {
   addEvent,
@@ -57,6 +58,8 @@ import {
   readSpots,
   setJobSpots,
   duplicateEvent,
+  eventLink,
+  linkedEventId,
 } from './data'
 
 beforeEach(() => {
@@ -456,6 +459,28 @@ async function pageWith(events: CalendarEvent[]): Promise<string> {
   vi.resetModules()
   return page
 }
+
+describe('event links', () => {
+  it("makes a link that opens the calendar at one event, and finds the event in a page's address", () => {
+    const link = eventLink({ id: 'abc_123-x' }, 'https://app.team4096.org/')
+    expect(link).toBe('https://app.team4096.org/#/calendar/event/abc_123-x')
+    // [address after #, the event it points at]
+    const routes: [string, string | null][] = [
+      [link.slice(link.indexOf('#')), 'abc_123-x'],
+      ['#/calendar', null],
+      ['#/calendar/event', null],
+      ['#/inventory/event/abc', null],
+    ]
+    for (const [hash, id] of routes) expect(linkedEventId(parseRoute(hash)), hash).toBe(id)
+  })
+
+  it('shows Copy link on events that take sign-ups, in the app or by link, and not on the rest', async () => {
+    await loadEvents()
+    const page = renderToString(createElement(CalendarPage))
+    // The made-up outreach night (in the app) and competition (a link); not the build sessions.
+    expect(page.match(/>Copy link</g)).toHaveLength(2)
+  })
+})
 
 describe('chicagoTime and chicagoClock', () => {
   it('turn a day and clock time in Chicago into a time and back, in winter and summer', () => {

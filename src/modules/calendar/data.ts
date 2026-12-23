@@ -45,6 +45,7 @@ import { DEMO_PEOPLE } from '../../core/demo'
 import type { Member } from '../../core/members'
 import type { Notice } from '../../core/registry'
 import { currentUser, isLeader, type User } from '../../core/session'
+import { href, type Route } from '../../core/router'
 import { createStore, useStore } from '../../core/store'
 import { createTable, fail, ok, type Fields, type Result, type Row } from '../../core/table'
 
@@ -879,6 +880,20 @@ export async function removeJob(job: Job): Promise<Result> {
     if (!cleared.ok) return cleared
   }
   return jobsTable.remove(job.id)
+}
+
+/**
+ * The link to one event, for slides, Slack or an email: it opens the
+ * Calendar at that event. Like
+ * https://app.team4096.org/#/calendar/event/abc123. People sign in first.
+ */
+export function eventLink(event: Pick<CalendarEvent, 'id'>, page = typeof location === 'undefined' ? '' : location.origin + location.pathname): string {
+  return page + href('calendar', 'event', event.id)
+}
+
+/** The event an eventLink() points at, from the page's address, or null. */
+export function linkedEventId(route: Route): string | null {
+  return route.id === 'calendar' && route.rest[0] === 'event' && route.rest[1] ? route.rest[1] : null
 }
 
 /** The home page tile's status: the next event, and whether it has a sign-up. */

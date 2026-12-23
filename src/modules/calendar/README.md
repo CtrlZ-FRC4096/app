@@ -19,6 +19,13 @@ Calendar: change those in Google Calendar. It can turn sign-ups on for
 them, though (below). If saving doesn't work, the form stays open and says
 why above its buttons, until you save again.
 
+**Links to an event.** Every event that takes sign-ups, in the app or by
+link, has **Copy link**, for slides, Slack or an email. The link, like
+`https://app.team4096.org/#/calendar/event/abc123` (`eventLink()` in
+`data.ts`), opens the Calendar scrolled to that event, with a blue outline,
+after signing in. If it's in the past or later events, those show too.
+If the event is gone, the page says so and shows the rest of the calendar.
+
 **Duplicating events.** Student leaders and mentors see **Duplicate** on
 every event, including past ones and ones made in Google Calendar. It
 opens the Add event form at the top of the page, filled in from that event:
