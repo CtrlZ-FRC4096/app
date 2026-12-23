@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { canChangeEvent, canSetSignUps, EVENT_LIMITS, type CalendarEvent } from '../../core/calendar'
 import { plural } from '../../core/format'
 import { useMemberNames, useMembers } from '../../core/members'
+import { navigate, useRoute } from '../../core/router'
 import { isLeader, useSession, type User } from '../../core/session'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
@@ -23,6 +24,7 @@ import {
   cancelSignUp,
   changeEvent,
   duplicateEvent,
+  eventLink,
   eventsByDay,
   formFromEvent,
   hasEnded,
@@ -30,6 +32,7 @@ import {
   jobGoingText,
   jobText,
   jobsFor,
+  linkedEventId,
   loadEvents,
   notSignedUp,
   pastByDay,
@@ -75,7 +78,27 @@ export default function CalendarPage() {
   const [showPast, setShowPast] = useState(false)
   const { soon, later } = splitList(eventsByDay(events))
   const past = pastByDay(events)
-  const days = [...(showPast ? past : []), ...soon, ...(showLater ? later : [])]
+  // An event's link (Copy link) opens the page at it, showing the past or later events if it's there.
+  const linked = linkedEventId(useRoute())
+  const has = (list: typeof past) => linked !== null && list.some((d) => d.events.some((e) => e.id === linked))
+  const pastShown = showPast || has(past)
+  const laterShown = showLater || has(later)
+  const linkedFound = has(past) || has(soon) || has(later)
+  const days = [...(pastShown ? past : []), ...soon, ...(laterShown ? later : [])]
+
+  // Wait a frame before scrolling: the app scrolls every page to the top when it opens
+  // (src/App.tsx), just after this runs. This returns a cleanup on purpose, to cancel the wait.
+  useEffect(() => {
+    if (!linkedFound || !linked) return
+    const frame = requestAnimationFrame(() => goToEvent(linked))
+    return () => cancelAnimationFrame(frame)
+  }, [linked, linkedFound])
+
+  // Hiding the past or later events forgets the link, so they stay hidden.
+  function toggleList(set: (shown: boolean) => void, shown: boolean) {
+    if (linked) navigate('calendar')
+    set(!shown)
+  }
 
   // Tapping a day in the month that's in the past, or past the first few weeks, shows those days first, so there's a day to go to.
   function pickDay(day: string) {
@@ -118,6 +141,11 @@ export default function CalendarPage() {
           </Panel>
         </InView>
       )}
+      {linked && loadedAt && !linkedFound && (
+        <Callout title="Couldn't find that event">
+          <span>It may have been removed, or be more than a year away. Here's the rest of the team calendar.</span>
+        </Callout>
+      )}
       {error && (
         <Callout title="Couldn't load the team calendar">
           <span>
@@ -129,8 +157,8 @@ export default function CalendarPage() {
       <MonthView events={events} loadedAt={loadedAt} onPickDay={pickDay} />
       {past.length > 0 && (
         <div className="toolbar">
-          <button type="button" className="btn" style={TAP} onClick={() => setShowPast((shown) => !shown)}>
-            {showPast ? 'Hide past events' : `Show past events (${plural(past.length, 'day', 'days')})`}
+          <button type="button" className="btn" style={TAP} onClick={() => toggleList(setShowPast, pastShown)}>
+            {pastShown ? 'Hide past events' : `Show past events (${plural(past.length, 'day', 'days')})`}
           </button>
         </div>
       )}
@@ -168,6 +196,7 @@ export default function CalendarPage() {
                     jobs={jobsFor(jobs, event)}
                     onChange={() => setChanging(event.id)}
                     onDuplicate={() => setAdding({ from: event })}
+                    linked={event.id === linked}
                   />
                 ),
               )}
@@ -177,8 +206,8 @@ export default function CalendarPage() {
       )}
       {later.length > 0 && (
         <div className="toolbar">
-          <button type="button" className="btn" style={TAP} onClick={() => setShowLater((shown) => !shown)}>
-            {showLater ? `Show only the next ${LIST_WEEKS} weeks` : `Show later events (${plural(later.length, 'more day', 'more days')})`}
+          <button type="button" className="btn" style={TAP} onClick={() => toggleList(setShowLater, laterShown)}>
+            {laterShown ? `Show only the next ${LIST_WEEKS} weeks` : `Show later events (${plural(later.length, 'more day', 'more days')})`}
           </button>
         </div>
       )}
@@ -194,6 +223,17 @@ const dayId = (day: string) => `calendar-day-${day}`
  * a #link: the part of the address after # says which page is open
  * (src/core/router.ts), so a #link would leave the page.
  */
+/** The id of an event's row, for its link to go to. */
+const eventId = (id: string) => `calendar-event-${id}`
+
+/** Scroll to an event, for its link (Copy link). By id, like goToDay(). */
+function goToEvent(id: string) {
+  const row = document.getElementById(eventId(id))
+  if (!row) return
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  row.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+}
+
 function goToDay(day: string) {
   const heading = document.getElementById(dayId(day))
   if (!heading) return
@@ -205,7 +245,7 @@ function goToDay(day: string) {
 }
 
 /** One event: when and where, who's going, and its buttons. */
-function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; jobs: Job[]; onChange: () => void; onDuplicate: () => void }) {
+function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; jobs: Job[]; onChange: () => void; onDuplicate: () => void; linked: boolean }) {
   const { event, user, jobs } = props
   const nameOf = useMemberNames()
   const [busy, setBusy] = useState(false)
@@ -255,7 +295,11 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
 
   return (
     // flexWrap lets the buttons move under the event on a narrow phone, instead of squeezing it.
-    <div style={{ flexWrap: 'wrap' }}>
+    // The id lets the event's link scroll here. The linked event gets a blue outline, so it's easy to spot.
+    <div
+      id={eventId(event.id)}
+      style={{ flexWrap: 'wrap', scrollMarginTop: 160, ...(props.linked ? { outline: '2px solid var(--blue)', outlineOffset: -2, borderRadius: 8 } : {}) }}
+    >
       <span style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 14rem' }}>
         <strong>{event.title}</strong>
         <br />
@@ -317,6 +361,12 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
             Stop sign-ups
           </button>
         )}
+        {/* For slides, Slack or an email: a link that opens the calendar at this event. */}
+        {(event.signUps || links.length > 0) && (
+          <button type="button" className="btn btn-sm" style={TAP} onClick={() => void copyLink(event)}>
+            Copy link
+          </button>
+        )}
         {event.url && (
           <a className="btn btn-sm" href={event.url} target="_blank" rel="noreferrer">
             Open
@@ -355,6 +405,16 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
         ))}
     </div>
   )
+}
+
+/** Copy an event's link, to paste in slides, Slack or an email. */
+async function copyLink(event: CalendarEvent) {
+  try {
+    await navigator.clipboard.writeText(eventLink(event))
+    toast('Link copied. It opens the team calendar at this event, after signing in.')
+  } catch {
+    toast(`Couldn't copy the link. Check the browser is allowed to use the clipboard, or copy this: ${eventLink(event)}`)
+  }
 }
 
 /** An event's jobs, each with who's doing it and a Sign up button. */
