@@ -9,6 +9,9 @@ import { QuietBoundary } from '../ErrorBoundary'
 
 const ADD_MODULE_DOC = 'https://github.com/CtrlZ-FRC4096/app/blob/main/docs/adding-a-module.md'
 
+/** A 2-minute video tour of the app: signing in, the home page, menus, attendance, tasks, parts, scouting and more. */
+export const TOUR_VIDEO = 'https://drive.google.com/file/d/1d_OARX3OTwFt4dblxDv6j-k1v-RKpTUX/view?usp=sharing'
+
 export function Home() {
   const { name, role } = useSession()
   const theme = useTheme()
@@ -18,7 +21,12 @@ export function Home() {
 
   return (
     <>
-      <PageHead title={`Hi ${name.split(' ')[0]}`} />
+      <PageHead title={`Hi ${name.split(' ')[0]}`}>
+        New to the app?{' '}
+        <a href={TOUR_VIDEO} target="_blank" rel="noopener" style={{ display: 'inline-block', padding: '10px 0' }}>
+          Watch the 2-minute tour ↗
+        </a>
+      </PageHead>
 
       <Panel title="Needs attention" aside={<span className="note">Pulled from every module</span>}>
         {/* Each module adds its own lines. If none do, the list is empty and the note below shows instead. */}
