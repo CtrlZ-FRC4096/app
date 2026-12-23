@@ -9,6 +9,7 @@
  */
 import type { Design } from '../engine/design.ts'
 import { GAMES } from '../engine/games.ts'
+import { ground } from '../engine/drivetrain.ts'
 import { FREE, Match, NO_INPUT, STEP, wrap, type Input } from '../engine/match.ts'
 import type { GamePack } from '../engine/pack.ts'
 import { SNAPSHOT_RATE, readSnapshot, type ClientMessage, type MatchRobot, type Player, type RobotState, type ServerMessage, type Snapshot } from '../engine/protocol.ts'
@@ -30,7 +31,7 @@ export interface Hud {
   score: { total: number; pieces: number; climb: number }[]
   status: { live: boolean; text: string }[]
   robots: { driver: string; alliance: number; scored: number; mine: boolean }[]
-  mine: { held: number; capacity: number; note: string } | null
+  mine: { held: number; capacity: number; note: string; volts: number } | null
   /** Thousandths of a second for a press to reach the server and come back. */
   delay: number | null
 }
@@ -167,7 +168,7 @@ export class Session {
       this.pieces = new Float32Array(pack.pieceCount * 3).fill(-1)
       this.fromPieces = this.pieces.slice()
       this.toPieces = this.pieces.slice()
-      this.poses = message.robots.map((_, k) => ({ x: this.match!.robots[k].x, y: this.match!.robots[k].y, z: 0, heading: this.match!.robots[k].heading, turret: 0, intake: 0, held: 0, climbed: 0, rolled: 0 }))
+      this.poses = message.robots.map((_, k) => ({ x: this.match!.robots[k].x, y: this.match!.robots[k].y, z: 0, heading: this.match!.robots[k].heading, turret: 0, intake: 0, held: 0, climbed: 0, noseUp: 0, leftUp: 0, steer: [0, 0, 0, 0] }))
       this.firing = message.robots.map(() => false)
       this.from = this.to = []
       this.pending = []
@@ -212,8 +213,7 @@ export class Session {
       this.pending = this.pending.filter((p) => p.n > state.ack)
       for (const p of this.pending) {
         r.input = p.input
-        m.control(r, STEP)
-        m.drive(r, STEP)
+        m.predict(r)
       }
       // Slide to the right place instead of jumping, unless it's far off.
       if (Math.hypot(before.x - r.x, before.y - r.y) < 0.8) {
@@ -244,8 +244,7 @@ export class Session {
         this.owed -= STEP
         this.n++
         me.input = input
-        m.control(me, STEP)
-        m.drive(me, STEP)
+        m.predict(me)
         this.pending.push({ n: this.n, input, at: now })
         if (this.pending.length > 90) this.pending.shift()
         if (this.n % 2 === 0) this.send({ t: 'input', n: this.n, input })
@@ -256,8 +255,6 @@ export class Session {
     this.to.forEach((b, k) => {
       const a = this.from[k]
       const p = this.poses[k]
-      const x = p.x
-      const y = p.y
       if (k === this.mine && this.driving()) {
         const fade = Math.exp(-dt * 12)
         this.offX *= fade
@@ -277,7 +274,12 @@ export class Session {
       p.intake = mix(a.intake, b.intake)
       p.climbed = mix(a.climbed, b.climbed)
       p.held = b.held
-      p.rolled += (p.x - x) * Math.cos(p.heading) + (p.y - y) * Math.sin(p.heading)
+      // Lean with the bump, smoothly.
+      const under = ground(m.pack, { x: p.x, y: p.y, heading: p.heading, wheels: m.robots[k].wheels })
+      const ease = Math.min(1, dt * 18)
+      p.noseUp += (under.noseUp - p.noseUp) * ease
+      p.leftUp += (under.leftUp - p.leftUp) * ease
+      p.steer = k === this.mine && this.driving() ? me.steer : b.steer
       this.firing[k] = b.firing
     })
     const g = Math.min(1, f)
@@ -298,7 +300,7 @@ export class Session {
       score: m.score.map((s) => ({ total: s.pieces + s.climb, pieces: s.pieces, climb: s.climb })),
       status: ([0, 1] as const).map((a) => m.pack.status(m, a)),
       robots: this.lineup.map((r, k) => ({ driver: r.driver, alliance: r.alliance, scored: this.to[k]?.scored ?? 0, mine: k === this.mine })),
-      mine: me ? { held: me.held, capacity: this.lineup[this.mine].design.capacity, note: me.note } : null,
+      mine: me ? { held: me.held, capacity: this.lineup[this.mine].design.capacity, note: me.note, volts: me.volts } : null,
       delay: this.online ? this.delay : null,
     }
   }

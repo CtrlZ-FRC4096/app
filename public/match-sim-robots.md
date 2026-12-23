@@ -17,10 +17,10 @@ team could reach, and explain the trade-offs briefly.
 | role | Score, Feed, Stay home, Defend | Optional: what a bot does with it. Feed throws fuel home from the middle |
 | length, width | 15 to 40 in | Frame without bumpers. 2 x (length + width) is at most 110 |
 | height | 8 to 30 in | Under 22.25 fits the trench. Lower also holds less fuel |
-| weight | 40 to 115 lb | Without bumpers and battery. Heavier wins pushing |
+| weight | 40 to 115 lb | Without bumpers and battery. Heavier grips better and wins pushing |
 | color | "#rrggbb" | Rollers and accents |
 | speed | 1 to 5.5 m/s | |
-| accel | 2 to 12 m/s² | 8 to 10 is typical |
+| accel | 2 to 12 m/s² | With an empty hopper: a full one is slower. 8 to 10 is typical. Above about 11 the wheels only slip, and the battery sags more |
 | turnSpeed | 120 to 720 degrees/s | Optional, 315 |
 | bump | true or false | Can drive over the bump |
 | intake.sides | front, both | |
@@ -37,7 +37,7 @@ team could reach, and explain the trade-offs briefly.
 | shooter.perSecond | 1 to 30 | Fuel a second |
 | shooter.minRange, maxRange | 0.5 to 5, 2 to 12 m | From the middle of the hub |
 | shooter.spread | 0.3 to 6 degrees | About 1 is good, 3 is loose |
-| shooter.spinUp | 0 to 3 s | Optional, 0: 0.3 to 0.5 is realistic |
+| shooter.spinUp | 0 to 3 s | Optional, 0: 0.3 to 0.5 is realistic. Each shot slows the wheel, so above about 0.8 it can't keep up with fast feeding |
 | shooter.moving | true or false | Optional, true: can shoot while driving |
 | shooter.turrets | 1 or 2 | Optional, 1 |
 | shooter.turretSpeed | 60 to 1000 degrees/s | Optional, 400 |

@@ -4,32 +4,24 @@
  * from the game pack (pack.ts). It doesn't draw anything either, so the same
  * code runs on the match server and in the browser.
  */
+import { FIXED, hit, overlap } from './contact.ts'
 import { frameFuel, heightWith, needsFront, type Design } from './design.ts'
+import { FULL_VOLTS, PIECE_MASS, ground, inertiaOf, massOf, pushWheels, wheelSpots } from './drivetrain.ts'
 import type { Alliance, GamePack, Shot } from './pack.ts'
+import { G, INCH, STEP, clamp, wrap } from './units.ts'
 
-/** Seconds in a step. The match always moves in steps of exactly this. */
-export const STEP = 1 / 60
-export const INCH = 0.0254
-const G = 9.81
+export { INCH, STEP, clamp, wrap }
 const DRAG = 0.023
+/** Robots move in shorter steps than everything else, so that pushing one that's holding still works out right. */
+const MOVES = 3
 /** Bumpers stick out this far from the frame. */
 export const BUMPER = 3.3 * INCH
-// How grippy and bouncy bumpers are, from maple-sim (MIT license, Team 5516
-// "Iron Maple"): https://github.com/Shenzhen-Robotics-Alliance/maple-sim
-const BUMPER_GRIP = 0.65
-const BUMPER_BOUNCE = 0.08
 /** How high the shooter lets go, compared with the robot's height. */
 const RELEASE = 0.92
-/** Pounds: one piece, and the battery and bumpers, which the weight limit leaves out. */
-const PIECE_WEIGHT = 0.47
-const EXTRA_WEIGHT = 35
+/** The share of its speed a shooter wheel loses to each piece, and the speed it has to be back up to for the next. */
+const SHOT_COST = 0.03
+const SHOT_READY = 0.97
 const DEGREE = Math.PI / 180
-
-export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
-export const wrap = (a: number) => {
-  const turns = (a + Math.PI) % (2 * Math.PI)
-  return turns < 0 ? turns + Math.PI : turns - Math.PI
-}
 
 /** What a driver is asking for. x and y are along the field, -1 to 1. */
 export interface Input {
@@ -96,7 +88,16 @@ export interface Robot {
   heading: number
   vx: number
   vy: number
+  /** Going up or down, like off the top of a bump. */
+  vz: number
   spin: number
+  /** The speed its driver is asking the wheels for. */
+  want: { vx: number; vy: number; spin: number }
+  /** Where the wheels are, and the way each one faces. See drivetrain.ts. */
+  wheels: [number, number][]
+  steer: number[]
+  /** The battery, right now. */
+  volts: number
   /** Half the size, bumpers included. */
   hl: number
   hw: number
@@ -226,10 +227,12 @@ export class Match {
       if (this.over || phase === 'pause') r.input = NO_INPUT
       else if (r.bot) this.pack.bot(this, r, dt)
       this.control(r, dt)
-      this.drive(r, dt)
-      this.handle(r, dt)
     }
-    this.bumpRobots()
+    for (let k = 0; k < MOVES; k++) {
+      for (const r of this.robots) this.drive(r, dt / MOVES)
+      this.bumpRobots()
+    }
+    for (const r of this.robots) this.handle(r, dt)
     this.pack.step(this, dt)
     this.movePieces(dt)
     for (const a of [0, 1] as const) {
@@ -237,8 +240,14 @@ export class Match {
     }
   }
 
+  /** Moves one robot on by a step, as if nothing else were on the field. The page uses it to show your own robot without waiting for the server. */
+  predict(r: Robot) {
+    this.control(r, STEP)
+    for (let k = 0; k < MOVES; k++) this.drive(r, STEP / MOVES)
+  }
+
   /** Works out how fast the robot should be going, from its driver's input. */
-  control(r: Robot, dt: number) {
+  private control(r: Robot, dt: number) {
     const input = r.input
     r.note = ''
     // Climbing: hold to go up, let go and drive to come down.
@@ -249,7 +258,7 @@ export class Match {
       else r.climbed = Math.min(1, r.climbed + dt / r.design.climb.seconds)
     } else if (r.climbed > 0 && !this.over && Math.hypot(input.x, input.y) > 0.3) r.climbed = Math.max(0, r.climbed - (2 * dt) / r.design.climb.seconds)
     if (r.climbed > 0) {
-      r.vx = r.vy = r.spin = 0
+      r.vx = r.vy = r.vz = r.spin = 0
       if (spot) {
         const k = Math.min(1, dt * 4)
         r.x += (spot.x - r.x) * k
@@ -258,26 +267,9 @@ export class Match {
       }
       return
     }
-    // A full hopper is heavy, so it's slower to speed up.
-    const empty = r.design.weight + EXTRA_WEIGHT
-    const load = empty / (empty + r.held * PIECE_WEIGHT)
-    const slope = r.z > 0.02 ? 0.65 : 1
     const n = Math.max(1, Math.hypot(input.x, input.y))
-    const top = r.design.speed * slope
-    let dx = (input.x / n) * top - r.vx
-    let dy = (input.y / n) * top - r.vy
-    // Motors push less the faster they turn, so the last bit of speed comes slowly. Slowing down doesn't.
-    const speed = Math.hypot(r.vx, r.vy)
-    const faster = dx * r.vx + dy * r.vy > 0
-    const push = faster ? clamp((1.06 - speed / r.design.speed) * 2.5, 0.15, 1) : 1
-    const most = r.design.accel * load * slope * push * dt
-    const d = Math.hypot(dx, dy)
-    if (d > most) {
-      dx *= most / d
-      dy *= most / d
-    }
-    r.vx += dx
-    r.vy += dy
+    r.want.vx = (input.x / n) * r.design.speed
+    r.want.vy = (input.y / n) * r.design.speed
     const fastest = r.design.turnSpeed * DEGREE
     let turn = clamp(input.turn, -1, 1) * fastest
     // Holding shoot turns a fixed shooter toward its target.
@@ -285,14 +277,22 @@ export class Match {
       const shot = this.solve(r)
       if (shot) turn = clamp(wrap(shot.heading - r.heading - (r.design.shooter.faces === 'back' ? Math.PI : 0)) * 10, -1.27 * fastest, 1.27 * fastest)
     }
-    r.spin += clamp(turn - r.spin, -34 * dt, 34 * dt)
+    r.want.spin = turn
   }
 
-  /** Moves the robot and stops it at walls and field parts. */
-  drive(r: Robot, dt: number) {
+  /** Pushes the robot with its wheels, moves it, and stops it at walls and field parts. */
+  private drive(r: Robot, dt: number) {
     if (r.climbed > 0) {
       r.z += (r.climbed * climbHeight(r.design.climb.level) - r.z) * Math.min(1, dt * 8)
       return
+    }
+    const under = ground(this.pack, r)
+    const touching = r.z < under.height + 0.005
+    pushWheels(r, dt, touching)
+    if (touching) {
+      // On a slope, some of its weight pulls it back down.
+      r.vx -= G * under.upX * dt
+      r.vy -= G * under.upY * dt
     }
     r.x += r.vx * dt
     r.y += r.vy * dt
@@ -300,44 +300,46 @@ export class Match {
     const tall = heightWith(r.design, r.held) * INCH
     for (const s of this.pack.solids) {
       if (!s.robots || s.z0 >= tall) continue
-      const push = overlap(r.x, r.y, r.hl, r.hw, r.heading, (s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, (s.x1 - s.x0) / 2, (s.y1 - s.y0) / 2, 0)
-      if (!push) continue
-      r.x += push.x * push.d
-      r.y += push.y * push.d
-      stop(r, push.x, push.y)
+      if (!this.block(r, s.x0, s.x1, s.y0, s.y1)) continue
       if (s.z0 > 0 && Math.hypot(r.input.x, r.input.y) > 0.4) r.note = r.design.height * INCH <= s.z0 ? 'Too tall for the trench with the hopper up. Use the bump' : 'Too tall for the trench. Use the bump'
     }
-    const c = Math.abs(Math.cos(r.heading))
-    const s = Math.abs(Math.sin(r.heading))
-    const ex = r.hl * c + r.hw * s
-    const ey = r.hl * s + r.hw * c
-    if (r.x < ex) {
-      r.x = ex
-      stop(r, 1, 0)
-    }
-    if (r.x > this.pack.length - ex) {
-      r.x = this.pack.length - ex
-      stop(r, -1, 0)
-    }
-    if (r.y < ey) {
-      r.y = ey
-      stop(r, 0, 1)
-    }
-    if (r.y > this.pack.width - ey) {
-      r.y = this.pack.width - ey
-      stop(r, 0, -1)
-    }
+    // The walls are blocks too, thick enough that nothing gets through.
+    const { length: L, width: W } = this.pack
+    this.block(r, -2, 0, -W, 2 * W)
+    this.block(r, L, L + 2, -W, 2 * W)
+    this.block(r, -L, 2 * L, -2, 0)
+    this.block(r, -L, 2 * L, W, W + 2)
     const floor = this.pack.floor(r.x, r.y)
     if (floor > 0.02 && !r.design.bump) {
       // Can't climb the bump: slide back down it.
       const e = 0.02
       const gx = this.pack.floor(r.x + e, r.y) - this.pack.floor(r.x - e, r.y)
       const down = gx > 0 ? -1 : 1
-      r.x += down * 0.02
-      stop(r, down, 0)
+      r.x += down * 1.2 * dt
+      if (r.vx * down < 0) r.vx = 0
       r.note = "This robot can't cross the bump. Use the trench"
     }
-    r.z += (floor - r.z) * Math.min(1, dt * 20)
+    // Up the slope with the floor, or off the top of it and back down.
+    const now = ground(this.pack, r)
+    r.vz -= G * dt
+    r.z += r.vz * dt
+    if (r.z <= now.height) {
+      r.z = now.height
+      r.vz = Math.max(r.vz, now.upX * r.vx + now.upY * r.vy)
+    }
+  }
+
+  /** Stops the robot at something that can't move. True if they touched. */
+  private block(r: Robot, x0: number, x1: number, y0: number, y1: number): boolean {
+    const reach = r.hl + r.hw
+    if (r.x < x0 - reach || r.x > x1 + reach || r.y < y0 - reach || r.y > y1 + reach) return false
+    const block = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, hl: (x1 - x0) / 2, hw: (y1 - y0) / 2, heading: 0, vx: 0, vy: 0, spin: 0 }
+    const push = overlap(r, block)
+    if (!push) return false
+    r.x += push.x * push.d
+    r.y += push.y * push.d
+    hit(r, { mass: massOf(r), inertia: inertiaOf(r) }, block, FIXED, push)
+    return true
   }
 
   /** What the robot would shoot at, which way to face, and how hard to throw. */
@@ -386,7 +388,8 @@ export class Match {
     }
     const { spinUp } = r.design.shooter
     const spinning = r.input.shoot && r.held > 0 && r.climbed === 0
-    r.spun = spinUp === 0 ? 1 : clamp(r.spun + (spinning ? dt : -dt / 2) / spinUp, 0, 1)
+    // Quick at first and slower near the top, so it gets back from each shot slower than it started.
+    r.spun = spinUp === 0 ? 1 : clamp(r.spun + ((spinning ? (1.15 - r.spun) * 2.04 : -0.5) * dt) / spinUp, 0, 1)
     r.firing = false
     if (!r.input.shoot || this.over || r.climbed > 0) return
     if (r.held === 0) {
@@ -412,14 +415,16 @@ export class Match {
       const facing = turret ? r.heading + r.turret : r.heading + back
       const error = Math.abs(wrap(shot.heading - facing))
       if (error > (shot.scores ? 0.05 + 0.06 / Math.max(1, shot.distance) : 0.15) || r.z > 0.03) return
-      if (r.spun < 1) {
+      if (r.spun < SHOT_READY - SHOT_COST - 0.001) {
         r.note = 'Speeding up the shooter'
         return
       }
       r.firing = true
-      while (r.shotReady >= 1 && r.held > 0) {
+      while (r.shotReady >= 1 && r.held > 0 && r.spun >= SHOT_READY) {
         r.shotReady -= 1
         this.shoot(r, shot, facing)
+        // Each piece slows the wheel. One that's slow to recover can't shoot as fast as it feeds.
+        if (spinUp > 0) r.spun -= SHOT_COST
       }
     }
   }
@@ -435,8 +440,10 @@ export class Match {
     const wobble = () => ((this.between(-1, 1) + this.between(-1, 1)) / 2) * r.design.shooter.spread * (Math.PI / 180) * 1.6
     const heading = facing + wobble()
     const lift = shot.lift + wobble() * 0.6
+    // A wheel that hasn't quite recovered throws a little short.
+    const fade = r.design.shooter.spinUp > 0 ? Math.min(1, r.spun + (1 - SHOT_READY) / 2) : 1
     // Beyond its range a pass still goes, just not as far.
-    const speed = Math.min(shot.speed, throwAt(r.design.shooter.maxRange, 0.5, 0.1).speed * (shot.scores ? 2 : 1)) * (1 + wobble() * 0.6)
+    const speed = Math.min(shot.speed, throwAt(r.design.shooter.maxRange, 0.5, 0.1).speed * (shot.scores ? 2 : 1)) * (1 + wobble() * 0.6) * fade
     this.place(
       i,
       r.x - Math.sin(facing) * off,
@@ -450,32 +457,24 @@ export class Match {
     this.grace[i] = 0.5
   }
 
-  /** Robots push each other apart and share their speed. The heavier one moves less. */
+  /** Robots push each other apart, and trade speed and spin. The heavier one moves less. */
   private bumpRobots() {
     for (let a = 0; a < this.robots.length; a++) {
       for (let b = a + 1; b < this.robots.length; b++) {
         const p = this.robots[a]
         const o = this.robots[b]
         if (Math.hypot(p.x - o.x, p.y - o.y) > 1.6) continue
-        const push = overlap(p.x, p.y, p.hl, p.hw, p.heading, o.x, o.y, o.hl, o.hw, o.heading)
+        const push = overlap(p, o)
         if (!push) continue
-        const share = p.climbed > 0 ? 0 : o.climbed > 0 ? 1 : o.design.weight / (p.design.weight + o.design.weight)
+        // A robot on the tower holds on.
+        const wp = p.climbed > 0 ? FIXED : { mass: massOf(p), inertia: inertiaOf(p) }
+        const wo = o.climbed > 0 ? FIXED : { mass: massOf(o), inertia: inertiaOf(o) }
+        const share = p.climbed > 0 ? 0 : o.climbed > 0 ? 1 : wo.mass / (wp.mass + wo.mass)
         p.x += push.x * push.d * share
         p.y += push.y * push.d * share
         o.x -= push.x * push.d * (1 - share)
         o.y -= push.y * push.d * (1 - share)
-        const v = (p.vx - o.vx) * push.x + (p.vy - o.vy) * push.y
-        if (v >= 0) continue
-        // Bumpers barely bounce, and they grip: scraping along another robot slows both.
-        const hit = v * (1 + BUMPER_BOUNCE)
-        const along = (p.vx - o.vx) * -push.y + (p.vy - o.vy) * push.x
-        const grip = clamp(along, BUMPER_GRIP * v, -BUMPER_GRIP * v)
-        const ix = hit * push.x + grip * -push.y
-        const iy = hit * push.y + grip * push.x
-        p.vx -= ix * share
-        p.vy -= iy * share
-        o.vx += ix * (1 - share)
-        o.vy += iy * (1 - share)
+        if (share > 0 || o.climbed === 0) hit(p, wp, o, wo, push)
       }
     }
   }
@@ -654,6 +653,13 @@ export class Match {
       this.vx[i] -= 1.35 * v * nx
       this.vy[i] -= 1.35 * v * ny
       this.vz[i] -= 1.35 * v * dz
+      // It pushes back. One is nothing, but a pile of them slows a robot down.
+      if (r.climbed === 0) {
+        const push = 1.35 * v * PIECE_MASS
+        r.vx += (push * nx) / massOf(r)
+        r.vy += (push * ny) / massOf(r)
+        r.spin += (push * ((this.px[i] - r.x) * ny - (this.py[i] - r.y) * nx)) / inertiaOf(r)
+      }
     }
     return false
   }
@@ -663,7 +669,8 @@ export function makeRobot(r: { design: Design; alliance: Alliance; spot: number;
   return {
     ...r,
     input: NO_INPUT,
-    x: 0, y: 0, z: 0, heading: 0, vx: 0, vy: 0, spin: 0,
+    x: 0, y: 0, z: 0, heading: 0, vx: 0, vy: 0, vz: 0, spin: 0,
+    want: { vx: 0, vy: 0, spin: 0 }, wheels: wheelSpots(r.design), steer: [0, 0, 0, 0], volts: FULL_VOLTS,
     hl: (r.design.length * INCH) / 2 + BUMPER,
     hw: (r.design.width * INCH) / 2 + BUMPER,
     intake: 0, turret: r.design.shooter.faces === 'back' ? Math.PI : 0, held: 0, climbed: 0, scored: 0, note: '', firing: false, spun: 0, intakeReady: 0, shotReady: 0,
@@ -678,14 +685,6 @@ export function climbLevel(r: Robot): number {
 
 /** How far off the floor a robot is at each level. */
 const climbHeight = (level: number) => [0, 0.15, 0.6, 1.1][level] ?? 0
-
-function stop(r: Robot, nx: number, ny: number) {
-  const v = r.vx * nx + r.vy * ny
-  if (v < 0) {
-    r.vx -= v * nx
-    r.vy -= v * ny
-  }
-}
 
 /** The shortest push that moves a ball out of a box: direction and distance, or null if they don't touch. */
 function pushOut(x: number, y: number, z: number, R: number, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): [number, number, number, number] | null {
@@ -705,24 +704,6 @@ function pushOut(x: number, y: number, z: number, R: number, x0: number, x1: num
   dy = [0, 0, -1, 1, 0][k]
   dz = k === 4 ? 1 : 0
   return [dx, dy, dz, ways[k] + R]
-}
-
-/** How far two turned rectangles overlap, and which way to push the first one, or null. */
-export function overlap(ax: number, ay: number, al: number, aw: number, ah: number, bx: number, by: number, bl: number, bw: number, bh: number): { x: number; y: number; d: number } | null {
-  const c = Math.cos(ah)
-  const s = Math.sin(ah)
-  const c2 = Math.cos(bh)
-  const s2 = Math.sin(bh)
-  const dx = ax - bx
-  const dy = ay - by
-  let best = { x: 0, y: 0, d: Infinity }
-  for (const [nx, ny] of [[c, s], [-s, c], [c2, s2], [-s2, c2]]) {
-    const apart = dx * nx + dy * ny
-    const d = al * Math.abs(c * nx + s * ny) + aw * Math.abs(-s * nx + c * ny) + bl * Math.abs(c2 * nx + s2 * ny) + bw * Math.abs(-s2 * nx + c2 * ny) - Math.abs(apart)
-    if (d <= 0) return null
-    if (d < best.d) best = { x: apart < 0 ? -nx : nx, y: apart < 0 ? -ny : ny, d }
-  }
-  return best
 }
 
 const arcs = new Map<string, { speed: number; lift: number; time: number }>()

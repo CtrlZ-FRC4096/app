@@ -2,6 +2,7 @@
 // between players and the server. They play real matches, only faster.
 import { describe, expect, it } from 'vitest'
 import { ARCHETYPES, LIMITS, STARTERS, designFromLink, designToLink, frameFuel, heightWith, needsFront, readDesign, readDesignText, setNumber, type Design } from './design.ts'
+import { massOf } from './drivetrain.ts'
 import { guide } from './guide.ts'
 import { FREE, INCH, Match, NO_INPUT, STEP, throwAt, type Input } from './match.ts'
 import { readClientMessage, readSnapshot, writeSnapshot, type ServerMessage } from './protocol.ts'
@@ -146,6 +147,109 @@ describe('driving', () => {
   })
 })
 
+describe('physics', () => {
+  /** Two robots on a bare floor, in teleop. */
+  function pair(one: Design, two: Design, a: object, b: object) {
+    const m = new Match(rebuilt, [one, two].map((design, i) => ({ design, alliance: i as 0 | 1, spot: 0, driver: '', bot: false })), sameLuck(3))
+    m.phase = 2
+    for (let i = 0; i < rebuilt.pieceCount; i++) m.remove(i)
+    m.robots.forEach((r, i) => Object.assign(r, { y: 2, heading: 0, held: 0 }, i ? b : a))
+    const run = (seconds: number, x: number, x2: number) => {
+      for (let i = 0; i < seconds / STEP; i++) {
+        m.robots[0].input = { ...NO_INPUT, x }
+        m.robots[1].input = { ...NO_INPUT, x: x2 }
+        m.step()
+      }
+    }
+    return { a: m.robots[0], b: m.robots[1], run }
+  }
+  /** Seconds to reach a speed from a stop, on the open floor. */
+  const sprint = (design: Design, held: number, speed: number) => {
+    const { a, run } = pair(design, turret, { x: 6, y: 0.7, held }, { x: 14 })
+    let steps = 0
+    for (; a.vx < speed && steps < 200; steps++) run(STEP, 1, 0)
+    return steps * STEP
+  }
+
+  it('makes a full hopper slower to speed up', () => {
+    expect(sprint(dumper, 50, 3)).toBeGreaterThan(sprint(dumper, 0, 3) * 1.08)
+  })
+
+  it('lets the wheels push only as hard as they grip', () => {
+    // A strong enough motor could reach 2 m/s in 0.17 seconds. The carpet can't hold on that well.
+    const strong = { ...turret, accel: 12 }
+    expect(2 / sprint({ ...strong, weight: 60 }, 0, 2)).toBeLessThan(1.2 * 9.81)
+  })
+
+  it('spins a robot that is hit off to one side, and not one hit square on', () => {
+    const spun = (y: number) => {
+      const { b, run } = pair(turret, turret, { x: 7, vx: 4 }, { x: 8, y })
+      let most = 0
+      for (let i = 0; i < 20; i++) {
+        run(STEP, 1, 0)
+        most = Math.max(most, Math.abs(b.spin))
+      }
+      return most
+    }
+    expect(spun(2)).toBeLessThan(0.1)
+    expect(spun(2.5)).toBeGreaterThan(1.5)
+  })
+
+  it('never makes speed out of nothing in a crash', () => {
+    const { a, b, run } = pair(turret, { ...turret, weight: 70 }, { x: 7, vx: 4 }, { x: 7.95, vx: -2, heading: 0.3 })
+    const [ma, mb] = [massOf(a), massOf(b)]
+    const before = ma * a.vx ** 2 + mb * b.vx ** 2
+    run(0.15, 1, -1)
+    expect(ma * (a.vx ** 2 + a.vy ** 2) + mb * (b.vx ** 2 + b.vy ** 2)).toBeLessThan(before)
+  })
+
+  it('has the heavier robot win a pushing match, and equal ones go nowhere', () => {
+    const shove = (weight: number) => {
+      const { a, run } = pair({ ...turret, weight: 115 }, { ...turret, weight }, { x: 7 }, { x: 7.87, heading: Math.PI })
+      run(1.5, 1, -1)
+      return a.x - 7
+    }
+    expect(Math.abs(shove(115))).toBeLessThan(0.1)
+    expect(shove(70)).toBeGreaterThan(0.5)
+  })
+
+  it('sags the battery when the robot speeds up, but not to where the robot shuts off', () => {
+    for (const design of STARTERS) {
+      const { a, run } = pair(design, turret, { x: 6, y: 0.7 }, { x: 14 })
+      let low = 13
+      for (let i = 0; i < 40; i++) {
+        run(STEP, 1, 0)
+        low = Math.min(low, a.volts)
+      }
+      expect(low).toBeLessThan(11)
+      expect(low).toBeGreaterThan(6.75)
+    }
+  })
+
+  it('takes a robot over the bump and back down to the floor', () => {
+    const { a, run } = pair(turret, turret, { x: 2.6, y: 2.5 }, { x: 14 })
+    let top = 0
+    for (let i = 0; i < 90; i++) {
+      run(STEP, 1, 0)
+      top = Math.max(top, a.z)
+    }
+    expect(top).toBeGreaterThan(0.06)
+    expect(top).toBeLessThan(0.3)
+    expect(a.z).toBe(0)
+  })
+
+  it('slows a robot that plows through a lot of fuel', () => {
+    const after = (fuel: boolean) => {
+      const { m, r, run } = solo({ ...turret, accel: 5 })
+      if (!fuel) for (let i = 0; i < rebuilt.pieceCount; i++) m.remove(i)
+      Object.assign(r, { x: 6.2, y: rebuilt.width / 2, heading: 0 })
+      run(0.8, { x: 1 })
+      return r.x
+    }
+    expect(after(true)).toBeLessThan(after(false) - 0.03)
+  })
+})
+
 describe('fuel', () => {
   it('is never lost or made, through a whole match', () => {
     const m = new Match(rebuilt, STARTERS.slice(5, 11).map((design, i) => ({ design, alliance: i < 3 ? 0 : 1, spot: i % 3, driver: '', bot: true })), sameLuck(1))
@@ -190,6 +294,21 @@ describe('shooters', () => {
     expect(r).toMatchObject({ held: 8, note: 'Speeding up the shooter' })
     run(0.5, { shoot: true })
     expect(r.held).toBeLessThan(8)
+  })
+
+  it('slow down with each shot, so one that recovers slowly shoots slower than it feeds', () => {
+    const left = (spinUp: number) => {
+      const { m, r, run } = solo({ ...shooter({ spinUp, perSecond: 15 }), capacity: 28 })
+      for (let i = 0; i < rebuilt.pieceCount && m.spare.length < 28; i++) {
+        if (m.state[i] !== FREE) continue
+        m.remove(i)
+        m.spare.push(i)
+      }
+      Object.assign(r, { ...near, held: 28, spun: 1 })
+      run(1, { shoot: true })
+      return r.held
+    }
+    expect(left(2)).toBeGreaterThan(left(0.3) + 4)
   })
 
   it('that have to stop hold their fire while driving', () => {
@@ -313,6 +432,8 @@ describe('snapshots', () => {
     run(1)
     const s = readSnapshot(writeSnapshot(m, [42], null))
     expect(s.robots[0].x).toBeCloseTo(r.x, 2)
+    expect(s.robots[0].volts).toBeCloseTo(r.volts, 1)
+    r.steer.forEach((angle, k) => expect(s.robots[0].steer[k]).toBeCloseTo(angle, 3))
     expect(s.robots[0]).toMatchObject({ held: r.held, note: r.note, ack: 42 })
     expect(s.pieces.length / 4).toBe(rebuilt.pieceCount)
   })

@@ -32,10 +32,10 @@ team could reach, and explain the trade-offs briefly.
 | role | ${ROLES.join(', ')} | Optional: what a bot does with it. Feed throws fuel home from the middle |
 | length, width | ${range('length')} in | Frame without bumpers. 2 x (length + width) is at most ${MAX_PERIMETER} |
 | height | ${range('height')} in | Under ${TRENCH_HEIGHT} fits the trench. Lower also holds less fuel |
-| weight | ${range('weight')} lb | Without bumpers and battery. Heavier wins pushing |
+| weight | ${range('weight')} lb | Without bumpers and battery. Heavier grips better and wins pushing |
 | color | "#rrggbb" | Rollers and accents |
 | speed | ${range('speed')} m/s | |
-| accel | ${range('accel')} m/s² | 8 to 10 is typical |
+| accel | ${range('accel')} m/s² | With an empty hopper: a full one is slower. 8 to 10 is typical. Above about 11 the wheels only slip, and the battery sags more |
 | turnSpeed | ${range('turnSpeed')} degrees/s | Optional, 315 |
 | bump | true or false | Can drive over the bump |
 | intake.sides | front, both | |
@@ -52,7 +52,7 @@ team could reach, and explain the trade-offs briefly.
 | shooter.perSecond | ${range('shooter.perSecond')} | Fuel a second |
 | shooter.minRange, maxRange | ${range('shooter.minRange')}, ${range('shooter.maxRange')} m | From the middle of the hub |
 | shooter.spread | ${range('shooter.spread')} degrees | About 1 is good, 3 is loose |
-| shooter.spinUp | ${range('shooter.spinUp')} s | Optional, 0: 0.3 to 0.5 is realistic |
+| shooter.spinUp | ${range('shooter.spinUp')} s | Optional, 0: 0.3 to 0.5 is realistic. Each shot slows the wheel, so above about 0.8 it can't keep up with fast feeding |
 | shooter.moving | true or false | Optional, true: can shoot while driving |
 | shooter.turrets | 1 or 2 | Optional, 1 |
 | shooter.turretSpeed | ${range('shooter.turretSpeed')} degrees/s | Optional, 400 |

@@ -1,7 +1,8 @@
 /** Draws a robot from its design: an automatic body from the numbers, or the design's own shapes. */
 import * as THREE from 'three'
 import { heightWith, needsFront, type Design, type Part } from '../engine/design.ts'
-import { INCH } from '../engine/match.ts'
+import { wheelSpots } from '../engine/drivetrain.ts'
+import { INCH, wrap } from '../engine/match.ts'
 import type { Alliance } from '../engine/pack.ts'
 
 export const ALLIANCE_COLORS = ['#1f6be0', '#d8263a'] as const
@@ -23,8 +24,10 @@ export interface Pose {
   intake: number
   held: number
   climbed: number
-  /** How far the wheels have rolled, in metres. */
-  rolled: number
+  /** How far it leans, in radians, and the way each wheel faces. */
+  noseUp: number
+  leftUp: number
+  steer: number[]
 }
 
 const materials = new Map<string, THREE.MeshStandardMaterial>()
@@ -81,6 +84,7 @@ export class RobotPicture {
   /** What spins about the robot's middle to feed the shooter. */
   private rotor = new THREE.Group()
   private wheels: THREE.Mesh[] = []
+  private spokes: [number, number][]
   private spinners: THREE.Mesh[] = []
   private fuel: THREE.InstancedMesh
   private name: THREE.Sprite | null = null
@@ -96,12 +100,14 @@ export class RobotPicture {
     for (const s of [-1, 1]) {
       add(body, 'box', [s * (L / 2 + 1.65), 0, 5], [3.3, W + 6.6, 5], bumper)
       add(body, 'box', [0, s * (W / 2 + 1.65), 5], [L, 3.3, 5], bumper)
-      for (const t of [-1, 1]) {
-        const wheel = add(body, 'y', [s * (L / 2 - 4), t * (W / 2 - 4), 2], [4, 4, 1.5], DARK)
-        this.wheels.push(wheel)
-        add(body, 'z', [s * (L / 2 - 4), t * (W / 2 - 4), 7], [2.4, 2.4, 4], DARK)
-      }
     }
+    this.spokes = wheelSpots(design)
+    for (const [x, y] of this.spokes) {
+      this.wheels.push(add(body, 'y', [x / INCH, y / INCH, 2], [4, 4, 1.5], DARK))
+      add(body, 'z', [x / INCH, y / INCH, 7], [2.4, 2.4, 4], DARK)
+    }
+    // Turn first, then lean.
+    this.root.rotation.order = 'ZYX'
     if (design.shooter.kind === 'turret' && design.shooter.turrets === 2 && design.parts.length === 0) this.turrets.push(new THREE.Group())
     body.add(...this.turrets, this.climber, this.lid, this.rotor)
     for (const way of design.intake.sides === 'both' ? [1, -1] : [1]) {
@@ -279,8 +285,19 @@ export class RobotPicture {
   }
 
   update(p: Pose, dt: number, busy: boolean) {
+    // Each wheel faces its own way, and rolls as far as it moved that way.
+    const c = Math.cos(p.heading)
+    const s = Math.sin(p.heading)
+    const dx = p.x - this.root.position.x
+    const dy = p.y - this.root.position.y
+    const turned = wrap(p.heading - this.root.rotation.z)
+    this.wheels.forEach((w, k) => {
+      const [x, y] = this.spokes[k]
+      w.parent!.rotation.z = p.steer[k]
+      w.rotation.y += ((dx * c + dy * s - turned * y) * Math.cos(p.steer[k]) + (-dx * s + dy * c + turned * x) * Math.sin(p.steer[k])) / (2 * INCH)
+    })
     this.root.position.set(p.x, p.y, p.z)
-    this.root.rotation.z = p.heading
+    this.root.rotation.set(p.leftUp, -p.noseUp, p.heading)
     for (const t of this.turrets) t.rotation.z = this.design.shooter.kind === 'turret' ? p.turret : 0
     const up = heightWith(this.design, p.held) - this.design.height
     this.lid.position.z += (up - this.lid.position.z) * Math.min(1, dt * 8)
@@ -295,7 +312,6 @@ export class RobotPicture {
       group.position.z = -Math.max(0, p.intake - 0.5) * 2 * 4
     }
     this.climber.position.z = Math.min(1, p.climbed * 3) * 14
-    for (const w of this.wheels) w.rotation.y = p.rolled / 0.05
     if (busy || (p.intake > 0.5 && !needsFront(this.design, p.held))) this.rotor.rotation.z -= dt * (busy ? 13 : 4)
     if (p.intake > 0.5 || busy) for (const s of this.spinners) s.rotation.y += dt * 25
     this.slosh(p, dt)
