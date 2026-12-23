@@ -80,6 +80,13 @@ interface Asking {
   key: string
 }
 
+/** A 90-second video for everyone: asking the team to buy something, Order more, and checking on orders. */
+export const STUDENT_VIDEO = 'https://drive.google.com/file/d/1GlUBY3HCv-PGN95bNhFtLeKsEk6hqzl5/view?usp=sharing'
+/** An 80-second video for purchasers: ordering by vendor, receipts, problems, and adding to Inventory. */
+export const PURCHASER_VIDEO = 'https://drive.google.com/file/d/1mC51hbJcA656ajMvKOogLG9aZgLi-r4R/view?usp=sharing'
+// Tall enough to tap on a phone.
+const VIDEO_LINK: CSSProperties = { display: 'inline-block', padding: '10px 0' }
+
 // The page reads items with a hook (useItems) and changes them with
 // functions from data.ts. It never saves anything itself.
 //
@@ -117,6 +124,19 @@ export default function PurchasingPage() {
     <>
       <PageHead title="Purchasing">
         What the team needs to buy, from asking for it to it being in the shop. Add anything we need to order, or use Purchase on a BOM part or Order more on an Inventory part. Tap an item to change it.
+        <br />
+        How-to videos:{' '}
+        <a href={STUDENT_VIDEO} target="_blank" rel="noopener" style={VIDEO_LINK}>
+          Asking for something ↗
+        </a>
+        {canOrder && (
+          <>
+            {' · '}
+            <a href={PURCHASER_VIDEO} target="_blank" rel="noopener" style={VIDEO_LINK}>
+              Ordering, for purchasers ↗
+            </a>
+          </>
+        )}
       </PageHead>
 
       {routeItem && (
