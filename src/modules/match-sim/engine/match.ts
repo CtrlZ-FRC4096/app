@@ -5,7 +5,7 @@
  * code runs on the match server and in the browser.
  */
 import { FIXED, hit, overlap } from './contact.ts'
-import { heightWith, mostFuel, type Design } from './design.ts'
+import { frameFuel, heightWith, needsFront, type Design } from './design.ts'
 import { FULL_VOLTS, PIECE_MASS, ground, inertiaOf, massOf, pushWheels, wheelSpots } from './drivetrain.ts'
 import type { Alliance, GamePack, Shot } from './pack.ts'
 import { G, INCH, STEP, clamp, wrap } from './units.ts'
@@ -363,7 +363,8 @@ export class Match {
 
   /** The robot's mechanisms: intake, turret and shooter. */
   handle(r: Robot, dt: number) {
-    const want = r.input.intake && r.climbed === 0 ? 1 : 0
+    // A hopper that slides out stays out until the fuel fits without it.
+    const want = (r.input.intake || needsFront(r.design, r.held)) && r.climbed === 0 ? 1 : 0
     const slide = dt / r.design.intake.deploy
     r.intake += clamp(want - r.intake, -slide, slide)
     r.intakeReady = Math.min(4, r.intakeReady + r.design.intake.perSecond * dt)
@@ -606,7 +607,7 @@ export class Match {
 
   /** Whether there's room for one more: a hopper can't go up under a roof. */
   private hasRoom(r: Robot): boolean {
-    if (r.design.expands === 0 || r.held !== mostFuel({ ...r.design, expands: 0 })) return true
+    if (r.design.expands === 0 || r.held !== frameFuel({ ...r.design, expands: 0 })) return true
     const tall = (r.design.height + r.design.expands) * INCH
     const reach = Math.max(r.hl, r.hw) + 0.1
     return !this.pack.solids.some((s) => s.robots && s.z0 > 0 && s.z0 < tall && r.x > s.x0 - reach && r.x < s.x1 + reach && r.y > s.y0 - reach && r.y < s.y1 + reach)

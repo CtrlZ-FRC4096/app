@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { canChangeEvent, canSetSignUps, EVENT_LIMITS, type CalendarEvent } from '../../core/calendar'
 import { plural } from '../../core/format'
 import { useMemberNames, useMembers } from '../../core/members'
+import { navigate, useRoute } from '../../core/router'
 import { isLeader, useSession, type User } from '../../core/session'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
-import { Callout, PageHead, Panel, Pick } from '../../core/ui'
+import { Callout, InView, PageHead, Panel, Pick } from '../../core/ui'
 import {
   JOB_LIMITS,
   MAX_SIGN_UP_LINKS,
@@ -22,16 +23,22 @@ import {
   canTakeSignUps,
   cancelSignUp,
   changeEvent,
+  duplicateEvent,
+  eventLink,
   eventsByDay,
   formFromEvent,
   hasEnded,
+  isFull,
+  jobGoingText,
   jobText,
   jobsFor,
+  linkedEventId,
   loadEvents,
   notSignedUp,
   pastByDay,
   removeEvent,
   removeJob,
+  setJobSpots,
   setSignUps,
   shownDescription,
   signUp,
@@ -61,7 +68,8 @@ export default function CalendarPage() {
   const { events, loadedAt, error, loading } = useCalendar()
   const signUps = useSignUps()
   const jobs = useJobs()
-  const [adding, setAdding] = useState(false)
+  // The Add event form, when it's open: blank, or a copy of an event (Duplicate).
+  const [adding, setAdding] = useState<{ from: CalendarEvent | null } | null>(null)
   // The event whose Change form is open, if any.
   const [changing, setChanging] = useState<string | null>(null)
   // The list shows the next few weeks until someone asks for the rest of the year.
@@ -70,7 +78,27 @@ export default function CalendarPage() {
   const [showPast, setShowPast] = useState(false)
   const { soon, later } = splitList(eventsByDay(events))
   const past = pastByDay(events)
-  const days = [...(showPast ? past : []), ...soon, ...(showLater ? later : [])]
+  // An event's link (Copy link) opens the page at it, showing the past or later events if it's there.
+  const linked = linkedEventId(useRoute())
+  const has = (list: typeof past) => linked !== null && list.some((d) => d.events.some((e) => e.id === linked))
+  const pastShown = showPast || has(past)
+  const laterShown = showLater || has(later)
+  const linkedFound = has(past) || has(soon) || has(later)
+  const days = [...(pastShown ? past : []), ...soon, ...(laterShown ? later : [])]
+
+  // Wait a frame before scrolling: the app scrolls every page to the top when it opens
+  // (src/App.tsx), just after this runs. This returns a cleanup on purpose, to cancel the wait.
+  useEffect(() => {
+    if (!linkedFound || !linked) return
+    const frame = requestAnimationFrame(() => goToEvent(linked))
+    return () => cancelAnimationFrame(frame)
+  }, [linked, linkedFound])
+
+  // Hiding the past or later events forgets the link, so they stay hidden.
+  function toggleList(set: (shown: boolean) => void, shown: boolean) {
+    if (linked) navigate('calendar')
+    set(!shown)
+  }
 
   // Tapping a day in the month that's in the past, or past the first few weeks, shows those days first, so there's a day to go to.
   function pickDay(day: string) {
@@ -90,23 +118,33 @@ export default function CalendarPage() {
         </button>
         {/* Only student leaders and mentors see Add event. The server function checks this too. */}
         {isLeader(user.role) && !adding && (
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => setAdding(true)}>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => setAdding({ from: null })}>
             Add event
           </button>
         )}
         <span className="note">{updatedText(loadedAt)}</span>
       </div>
       {adding && (
-        <Panel title="Add an event">
-          <EventFormFields
-            idPrefix="add-event"
-            initial={blankEventForm()}
-            saveLabel="Add event"
-            savedText="Added. It's on the team calendar for everyone."
-            onSave={addEvent}
-            onDone={() => setAdding(false)}
-          />
-        </Panel>
+        // Duplicate opens this at the top, away from the event's button, so it scrolls into view.
+        // The key opens a fresh form for each event duplicated.
+        <InView key={adding.from?.id ?? 'blank'}>
+          <Panel title={adding.from ? `Duplicate ${adding.from.title}` : 'Add an event'}>
+            {adding.from && <p className="panel-body note">Change the day, and anything else, then save. Its roles come too, with their spots, but not who signed up.</p>}
+            <EventFormFields
+              idPrefix="add-event"
+              initial={adding.from ? formFromEvent(adding.from) : blankEventForm()}
+              saveLabel="Add event"
+              savedText="Added. It's on the team calendar for everyone."
+              onSave={adding.from ? (form) => duplicateEvent(adding.from!, form) : addEvent}
+              onDone={() => setAdding(null)}
+            />
+          </Panel>
+        </InView>
+      )}
+      {linked && loadedAt && !linkedFound && (
+        <Callout title="Couldn't find that event">
+          <span>It may have been removed, or be more than a year away. Here's the rest of the team calendar.</span>
+        </Callout>
       )}
       {error && (
         <Callout title="Couldn't load the team calendar">
@@ -119,8 +157,8 @@ export default function CalendarPage() {
       <MonthView events={events} loadedAt={loadedAt} onPickDay={pickDay} />
       {past.length > 0 && (
         <div className="toolbar">
-          <button type="button" className="btn" style={TAP} onClick={() => setShowPast((shown) => !shown)}>
-            {showPast ? 'Hide past events' : `Show past events (${plural(past.length, 'day', 'days')})`}
+          <button type="button" className="btn" style={TAP} onClick={() => toggleList(setShowPast, pastShown)}>
+            {pastShown ? 'Hide past events' : `Show past events (${plural(past.length, 'day', 'days')})`}
           </button>
         </div>
       )}
@@ -150,7 +188,16 @@ export default function CalendarPage() {
                     />
                   </div>
                 ) : (
-                  <EventRow key={event.id} event={event} user={user} signUps={signUps} jobs={jobsFor(jobs, event)} onChange={() => setChanging(event.id)} />
+                  <EventRow
+                    key={event.id}
+                    event={event}
+                    user={user}
+                    signUps={signUps}
+                    jobs={jobsFor(jobs, event)}
+                    onChange={() => setChanging(event.id)}
+                    onDuplicate={() => setAdding({ from: event })}
+                    linked={event.id === linked}
+                  />
                 ),
               )}
             </div>
@@ -159,8 +206,8 @@ export default function CalendarPage() {
       )}
       {later.length > 0 && (
         <div className="toolbar">
-          <button type="button" className="btn" style={TAP} onClick={() => setShowLater((shown) => !shown)}>
-            {showLater ? `Show only the next ${LIST_WEEKS} weeks` : `Show later events (${plural(later.length, 'more day', 'more days')})`}
+          <button type="button" className="btn" style={TAP} onClick={() => toggleList(setShowLater, laterShown)}>
+            {laterShown ? `Show only the next ${LIST_WEEKS} weeks` : `Show later events (${plural(later.length, 'more day', 'more days')})`}
           </button>
         </div>
       )}
@@ -176,6 +223,17 @@ const dayId = (day: string) => `calendar-day-${day}`
  * a #link: the part of the address after # says which page is open
  * (src/core/router.ts), so a #link would leave the page.
  */
+/** The id of an event's row, for its link to go to. */
+const eventId = (id: string) => `calendar-event-${id}`
+
+/** Scroll to an event, for its link (Copy link). By id, like goToDay(). */
+function goToEvent(id: string) {
+  const row = document.getElementById(eventId(id))
+  if (!row) return
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  row.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' })
+}
+
 function goToDay(day: string) {
   const heading = document.getElementById(dayId(day))
   if (!heading) return
@@ -187,7 +245,7 @@ function goToDay(day: string) {
 }
 
 /** One event: when and where, who's going, and its buttons. */
-function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; jobs: Job[]; onChange: () => void }) {
+function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; jobs: Job[]; onChange: () => void; onDuplicate: () => void; linked: boolean }) {
   const { event, user, jobs } = props
   const nameOf = useMemberNames()
   const [busy, setBusy] = useState(false)
@@ -237,7 +295,11 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
 
   return (
     // flexWrap lets the buttons move under the event on a narrow phone, instead of squeezing it.
-    <div style={{ flexWrap: 'wrap' }}>
+    // The id lets the event's link scroll here. The linked event gets a blue outline, so it's easy to spot.
+    <div
+      id={eventId(event.id)}
+      style={{ flexWrap: 'wrap', scrollMarginTop: 160, ...(props.linked ? { outline: '2px solid var(--blue)', outlineOffset: -2, borderRadius: 8 } : {}) }}
+    >
       <span style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 14rem' }}>
         <strong>{event.title}</strong>
         <br />
@@ -262,7 +324,7 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
         {hasJobs && goingToEvent.length > 0 && (
           <>
             <br />
-            <span className="note">Signed up before there were jobs: {goingToEvent.map((s) => nameOf(s.created_by)).join(', ')}</span>
+            <span className="note">Signed up before there were roles: {goingToEvent.map((s) => nameOf(s.created_by)).join(', ')}</span>
           </>
         )}
       </span>
@@ -281,7 +343,7 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
         )}
         {canEditList && !addingJob && (
           <button type="button" className="btn btn-sm" style={TAP} onClick={() => setAddingJob(true)}>
-            Add job
+            Add role
           </button>
         )}
         {canEditList && (
@@ -299,10 +361,22 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
             Stop sign-ups
           </button>
         )}
+        {/* For slides, Slack or an email: a link that opens the calendar at this event. */}
+        {(event.signUps || links.length > 0) && (
+          <button type="button" className="btn btn-sm" style={TAP} onClick={() => void copyLink(event)}>
+            Copy link
+          </button>
+        )}
         {event.url && (
           <a className="btn btn-sm" href={event.url} target="_blank" rel="noreferrer">
             Open
           </a>
+        )}
+        {/* Any event, including ones made in Google Calendar and past ones: the copy is a new event the app adds. */}
+        {isLeader(user.role) && (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={props.onDuplicate}>
+            Duplicate
+          </button>
         )}
         {canChange && (
           <>
@@ -333,6 +407,16 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
   )
 }
 
+/** Copy an event's link, to paste in slides, Slack or an email. */
+async function copyLink(event: CalendarEvent) {
+  try {
+    await navigator.clipboard.writeText(eventLink(event))
+    toast('Link copied. It opens the team calendar at this event, after signing in.')
+  } catch {
+    toast(`Couldn't copy the link. Check the browser is allowed to use the clipboard, or copy this: ${eventLink(event)}`)
+  }
+}
+
 /** An event's jobs, each with who's doing it and a Sign up button. */
 function JobList(props: { event: CalendarEvent; jobs: Job[]; user: User; signUps: SignUp[]; open: boolean }) {
   const { event, user } = props
@@ -352,18 +436,24 @@ function JobList(props: { event: CalendarEvent; jobs: Job[]; user: User; signUps
       {props.jobs.map((job) => {
         const going = signUpsFor(props.signUps, event, job.id)
         const imGoing = going.some((s) => s.created_by === user.id)
+        const full = isFull(job, props.signUps)
         return (
           <div key={job.id} className="toolbar" style={{ flexWrap: 'wrap' }}>
             <span style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 12rem' }}>
               <strong>{jobText(job)}</strong>
               <br />
-              <span className="note">{going.length === 0 ? 'No one yet.' : `Going (${going.length}): ${going.map((s) => nameOf(s.created_by)).join(', ')}`}</span>
+              <span className="note">{jobGoingText(job, going.map((s) => nameOf(s.created_by)))}</span>
             </span>
-            {props.open && (
-              <button type="button" className={imGoing ? 'btn btn-sm' : 'btn btn-sm btn-primary'} style={TAP} disabled={busy} onClick={() => void toggle(job, imGoing)}>
-                {imGoing ? 'Cancel sign-up' : 'Sign up'}
-              </button>
-            )}
+            {props.open &&
+              (full && !imGoing ? (
+                <button type="button" className="btn btn-sm" style={TAP} disabled>
+                  Full
+                </button>
+              ) : (
+                <button type="button" className={imGoing ? 'btn btn-sm' : 'btn btn-sm btn-primary'} style={TAP} disabled={busy} onClick={() => void toggle(job, imGoing)}>
+                  {imGoing ? 'Cancel sign-up' : 'Sign up'}
+                </button>
+              ))}
           </div>
         )
       })}
@@ -375,34 +465,40 @@ function JobList(props: { event: CalendarEvent; jobs: Job[]; user: User; signUps
 function AddJobForm(props: { event: CalendarEvent; onDone: () => void }) {
   const [name, setName] = useState('')
   const [shift, setShift] = useState('')
+  const [spots, setSpots] = useState('')
   const [busy, setBusy] = useState(false)
   const id = (field: string) => `job-${props.event.id}-${field}`
 
   async function save(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
-    const result = await addJob(props.event, { name, shift })
+    const result = await addJob(props.event, { name, shift, spots })
     setBusy(false)
     toast(result.ok ? `Added ${result.value.name}. People can sign up for it now.` : result.error)
     if (result.ok) {
       setName('')
       setShift('')
+      setSpots('')
     }
   }
 
   return (
-    <form style={{ flexBasis: '100%', minWidth: 0 }} onSubmit={save} aria-label={`Add a job to ${props.event.title}`}>
+    <form style={{ flexBasis: '100%', minWidth: 0 }} onSubmit={save} aria-label={`Add a role to ${props.event.title}`}>
       <div className="toolbar" style={{ flexWrap: 'wrap', alignItems: 'end' }}>
         <label className="field" htmlFor={id('name')}>
-          Job
+          Role
           <input id={id('name')} className="input" maxLength={JOB_LIMITS.name} value={name} onChange={(e) => setName(e.target.value)} placeholder="Concessions" />
         </label>
         <label className="field" htmlFor={id('shift')}>
           When (optional)
           <input id={id('shift')} className="input" maxLength={JOB_LIMITS.shift} value={shift} onChange={(e) => setShift(e.target.value)} placeholder="9 AM – 1 PM" />
         </label>
+        <label className="field" htmlFor={id('spots')}>
+          Spots (optional)
+          <input id={id('spots')} className="input" type="number" inputMode="numeric" min={1} max={JOB_LIMITS.spots} style={{ width: '7rem' }} value={spots} onChange={(e) => setSpots(e.target.value)} placeholder="No limit" />
+        </label>
         <button type="submit" className="btn btn-sm btn-primary" style={TAP} disabled={busy}>
-          Add job
+          Add role
         </button>
         <button type="button" className="btn btn-sm" style={TAP} onClick={props.onDone}>
           Done
@@ -425,11 +521,21 @@ function SignUpList(props: { event: CalendarEvent; signUps: SignUp[]; job: Job |
   const [busy, setBusy] = useState(false)
   const going = signUpsFor(props.signUps, event, jobId)
   const others = notSignedUp(members, props.signUps, event, jobId)
+  const [spots, setSpots] = useState(job?.spots ? String(job.spots) : '')
+
+  async function saveSpots(e: FormEvent) {
+    e.preventDefault()
+    if (!job) return
+    setBusy(true)
+    const result = await setJobSpots(job, spots)
+    setBusy(false)
+    toast(result.ok ? (result.value.spots === null ? `${job.name} has no limit now.` : `${job.name} needs ${plural(result.value.spots, 'person', 'people')} now.`) : result.error)
+  }
 
   async function dropJob() {
     if (!job) return
     const signedUp = going.length ? ` ${plural(going.length, 'person is', 'people are')} signed up for it, and will be taken off.` : ''
-    if (!window.confirm(`Remove the job ${job.name}?${signedUp}`)) return
+    if (!window.confirm(`Remove the role ${job.name}?${signedUp}`)) return
     setBusy(true)
     const result = await removeJob(job)
     setBusy(false)
@@ -463,11 +569,30 @@ function SignUpList(props: { event: CalendarEvent; signUps: SignUp[]; job: Job |
         <div className="toolbar">
           <strong style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{jobText(job)}</strong>
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void dropJob()}>
-            Remove job
+            Remove role
           </button>
         </div>
       )}
-      {!job && props.canAdd === false && <strong>Signed up before there were jobs</strong>}
+      {job && (
+        <form className="toolbar" onSubmit={saveSpots} aria-label={`Spots for ${job.name}`}>
+          <input
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={JOB_LIMITS.spots}
+            aria-label={`How many people ${job.name} needs`}
+            style={{ width: '7rem' }}
+            value={spots}
+            onChange={(e) => setSpots(e.target.value)}
+            placeholder="No limit"
+          />
+          <button type="submit" className="btn btn-sm" disabled={busy}>
+            Save spots
+          </button>
+        </form>
+      )}
+      {!job && props.canAdd === false && <strong>Signed up before there were roles</strong>}
       {going.map((s) => (
         <div key={s.id} className="toolbar">
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{nameOf(s.created_by)}</span>
@@ -580,12 +705,9 @@ function EventFormFields(props: {
         <Pick label="Sign-ups" options={SIGN_UP_KINDS} value={form.signUps} onChange={(signUps) => set({ signUps })} />
       </div>
       {form.signUps === 'In the app' && <span className="note">People tap Sign up on the event, and everyone can see who's going.</span>}
-      {/* An event can't have both kinds of Sign up button, so saving with In the app leaves its links out. Say so first. */}
-      {form.signUps === 'In the app' && form.links.some((row) => row.link.trim()) && (
-        <span className="note">This event also has a sign-up link. Saving with In the app removes it: pick With a link to keep it.</span>
-      )}
-      {form.signUps === 'With a link' && (
-        <SignUpLinkRows links={form.links} id={id} onChange={(links) => set({ links })} />
+      {/* With In the app, links are optional, like FIRST's volunteer sign-up next to the roles. */}
+      {form.signUps !== 'No sign-ups' && (
+        <SignUpLinkRows links={form.links} id={id} optional={form.signUps === 'In the app'} onChange={(links) => set({ links })} />
       )}
       {problem && (
         <Callout title="Couldn't save">
@@ -601,7 +723,7 @@ function EventFormFields(props: {
 }
 
 /** The sign-up links in the event form: a row for each, with an optional name like "Hotel". */
-function SignUpLinkRows(props: { links: SignUpLink[]; id: (name: string) => string; onChange: (links: SignUpLink[]) => void }) {
+function SignUpLinkRows(props: { links: SignUpLink[]; id: (name: string) => string; optional?: boolean; onChange: (links: SignUpLink[]) => void }) {
   const { links } = props
   const change = (i: number, changes: Partial<SignUpLink>) => props.onChange(links.map((row, j) => (j === i ? { ...row, ...changes } : row)))
   // Removing the last row leaves an empty one, so there's always a box to paste into.
@@ -609,7 +731,9 @@ function SignUpLinkRows(props: { links: SignUpLink[]; id: (name: string) => stri
 
   return (
     <div className="field">
-      Sign-up links, to a Google Form or Slack post. Name each one if there's more than one, like "Travel" and "Hotel".
+      {props.optional
+        ? 'Sign-up links too (optional), like FIRST\'s volunteer sign-up. Each gets its own button next to the app\'s.'
+        : 'Sign-up links, to a Google Form or Slack post. Name each one if there\'s more than one, like "Travel" and "Hotel".'}
       {links.map((row, i) => (
         // flexWrap: on a phone the name, link and Remove stack instead of making the page scroll sideways.
         <div key={i} className="toolbar" style={{ alignItems: 'end' }}>

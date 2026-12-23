@@ -13,7 +13,7 @@ team could reach, and explain the trade-offs briefly.
 | Field | Allowed | What it is |
 |:--|:--|:--|
 | name | up to 40 letters | |
-| archetype | Turret shooter, Wide dumper, Fixed shooter, Shuttle, Climber, Double turret, Long-range turret, Turret feeder, Low dumper, Expanding hopper, Fast cycler, Defender, Home scorer, All-rounder, Simple shooter | The kind of robot |
+| archetype | Turret shooter, Wide dumper, Fixed shooter, Shuttle, Climber, Double turret, Long-range turret, Turret feeder, Low dumper, Expanding hopper, Fast cycler, Defender, Home scorer, All-rounder, Simple shooter, Dye rotor | The kind of robot |
 | role | Score, Feed, Stay home, Defend | Optional: what a bot does with it. Feed throws fuel home from the middle |
 | length, width | 15 to 40 in | Frame without bumpers. 2 x (length + width) is at most 110 |
 | height | 8 to 30 in | Under 22.25 fits the trench. Lower also holds less fuel |
@@ -28,7 +28,8 @@ team could reach, and explain the trade-offs briefly.
 | intake.reach | 0 to 12 in | Past the bumper when it's out |
 | intake.perSecond | 1 to 30 | Fuel a second |
 | intake.deploy | 0.1 to 2 s | Optional, 0.25: time to go out or in |
-| capacity | 1 to 120 | Has to fit: about length x width x (height + expands - 6) / 300 |
+| intake.hopper | true or false | Optional, false: the front of the hopper slides out with the intake, so it holds more. The intake stays out while it's that full |
+| capacity | 1 to 200 | About length x width x (height + expands - 6) / 300 fits in the frame. With intake.hopper, add about width x reach x (height - 7.5) / 225. Not enforced, but be realistic |
 | expands | 0 to 14 in | Optional, 0: how far the hopper rises once it's fuller than fits with it down. Height plus this is at most 30, and the robot is that much taller until it empties |
 | preload | 0 to 8 | Optional, 8: fuel it starts with |
 | shooter.kind | turret, fixed | A fixed shooter turns the whole robot to aim |
@@ -57,7 +58,7 @@ rails, side plates, hopper walls, rollers, shooter, climber. Each shape:
 - Inches. x is forward, y is left, z is up from the floor. "at" is the shape's middle.
 - A cylinder's size is [diameter, diameter, length], and "axis" (x, y or z) is the way it points. Rollers point along y.
 - "tilt" leans a shape in degrees, nose down.
-- "moves" is what it moves with: frame (nothing), intake (slides out by intake.reach), turret (turns to aim, about the middle of the robot) or climber (goes up when climbing). Draw everything where it is folded.
+- "moves" is what it moves with: frame (nothing), intake (slides out by intake.reach), turret (turns to aim, about the middle of the robot), climber (goes up when climbing) or rotor (spins about the middle of the robot while it picks up or shoots). Draw everything where it is folded.
 - Keep it inside the frame and under the height. Use #cfe6ee for clear plastic, #b9bec4 for aluminum and #3a3d42 for motors.
 
 ## Example
@@ -81,7 +82,8 @@ rails, side plates, hopper walls, rollers, shooter, climber. Each shape:
     "width": 24,
     "reach": 9,
     "perSecond": 12,
-    "deploy": 0.3
+    "deploy": 0.3,
+    "hopper": false
   },
   "capacity": 28,
   "expands": 0,

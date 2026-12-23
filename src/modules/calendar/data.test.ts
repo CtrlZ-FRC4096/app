@@ -7,6 +7,7 @@ import { renderToString } from 'react-dom/server'
 import { addCalendarEvent, resetDemoCalendar, type CalendarEvent } from '../../core/calendar'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
+import { parseRoute } from '../../core/router'
 import CalendarPage from './CalendarPage'
 import {
   addEvent,
@@ -53,6 +54,12 @@ import {
   jobsTable,
   jobText,
   removeJob,
+  jobGoingText,
+  readSpots,
+  setJobSpots,
+  duplicateEvent,
+  eventLink,
+  linkedEventId,
 } from './data'
 
 beforeEach(() => {
@@ -453,6 +460,28 @@ async function pageWith(events: CalendarEvent[]): Promise<string> {
   return page
 }
 
+describe('event links', () => {
+  it("makes a link that opens the calendar at one event, and finds the event in a page's address", () => {
+    const link = eventLink({ id: 'abc_123-x' }, 'https://app.team4096.org/')
+    expect(link).toBe('https://app.team4096.org/#/calendar/event/abc_123-x')
+    // [address after #, the event it points at]
+    const routes: [string, string | null][] = [
+      [link.slice(link.indexOf('#')), 'abc_123-x'],
+      ['#/calendar', null],
+      ['#/calendar/event', null],
+      ['#/inventory/event/abc', null],
+    ]
+    for (const [hash, id] of routes) expect(linkedEventId(parseRoute(hash)), hash).toBe(id)
+  })
+
+  it('shows Copy link on events that take sign-ups, in the app or by link, and not on the rest', async () => {
+    await loadEvents()
+    const page = renderToString(createElement(CalendarPage))
+    // The made-up outreach night (in the app) and competition (a link); not the build sessions.
+    expect(page.match(/>Copy link</g)).toHaveLength(2)
+  })
+})
+
 describe('chicagoTime and chicagoClock', () => {
   it('turn a day and clock time in Chicago into a time and back, in winter and summer', () => {
     expect(chicagoTime('2026-11-03', '18:00')).toBe('2026-11-04T00:00:00.000Z')
@@ -488,8 +517,11 @@ describe('the event form', () => {
       ],
     ]
     for (const [more, description] of cases) expect(eventFromForm(form({ signUps: 'With a link', ...more }))).toMatchObject({ ok: true, value: { description, signUps: false } })
-    // In-app sign-ups leave any link rows out.
-    expect(eventFromForm(form({ signUps: 'In the app', links: links(['', 'https://forms.gle/abc123']) }))).toMatchObject({ value: { description: '', signUps: true } })
+    // In-app sign-ups can have links too, like FIRST's volunteer sign-up, but don't need one.
+    expect(eventFromForm(form({ signUps: 'In the app', links: links(['FIRST volunteers', 'https://www.firstinspires.org/volunteer']) }))).toMatchObject({
+      value: { description: 'Sign up (FIRST volunteers): https://www.firstinspires.org/volunteer', signUps: true },
+    })
+    expect(eventFromForm(form({ signUps: 'In the app', links: links(['', '']) }))).toMatchObject({ value: { description: '', signUps: true } })
   })
 
   it('says what to fix', () => {
@@ -571,15 +603,36 @@ describe('adding, changing and removing events', () => {
     expect(calendarNow().events).toEqual([])
   })
 
+  it("duplicates an event as a new one, with its roles and spots but not who signed up, and roles only when the copy takes sign-ups in the app", async () => {
+    setDemoRole('leader')
+    await addJob(outreach, { name: 'Concessions (AM)', shift: '8 AM – 12:30 PM', spots: '2' })
+    await addJob(outreach, { name: 'Moving tables', shift: '', spots: '' })
+    await signUp(outreach, DEMO_PEOPLE.morgan, jobsTable.rows()[0].id)
+    const nextYear = { ...formFromEvent(outreach), day: '2099-12-04' }
+    const copy = await duplicateEvent(outreach, nextYear)
+    if (!copy.ok) throw new Error(copy.error)
+    expect(copy.value).toMatchObject({ title: 'Outreach', signUps: true, fromApp: true })
+    expect(copy.value.id).not.toBe(outreach.id)
+    const copied = jobsTable.rows().filter((j) => j.event_id === copy.value.id)
+    expect(copied.map((j) => [j.name, j.shift, j.spots])).toEqual([['Concessions (AM)', '8 AM – 12:30 PM', 2], ['Moving tables', '', null]])
+    expect(signUpsTable.rows().filter((s) => s.event_id === copy.value.id)).toEqual([])
+    // Without sign-ups in the app, the copy gets no roles.
+    const plain = await duplicateEvent(outreach, { ...nextYear, signUps: 'No sign-ups' })
+    if (!plain.ok) throw new Error(plain.error)
+    expect(jobsTable.rows().filter((j) => j.event_id === plain.value.id)).toEqual([])
+  })
+
   it('shows Add event, Change, Remove and Edit list only to student leaders and mentors', async () => {
     await loadEvents()
     // The made-up outreach night was added from the app, and takes sign-ups in the app.
     const student = renderToString(createElement(CalendarPage))
-    for (const button of ['Add event', 'Change', 'Remove', 'Edit list']) expect(student).not.toContain(`>${button}<`)
+    for (const button of ['Add event', 'Change', 'Remove', 'Edit list', 'Duplicate']) expect(student).not.toContain(`>${button}<`)
     for (const role of ['leader', 'mentor'] as const) {
       setDemoRole(role)
       const page = renderToString(createElement(CalendarPage))
       for (const button of ['Add event', 'Change', 'Remove', 'Edit list']) expect(page.match(new RegExp(`>${button}<`, 'g'))).toHaveLength(1)
+      // Duplicate is on every event, including ones made in Google Calendar.
+      expect(page.match(/>Duplicate</g)?.length).toBeGreaterThan(1)
     }
   })
 })
@@ -643,7 +696,7 @@ describe('jobs', () => {
       ['blank', outreach, { name: '  ', shift: '' }, 'name'],
       ['long name', outreach, { name: 'x'.repeat(41), shift: '' }, '40 letters'],
       ['long time', outreach, { name: 'Setup', shift: 'x'.repeat(41) }, '40 letters'],
-      ['same name', outreach, { name: 'concessions', shift: '' }, 'already has a job'],
+      ['same name', outreach, { name: 'concessions', shift: '' }, 'already has a role'],
       ['no sign-ups', { ...outreach, signUps: false }, { name: 'Setup', shift: '' }, 'Take sign-ups'],
       ['over', { ...outreach, start: '2020-11-13T18:00:00-06:00', end: '2020-11-13T20:00:00-06:00' }, { name: 'Setup', shift: '' }, 'over'],
     ]
@@ -654,15 +707,55 @@ describe('jobs', () => {
 
   it('has people sign up for a job, several jobs each, once per job, but not the event as a whole', async () => {
     const [setup, teardown] = await withJobs('Setup', 'Teardown')
-    expect(await signUp(outreach)).toEqual({ ok: false, error: 'Pick a job to sign up for.' })
+    expect(await signUp(outreach)).toEqual({ ok: false, error: 'Pick a role to sign up for.' })
     expect(await signUp(outreach, undefined, setup.id)).toMatchObject({ ok: true, value: { job_id: setup.id, created_by: DEMO_PEOPLE.alex } })
     expect(await signUp(outreach, undefined, teardown.id)).toMatchObject({ ok: true })
     expect(await signUp(outreach, undefined, setup.id)).toEqual({ ok: false, error: "You're already signed up." })
     expect(await signUp(outreach, undefined, 'gone')).toEqual({ ok: false, error: expect.stringContaining("isn't on this event") })
     expect(signUpsFor(signUpsTable.rows(), outreach, setup.id).map((s) => s.created_by)).toEqual([DEMO_PEOPLE.alex])
     expect(await cancelSignUp(outreach, undefined, setup.id)).toEqual({ ok: true, value: null })
-    expect(await cancelSignUp(outreach, undefined, setup.id)).toEqual({ ok: false, error: "You aren't signed up for this job." })
+    expect(await cancelSignUp(outreach, undefined, setup.id)).toEqual({ ok: false, error: "You aren't signed up for this role." })
     expect(signUpsFor(signUpsTable.rows(), outreach, teardown.id)).toHaveLength(1)
+  })
+
+  it('reads spots as a whole number from 1 to 100, or blank for no limit', () => {
+    // [typed, the spots, or words in the error]
+    const cases: [string, number | null | string][] = [
+      ['', null],
+      [' 2 ', 2],
+      ['100', 100],
+      ['0', 'whole number'],
+      ['101', 'whole number'],
+      ['1.5', 'whole number'],
+      ['two', 'whole number'],
+    ]
+    for (const [typed, expected] of cases) {
+      const read = readSpots(typed)
+      if (typeof expected === 'string') expect(read, typed).toEqual({ ok: false, error: expect.stringContaining(expected) })
+      else expect(read, typed).toEqual({ ok: true, value: expected })
+    }
+  })
+
+  it("stops sign-ups once a job's spots are full, until a leader adds a spot, and says how many are going of how many", async () => {
+    setDemoRole('leader')
+    const added = await addJob(outreach, { name: 'Concessions (AM)', shift: '', spots: '1' })
+    if (!added.ok) throw new Error(added.error)
+    expect(await signUp(outreach, DEMO_PEOPLE.morgan, added.value.id)).toMatchObject({ ok: true })
+    setDemoRole('student')
+    expect(await signUp(outreach, undefined, added.value.id)).toEqual({ ok: false, error: expect.stringContaining('This role is full') })
+    setDemoRole('leader')
+    expect(await setJobSpots(added.value, '2')).toMatchObject({ ok: true, value: { spots: 2 } })
+    setDemoRole('student')
+    expect(await signUp(outreach, undefined, added.value.id)).toMatchObject({ ok: true })
+    // [spots, names, text]
+    const texts: [number | null, string[], string][] = [
+      [2, [], 'No one yet (2 spots).'],
+      [1, [], 'No one yet (1 spot).'],
+      [null, [], 'No one yet.'],
+      [2, ['Morgan Lee'], 'Going (1 of 2): Morgan Lee'],
+      [null, ['Morgan Lee', 'Alex Rivera'], 'Going (2): Morgan Lee, Alex Rivera'],
+    ]
+    for (const [spots, names, text] of texts) expect(jobGoingText({ spots }, names)).toBe(text)
   })
 
   it("removes a job's sign-ups with it", async () => {
@@ -682,16 +775,16 @@ describe('jobs', () => {
     await addJob(loaded, { name: 'Concessions', shift: '9 AM – 1 PM' })
     await addJob(loaded, { name: 'Teardown', shift: '' })
     expect(await signUp(loaded, DEMO_PEOPLE.morgan, jobsTable.rows()[0].id)).toMatchObject({ ok: true })
-    expect(renderToString(createElement(CalendarPage))).toContain('>Add job<')
+    expect(renderToString(createElement(CalendarPage))).toContain('>Add role<')
     setDemoRole('student')
     const page = plain(renderToString(createElement(CalendarPage)))
     expect(page).toContain('Concessions, 9 AM – 1 PM')
     expect(page).toContain('Going (1): Morgan Lee')
     expect(page).toContain('Teardown')
     // Jordan and Pat signed up before there were jobs.
-    expect(page).toMatch(/Signed up before there were jobs: (<!-- -->)?Jordan Kim, Pat Chen/)
+    expect(page).toMatch(/Signed up before there were roles: (<!-- -->)?Jordan Kim, Pat Chen/)
     expect(page).not.toContain('Going (2)')
-    expect(page).not.toContain('>Add job<')
+    expect(page).not.toContain('>Add role<')
     // One Sign up for each job, and one for the made-up competition's link.
     expect(page.match(/>Sign up</g)).toHaveLength(3)
   })
@@ -707,8 +800,9 @@ describe('only student leaders and mentors', () => {
       ['sign someone else up', () => signUp(outreach, DEMO_PEOPLE.morgan)],
       ['take someone else off', () => cancelSignUp(outreach, DEMO_PEOPLE.jordan)],
       ['turn sign-ups on or off', () => setSignUps(outreach, false)],
-      ['add jobs', () => addJob(outreach, { name: 'Setup', shift: '' })],
-      ['remove jobs', () => removeJob({ id: 'a-job', event_id: 'demo-outreach', name: 'Setup', shift: '', created_at: '2026-11-01T15:00:00Z', created_by: null })],
+      ['add roles', () => addJob(outreach, { name: 'Setup', shift: '' })],
+      ['remove roles', () => removeJob({ id: 'a-job', event_id: 'demo-outreach', name: 'Setup', shift: '', spots: null, created_at: '2026-11-01T15:00:00Z', created_by: null })],
+      ['change spots', () => setJobSpots({ id: 'a-job', event_id: 'demo-outreach', name: 'Setup', shift: '', spots: null, created_at: '2026-11-01T15:00:00Z', created_by: null }, '2')],
     ]
     for (const [doing, attempt] of tries) {
       expect(await attempt(), doing).toEqual({ ok: false, error: expect.stringContaining(`Only student leaders and mentors can ${doing}`) })
@@ -761,12 +855,12 @@ describe('sign-ups on any event (#159)', () => {
     expect(await setSignUps(over, true)).toEqual({ ok: false, error: expect.stringContaining('over') })
   })
 
-  it('offers Take sign-ups on events still to come without sign-ups in the app or a sign-up link', () => {
+  it('offers Take sign-ups on events still to come without sign-ups in the app, even with a sign-up link', () => {
     const cases: [string, CalendarEvent, boolean][] = [
       ['made in Google Calendar', event('a', {}), true],
       ['already taking them', event('b', { signUps: true }), false],
       ['over', event('c', { end: '2026-11-03T14:00:00-06:00', start: '2026-11-03T12:00:00-06:00' }), false],
-      ['with a sign-up link', event('d', { description: 'Sign up: https://forms.gle/abc123' }), false],
+      ['with a sign-up link, which it keeps', event('d', { description: 'Sign up: https://forms.gle/abc123' }), true],
     ]
     for (const [what, e, offered] of cases) expect(canTakeSignUps(e, now), what).toBe(offered)
   })

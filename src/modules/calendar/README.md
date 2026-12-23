@@ -19,6 +19,22 @@ Calendar: change those in Google Calendar. It can turn sign-ups on for
 them, though (below). If saving doesn't work, the form stays open and says
 why above its buttons, until you save again.
 
+**Links to an event.** Every event that takes sign-ups, in the app or by
+link, has **Copy link**, for slides, Slack or an email. The link, like
+`https://app.team4096.org/#/calendar/event/abc123` (`eventLink()` in
+`data.ts`), opens the Calendar scrolled to that event, with a blue outline,
+after signing in. If it's in the past or later events, those show too.
+If the event is gone, the page says so and shows the rest of the calendar.
+
+**Duplicating events.** Student leaders and mentors see **Duplicate** on
+every event, including past ones and ones made in Google Calendar. It
+opens the Add event form at the top of the page, filled in from that event:
+change the day, and anything else, then **Add event**. The copy is a new
+event the app adds. If it takes sign-ups in the app, it gets the original's
+roles too, with their times and spots, but not who signed up
+(`duplicateEvent()` in `data.ts`). A role's time is copied as typed, so
+check any that name a day, like "Fri, Jan 29".
+
 **Sign-ups** come two ways. Pick one under "Sign-ups" when you add an event:
 
 - **In the app.** People tap **Sign up** on the event (and **Cancel
@@ -27,17 +43,28 @@ why above its buttons, until you save again.
   Student leaders and mentors also see **Edit list**, to sign someone else
   up or take anyone off. These are kept in the `calendar_signups` table.
 
-  **Jobs.** An event that takes sign-ups in the app can have jobs, like
+  **Roles.** An event that takes sign-ups in the app can have roles, like
   Concessions, Setup and Teardown at an FLL event. Student leaders and
-  mentors tap **Add job** on the event, and give each a name and,
-  if they like, a time ("9 AM – 1 PM"). Then each job has its own line,
+  mentors tap **Add role** on the event, and give each a name and,
+  if they like, a time ("9 AM – 1 PM"). Then each role has its own line,
   with who's doing it ("Going (2): …") and its own **Sign up** button, and
-  the event's own Sign up button goes. One person can take several jobs,
-  but each only once. Anyone who signed up before there were jobs is listed
-  as "Signed up before there were jobs". **Edit list** shows each job, to
-  sign someone up for it, take people off, or **Remove job**, which takes
-  everyone off it too. Jobs can't be changed: remove one and add it again.
-  There are no limits on how many sign up for a job yet. Jobs are kept in
+  the event's own Sign up button goes. One person can take several roles,
+  but each only once. Anyone who signed up before there were roles is listed
+  as "Signed up before there were roles". **Edit list** shows each role, to
+  sign someone up for it, take people off, or **Remove role**, which takes
+  everyone off it too. A role's name and time can't be changed: remove it
+  and add it again.
+
+  **Spots.** A role can say how many people it needs, like 2, the way the
+  team's SignUpGenius sheets do. Fill in **Spots** when adding it, or
+  change it under **Edit list** with **Save spots** (blank is no limit).
+  The role shows "Going (1 of 2): …", and once it's full its button says
+  **Full** and nobody else can sign up. Lowering the spots keeps whoever's
+  already on it. The database checks the limit (`private.job_has_room()` in
+  `..._calendar_job_spots.sql`), so two people can't both get the last
+  spot. In the code and the database a role is called a job (`Job`,
+  `addJob()`), since "role" there already means student, leader or mentor.
+  Roles are kept in
   the `calendar_jobs` table, and each sign-up's `job_id` says which job
   it's for (null for the event as a whole).
 
@@ -46,8 +73,8 @@ why above its buttons, until you save again.
   sign-ups in the app and changes nothing else about the event: only a
   private mark the app keeps on it (`teamAppSignUps`). **Stop sign-ups**
   turns them off again. Whoever had signed up stays on the list, hidden,
-  and comes back if sign-ups are taken again. Take sign-ups doesn't show on
-  an event with a sign-up link, so it never gets two Sign up buttons.
+  and comes back if sign-ups are taken again. An event with sign-up links
+  can take sign-ups too: it keeps its link buttons.
 - **With links,** to Google Forms or Slack posts (#226). An event can have
   several, each with an optional name, like one form for travel and one
   for the hotel. The event gets a button for each: **Sign up: Travel ↗**,
@@ -55,8 +82,12 @@ why above its buttons, until you save again.
   Add event form takes up to 5: each link is a row with a Name box and a
   Link box, with **Add another link** and **Remove**. Put links there, not
   in Details: the form says so if a `Sign up:` line is typed into Details.
-  If an event with a link is changed to **In the app**, the form warns that
-  saving removes the link, since an event never gets both kinds of button.
+  **Both:** with **In the app** picked, the form still has the link rows,
+  marked optional. Fill them in to give the event link buttons next to the
+  app's sign-ups, like the FLL Sectional's roles in the app and a
+  **Sign up: FIRST volunteers ↗** button for FIRST's own volunteer portal.
+  For an event made in Google Calendar, add the `Sign up` lines below to its
+  description in Google Calendar, then **Take sign-ups** in the app.
 
   For an event made in Google Calendar, add a line to its description for
   each link:
@@ -140,12 +171,13 @@ them with no connection, with when they're from.
 |:--|:--|:--|:--|
 | See events and who's signed up | Yes | Yes | The `calendar` server function, and the `calendar_signups` table's rules |
 | Sign themselves up, and cancel it | Yes | Yes | The `calendar_signups` table's rules |
-| Add events | No | Yes | The `calendar` server function (`calendarRequest()`) |
+| Add events, and duplicate them | No | Yes | The `calendar` server function (`calendarRequest()`) |
 | Change and remove events the app added | No | Yes | The `calendar` server function (`calendarRequest()` and `mayChange()`) |
 | Take sign-ups and stop sign-ups, on any event | No | Yes | The `calendar` server function (`calendarRequest()`), which changes only the event's sign-ups mark (`signUpsPatch()`) |
 | Sign someone else up, or take anyone off | No | Yes | The `calendar_signups` table's rules (`private.is_leader()`) |
-| See an event's jobs, and sign up for them | Yes | Yes | The `calendar_jobs` and `calendar_signups` tables' rules |
-| Add and remove jobs | No | Yes | The `calendar_jobs` table's rules (`private.is_leader()`) |
+| See an event's roles, and sign up for them | Yes | Yes | The `calendar_jobs` and `calendar_signups` tables' rules |
+| Add and remove roles, and change their spots | No | Yes | The `calendar_jobs` table's rules (`private.is_leader()`) |
+| Sign up for a role that's full | No | No | The `job_has_room` trigger on `calendar_signups` |
 
 The app also marks each event it adds with who added it
 (`teamAppAddedBy`), as a record. It doesn't change who can edit it.
@@ -184,9 +216,6 @@ Setting up the keys is under "Server functions" in `supabase/README.md`.
 
 ## Ideas for next
 
-- **Limits on jobs,** like 4 people for Concessions. The limit has to be
-  checked in the database (a trigger or a policy on `calendar_signups`),
-  not only by hiding the button.
 - **Limits,** like 6 van seats or a sign-up deadline. These need new
   columns or a settings table, and a mentor's approval.
 - **A Slack reminder** the day before an event, to the people signed up,
