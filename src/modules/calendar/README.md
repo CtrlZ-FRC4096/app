@@ -66,8 +66,8 @@ check any that name a day, like "Fri, Jan 29".
   sign-ups in the app and changes nothing else about the event: only a
   private mark the app keeps on it (`teamAppSignUps`). **Stop sign-ups**
   turns them off again. Whoever had signed up stays on the list, hidden,
-  and comes back if sign-ups are taken again. Take sign-ups doesn't show on
-  an event with a sign-up link, so it never gets two Sign up buttons.
+  and comes back if sign-ups are taken again. An event with sign-up links
+  can take sign-ups too: it keeps its link buttons.
 - **With links,** to Google Forms or Slack posts (#226). An event can have
   several, each with an optional name, like one form for travel and one
   for the hotel. The event gets a button for each: **Sign up: Travel ↗**,
@@ -75,8 +75,12 @@ check any that name a day, like "Fri, Jan 29".
   Add event form takes up to 5: each link is a row with a Name box and a
   Link box, with **Add another link** and **Remove**. Put links there, not
   in Details: the form says so if a `Sign up:` line is typed into Details.
-  If an event with a link is changed to **In the app**, the form warns that
-  saving removes the link, since an event never gets both kinds of button.
+  **Both:** with **In the app** picked, the form still has the link rows,
+  marked optional. Fill them in to give the event link buttons next to the
+  app's sign-ups, like the FLL Sectional's roles in the app and a
+  **Sign up: FIRST volunteers ↗** button for FIRST's own volunteer portal.
+  For an event made in Google Calendar, add the `Sign up` lines below to its
+  description in Google Calendar, then **Take sign-ups** in the app.
 
   For an event made in Google Calendar, add a line to its description for
   each link:
