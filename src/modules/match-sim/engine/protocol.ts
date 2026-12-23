@@ -42,7 +42,7 @@ export type ServerMessage =
 
 /** Snapshots a second. */
 export const SNAPSHOT_RATE = 30
-const ROBOT_BYTES = 26
+const ROBOT_BYTES = 37
 const PIECE_BYTES = 8
 const HEAD_BYTES = 20
 
@@ -103,6 +103,9 @@ export function writeSnapshot(m: Match, acks: number[], sent: Sent | null): Arra
     out.setUint8(at + 19, (r.firing ? 128 : 0) + NOTES.indexOf(r.note))
     out.setUint16(at + 20, r.scored)
     out.setUint32(at + 22, acks[k] ?? 0)
+    out.setInt16(at + 26, mm(r.vz))
+    r.steer.forEach((angle, w) => out.setInt16(at + 28 + w * 2, mm(angle * 10)))
+    out.setUint8(at + 36, Math.round(r.volts * 20))
     at += ROBOT_BYTES
   })
   for (let k = 0; k < changed.length; k += 4) {
@@ -115,7 +118,7 @@ export function writeSnapshot(m: Match, acks: number[], sent: Sent | null): Arra
   return out.buffer
 }
 
-export type RobotState = Pick<Robot, 'x' | 'y' | 'z' | 'heading' | 'vx' | 'vy' | 'spin' | 'turret' | 'intake' | 'held' | 'climbed' | 'firing' | 'note' | 'scored'> & { ack: number }
+export type RobotState = Pick<Robot, 'x' | 'y' | 'z' | 'heading' | 'vx' | 'vy' | 'vz' | 'spin' | 'steer' | 'volts' | 'turret' | 'intake' | 'held' | 'climbed' | 'firing' | 'note' | 'scored'> & { ack: number }
 export interface Snapshot {
   phase: number
   phaseTime: number
@@ -149,6 +152,9 @@ export function readSnapshot(data: ArrayBuffer): Snapshot {
       note: NOTES[flags & 127] ?? '',
       scored: v.getUint16(at + 20),
       ack: v.getUint32(at + 22),
+      vz: v.getInt16(at + 26) / 1000,
+      steer: [0, 1, 2, 3].map((w) => v.getInt16(at + 28 + w * 2) / 10000),
+      volts: v.getUint8(at + 36) / 20,
     })
   }
   const pieces = new Float32Array(((data.byteLength - at) / PIECE_BYTES) * 4)

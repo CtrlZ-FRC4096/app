@@ -95,7 +95,7 @@ export default function Arena(props: { session: Session; onLeave: (problem?: str
       )}
       {hud?.mine && !hud.over && (
         <div className="ms-mine">
-          <span className="ms-fuel"><b>{hud.mine.held}</b> of {hud.mine.capacity} fuel<i style={{ width: `${(hud.mine.held / hud.mine.capacity) * 100}%` }} /></span>
+          <span className="ms-fuel"><b>{hud.mine.held}</b> of {hud.mine.capacity} fuel · {hud.mine.volts.toFixed(1)} V<i style={{ width: `${(hud.mine.held / hud.mine.capacity) * 100}%` }} /></span>
           <span role="status">{hud.mine.note}</span>
         </div>
       )}
