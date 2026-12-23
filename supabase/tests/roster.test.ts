@@ -53,14 +53,14 @@ describe('the roster', () => {
     expect(await db.as(student, 'delete from public.roster_students where id = $1 returning id', [entry.id])).toEqual([])
   })
 
-  it("shows students only their own entry, and none of the subteams' names", async () => {
+  it("shows students only their own entry, and the subteams' names (for the Task board)", async () => {
     await setActive(mentor, mine)
     await setActive(mentor, theirs)
     await join(mentor, mine)
     await join(mentor, theirs)
     expect(await db.as(student, 'select person_id, active from public.roster_students')).toEqual([{ person_id: mine, active: true }])
     expect(await db.as(student, 'select person_id from public.roster_subteam_members')).toEqual([{ person_id: mine }])
-    expect(await db.as(student, 'select id from public.roster_subteams')).toEqual([])
+    expect(await db.as(student, 'select id from public.roster_subteams')).toEqual([{ id: mechanical }])
     await db.switchOff(student)
     expect(await db.as(student, 'select id from public.roster_students')).toEqual([])
   })

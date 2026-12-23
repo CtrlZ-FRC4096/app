@@ -9,11 +9,17 @@
  * database refuses anything else; the checks here are so the page can say
  * why straight away.
  *
- * This file only imports from src/core, not other modules: whatever the
- * module's index.ts imports from here (the home page hooks) ends up in the
- * app's main download, so it's kept small. That's why today() and isDay()
- * are small copies of the BOM's.
+ * A task can also be given to a whole subteam from the Roster, like
+ * "Software" (whole_subteam_id): whoever is on it then sees it in My tasks
+ * and moves it along, with one status for all of them.
+ *
+ * Whatever the module's index.ts imports from here (the home page hooks)
+ * ends up in the app's main download, so this file only imports from
+ * src/core, and from the Roster and Attendance data, which are in the main
+ * download already for their own home page tiles. That's why today() and
+ * isDay() are small copies of the BOM's.
  */
+import { useMemo } from 'react'
 import { createTable, fail, type Result, type Row } from '../../core/table'
 import { DEMO_PEOPLE } from '../../core/demo'
 import { plural } from '../../core/format'
@@ -21,6 +27,8 @@ import { membersTable, nameMatches, type Member } from '../../core/members'
 import { currentUser, isLeader, useSession, type Role } from '../../core/session'
 import { isLive } from '../../core/supabase'
 import type { AssignedItem, Notice } from '../../core/registry'
+import { findMyPerson, peopleTable, type AttendancePerson } from '../attendance/data'
+import { SOFTWARE, subteamMembersTable, subteamsTable, type SubteamMember } from '../roster/data'
 
 /** The subteams, in the board's order. The same names as the pit checklist's PIT_SUBGROUPS, so the team names them the same everywhere. */
 export const SUBTEAMS = ['General', 'Mechanical', 'Electrical', 'Software', 'Drive team'] as const
@@ -51,6 +59,8 @@ export interface Task extends Row {
   subteam: string
   /** Who it's for: members' ids. Empty means nobody yet. */
   assignee_ids: string[]
+  /** A Roster subteam it's given to as a whole, or null. Everyone on it, now or later, has the task too. */
+  whole_subteam_id: string | null
   /** Like 2026-11-20, or null for no due date. */
   due_date: string | null
   status: TaskStatus
@@ -68,6 +78,8 @@ export interface TaskFields {
   details: string
   subteam: string
   assignee_ids: string[]
+  /** A Roster subteam's id, or '' or null for none. */
+  whole_subteam_id: string | null
   /** '' or null for no due date. */
   due_date: string | null
   /** The project it's part of, or null for none. */
@@ -165,7 +177,7 @@ function byNewestDone(a: Task, b: Task): number {
 
 const DEMO_DAY = today()
 
-function example(n: number, title: string, subteam: Subteam, assignee_ids: string[], dueInDays: number | null, status: TaskStatus, details = '', project_id: string | null = null): Task {
+function example(n: number, title: string, subteam: Subteam, assignee_ids: string[], dueInDays: number | null, status: TaskStatus, details = '', project_id: string | null = null, whole_subteam_id: string | null = null): Task {
   const due_date = dueInDays === null ? null : dayFrom(DEMO_DAY, dueInDays)
   return {
     id: `00000000-0000-4000-8000-0000000a5${String(n).padStart(3, '0')}`,
@@ -173,6 +185,7 @@ function example(n: number, title: string, subteam: Subteam, assignee_ids: strin
     details,
     subteam,
     assignee_ids,
+    whole_subteam_id,
     due_date,
     status,
     // The example tasks that are done were done on their due day.
@@ -225,9 +238,11 @@ const EXAMPLE_TASKS: Task[] = [
   example(11, 'Assemble the intake', 'Mechanical', [alex, jordan], 14, 'todo', '', INTAKE_PROJECT),
   example(12, 'Book field time at the school', 'Drive team', [], 6, 'todo', '', PRACTICE_PROJECT),
   example(13, 'Pack the demo robot and batteries', 'General', [alex], -3, 'done', '', OUTREACH_PROJECT),
+  // For the whole Software subteam on the Roster: Alex and Casey.
+  example(14, 'Test the new autonomous routine', 'Software', [], 4, 'todo', 'Run it three times on the practice field and note what goes wrong.', null, SOFTWARE),
 ]
 
-export const tasksTable = createTable<Task>('tasks', { demo: EXAMPLE_TASKS, sort: bySoonestDue, version: 2 })
+export const tasksTable = createTable<Task>('tasks', { demo: EXAMPLE_TASKS, sort: bySoonestDue, version: 3 })
 
 /** Open projects soonest due first (none last), then oldest first. */
 function byProjectDue(a: Project, b: Project): number {
@@ -248,15 +263,60 @@ export function useTasks(): Task[] {
 
 /** The signed-in person's unfinished tasks, soonest due first. For My tasks. */
 export function useMyTasks(): Task[] {
-  return myTasks(useTasks(), useSession().id)
+  return myTasks(useTasks(), useSession().id, useMySubteamIds())
+}
+
+const NO_SUBTEAMS: ReadonlySet<string> = new Set()
+
+/**
+ * The Roster subteams someone is on: their attendance row, matched by Slack
+ * account, and its subteams. Students can only read their own, so this is
+ * mostly for mentors, who can read everyone's.
+ */
+export function subteamIdsOf(personId: string, people: AttendancePerson[], members: Member[], subteamMembers: SubteamMember[]): ReadonlySet<string> {
+  const me = findMyPerson(people, members, personId)
+  if (!me) return NO_SUBTEAMS
+  return new Set(subteamMembers.filter((row) => row.person_id === me.id).map((row) => row.subteam_id))
+}
+
+/** The Roster subteams the signed-in person is on. */
+export function useMySubteamIds(): ReadonlySet<string> {
+  const id = useSession().id
+  const people = peopleTable.useRows()
+  const members = membersTable.useRows()
+  const subteamMembers = subteamMembersTable.useRows()
+  return useMemo(() => subteamIdsOf(id, people, members, subteamMembers), [id, people, members, subteamMembers])
+}
+
+function currentSubteamIds(personId: string): ReadonlySet<string> {
+  return subteamIdsOf(personId, peopleTable.rows(), membersTable.rows(), subteamMembersTable.rows())
+}
+
+/** The Roster's subteams, for the form's Whole subteam list. */
+export function useRosterSubteams(): { id: string; name: string }[] {
+  return subteamsTable.useRows()
+}
+
+/** A function that gives a Roster subteam's name from its id, like "Software". */
+export function useWholeSubteamName(): (id: string) => string {
+  const subteams = subteamsTable.useRows()
+  return useMemo(() => {
+    const names = new Map(subteams.map((s) => [s.id, s.name]))
+    return (id) => names.get(id) ?? 'A removed subteam'
+  }, [subteams])
 }
 
 // ---------------------------------------------------------------------------
 // Rules
 
-/** One person's unfinished tasks, soonest due first (so late ones come first), no due date last. */
-export function myTasks(tasks: Task[], personId: string): Task[] {
-  return tasks.filter((task) => task.status !== 'done' && task.assignee_ids.includes(personId)).sort(bySoonestDue)
+/** Whether a task is for someone: they're on it, or it's for a whole subteam they're on (`subteamIds`). */
+export function isForMe(task: Pick<Task, 'assignee_ids' | 'whole_subteam_id'>, personId: string, subteamIds: ReadonlySet<string> = NO_SUBTEAMS): boolean {
+  return task.assignee_ids.includes(personId) || (task.whole_subteam_id !== null && subteamIds.has(task.whole_subteam_id))
+}
+
+/** One person's unfinished tasks, soonest due first (so late ones come first), no due date last. `subteamIds` are the Roster subteams they're on. */
+export function myTasks(tasks: Task[], personId: string, subteamIds: ReadonlySet<string> = NO_SUBTEAMS): Task[] {
+  return tasks.filter((task) => task.status !== 'done' && isForMe(task, personId, subteamIds)).sort(bySoonestDue)
 }
 
 /** Whether someone adds, edits, assigns and deletes tasks: student leaders, mentors and admins. */
@@ -264,9 +324,9 @@ export function canManageTasks(role: Role): boolean {
   return isLeader(role)
 }
 
-/** Whether someone may move a task along: the people it's for, and student leaders, mentors and admins. */
-export function canMoveAlong(task: Pick<Task, 'assignee_ids'>, user: { id: string; role: Role }): boolean {
-  return canManageTasks(user.role) || task.assignee_ids.includes(user.id)
+/** Whether someone may move a task along: the people it's for (by name or by subteam), and student leaders, mentors and admins. */
+export function canMoveAlong(task: Pick<Task, 'assignee_ids' | 'whole_subteam_id'>, user: { id: string; role: Role }, subteamIds: ReadonlySet<string> = NO_SUBTEAMS): boolean {
+  return canManageTasks(user.role) || isForMe(task, user.id, subteamIds)
 }
 
 /** The status after this one, or null when it's done. */
@@ -281,10 +341,11 @@ export function previousStatus(status: TaskStatus): TaskStatus | null {
 
 /**
  * Why a task can't be saved like this, or null if it can. `members` is the
- * whole team. `already` is who was on the task before an edit: they may stay
- * even if their access has been switched off since.
+ * whole team, and `subteams` the Roster's. `already` is who was on the task
+ * before an edit: they may stay even if their access has been switched off
+ * since.
  */
-export function checkTask(fields: TaskFields, members: Member[], already: string[] = []): string | null {
+export function checkTask(fields: TaskFields, members: Member[], already: string[] = [], subteams: { id: string }[] = []): string | null {
   const title = fields.title.trim()
   if (!title) return 'Say what needs doing first.'
   if (title.length > TITLE_LIMIT) return `Keep the task under ${TITLE_LIMIT} characters. Put the rest in Details.`
@@ -296,6 +357,7 @@ export function checkTask(fields: TaskFields, members: Member[], already: string
     if (!member) return "One of the people isn't on the team any more. Take them off and pick someone else."
     if (!member.active) return `${member.name}'s access is switched off, so they can't be given tasks. Take them off.`
   }
+  if (fields.whole_subteam_id && !subteams.some((s) => s.id === fields.whole_subteam_id)) return "That subteam isn't on the Roster any more. Pick another, or none."
   if (fields.due_date && !isDay(fields.due_date)) return 'Pick the due date from the calendar, or leave it empty.'
   return null
 }
@@ -497,6 +559,7 @@ function tidy(fields: TaskFields): TaskFields {
     details: fields.details.trim(),
     subteam: fields.subteam,
     assignee_ids: [...new Set(fields.assignee_ids)],
+    whole_subteam_id: fields.whole_subteam_id || null,
     due_date: fields.due_date || null,
     project_id: fields.project_id || null,
   }
@@ -510,18 +573,18 @@ function projectProblem(projectId: string | null | undefined): string | null {
 
 /** Add a task, at To do. Student leaders, mentors and admins only. */
 export async function addTask(fields: TaskFields): Promise<Result<Task>> {
-  const problem = leaderProblem('add tasks') ?? checkTask(fields, membersTable.rows()) ?? projectProblem(fields.project_id)
+  const problem = leaderProblem('add tasks') ?? checkTask(fields, membersTable.rows(), [], subteamsTable.rows()) ?? projectProblem(fields.project_id)
   if (problem) return fail(problem)
   return tasksTable.insert({ ...tidy(fields), status: 'todo', done_at: null })
 }
 
-/** Change a task's title, details, subteam, people or due date. Its status stays. Student leaders, mentors and admins only. */
+/** Change a task's title, details, subteam, people, whole subteam or due date. Its status stays. Student leaders, mentors and admins only. */
 export async function editTask(id: string, fields: TaskFields): Promise<Result<Task>> {
   const notLeader = leaderProblem('edit tasks')
   if (notLeader) return fail(notLeader)
   const task = findTask(id)
   if (!task) return fail(MISSING)
-  const problem = checkTask(fields, membersTable.rows(), task.assignee_ids) ?? (fields.project_id === task.project_id ? null : projectProblem(fields.project_id))
+  const problem = checkTask(fields, membersTable.rows(), task.assignee_ids, subteamsTable.rows()) ?? (fields.project_id === task.project_id ? null : projectProblem(fields.project_id))
   if (problem) return fail(problem)
   return tasksTable.update(id, tidy(fields))
 }
@@ -539,7 +602,7 @@ function moveProblem(task: Task | undefined): string | null {
   if (!task) return MISSING
   const user = currentUser()
   if (!user) return 'Sign in first.'
-  if (!canMoveAlong(task, user)) return 'Only the people this task is for can move it along. Ask a student leader or mentor if it should be yours.'
+  if (!canMoveAlong(task, user, currentSubteamIds(user.id))) return 'Only the people this task is for can move it along. Ask a student leader or mentor if it should be yours.'
   return null
 }
 
@@ -624,8 +687,8 @@ export async function removeProject(id: string): Promise<Result> {
  * if any are late. With none of your own, student leaders, mentors and admins
  * see how many tasks are open on the board.
  */
-export function taskSummary(tasks: Task[], me: { id: string; role: Role }, day: string = today()): Notice {
-  const mine = myTasks(tasks, me.id)
+export function taskSummary(tasks: Task[], me: { id: string; role: Role; subteamIds?: ReadonlySet<string> }, day: string = today()): Notice {
+  const mine = myTasks(tasks, me.id, me.subteamIds)
   if (mine.length > 0) {
     const dueToday = mine.filter((task) => task.due_date === day).length
     const late = mine.some((task) => isLate(task, day))
@@ -637,19 +700,19 @@ export function taskSummary(tasks: Task[], me: { id: string; role: Role }, day: 
 }
 
 export function useTaskSummary(role: Role): Notice {
-  return taskSummary(useTasks(), { id: useSession().id, role })
+  return taskSummary(useTasks(), { id: useSession().id, role, subteamIds: useMySubteamIds() })
 }
 
 /** "Needs attention" on the home page: your own late tasks, as one line. */
-export function taskNotices(tasks: Task[], personId: string, day: string = today()): Notice[] {
-  const late = myTasks(tasks, personId).filter((task) => isLate(task, day))
+export function taskNotices(tasks: Task[], personId: string, day: string = today(), subteamIds: ReadonlySet<string> = NO_SUBTEAMS): Notice[] {
+  const late = myTasks(tasks, personId, subteamIds).filter((task) => isLate(task, day))
   if (late.length === 0) return []
   if (late.length === 1) return [{ tone: 'warn', text: `Late: ${late[0].title}` }]
   return [{ tone: 'warn', text: `${late.length} of your tasks are late` }]
 }
 
 export function useTaskAttention(): Notice[] {
-  return taskNotices(useTasks(), useSession().id)
+  return taskNotices(useTasks(), useSession().id, undefined, useMySubteamIds())
 }
 
 /** How many of your tasks "Assigned to you" on the home page lists before "N more on the Task board". */
@@ -660,8 +723,8 @@ export const HOME_TASKS = 5
  * first (so late ones come first), like "Sweep the shop · Late · Due Nov 15".
  * After the first few, one line says how many more there are.
  */
-export function assignedTasks(tasks: Task[], personId: string, day: string = today()): AssignedItem[] {
-  const mine = myTasks(tasks, personId)
+export function assignedTasks(tasks: Task[], personId: string, day: string = today(), subteamIds: ReadonlySet<string> = NO_SUBTEAMS): AssignedItem[] {
+  const mine = myTasks(tasks, personId, subteamIds)
   const items: AssignedItem[] = mine.slice(0, HOME_TASKS).map((task) => {
     const late = isLate(task, day)
     const note = [late && 'Late', task.status === 'in_progress' && STATUS_NAMES.in_progress, dueText(task.due_date, day)]
@@ -674,5 +737,5 @@ export function assignedTasks(tasks: Task[], personId: string, day: string = tod
 }
 
 export function useAssignedTasks(): AssignedItem[] {
-  return assignedTasks(useTasks(), useSession().id)
+  return assignedTasks(useTasks(), useSession().id, undefined, useMySubteamIds())
 }

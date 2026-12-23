@@ -34,7 +34,8 @@ mentors and admins only.
 | | Mentors and admins | Everyone else |
 |:--|:--|:--|
 | Open the Roster page | Yes | No (`roles` in `index.ts`) |
-| See everyone's entry, and the subteams | Yes | No |
+| See everyone's entry | Yes | No |
+| See the subteams' names | Yes | Yes, so the Task board can give a task to a whole subteam |
 | See their own entry (active, and which subteams) | Yes | Yes (matched by Slack account), so Attendance knows whether Mondays are required for them |
 | Change anything | Yes | No |
 
@@ -59,6 +60,6 @@ removing someone from Attendance takes them off the roster.
 
 ## Other modules
 
-Read the roster through `data.ts`, never the page. Issue #157 (tasks
-grouped by subteam) and #167 (strategy-only scouting pages) could use the
-subteams here.
+Read the roster through `data.ts`, never the page. The Task board gives
+tasks to a whole subteam here (see [Task board](../tasks/README.md)), and
+#167 (strategy-only scouting pages) could use the subteams too.

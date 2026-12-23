@@ -5,8 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
 import { PIT_SUBGROUPS } from '../status/data'
+import { ELECTRICAL, MECHANICAL, SOFTWARE, subteamMembersTable, subteamsTable } from '../roster/data'
+import { peopleTable } from '../attendance/data'
 import {
-  HOME_TASKS, SUBTEAMS, addTask, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
+  HOME_TASKS, SUBTEAMS, addTask, canMoveAlong, subteamIdsOf, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
   addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectTimeline, projectsTable, removeProject, startText, taskSummary, tasksTable, type Project, type ProjectFields, type Task, type TaskFields,
 } from './data'
 
@@ -20,7 +22,7 @@ let count = 0
 function task(fields: Partial<Task>): Task {
   count += 1
   return {
-    id: `task-${count}`, title: `Task ${count}`, details: '', subteam: 'General', assignee_ids: [], due_date: null, status: 'todo', done_at: null,
+    id: `task-${count}`, title: `Task ${count}`, details: '', subteam: 'General', assignee_ids: [], whole_subteam_id: null, due_date: null, status: 'todo', done_at: null,
     created_at: `2026-11-10T18:00:${String(count % 60).padStart(2, '0')}Z`, created_by: casey, project_id: null, ...fields,
   }
 }
@@ -29,7 +31,7 @@ function task(fields: Partial<Task>): Task {
 const named = (title: string) => tasksTable.rows().find((t) => t.title === title)!
 
 const fields = (changes: Partial<TaskFields> = {}): TaskFields => ({
-  title: 'Sweep the shop floor', details: '', subteam: 'General', assignee_ids: [alex], due_date: '2026-11-20', project_id: null, ...changes,
+  title: 'Sweep the shop floor', details: '', subteam: 'General', assignee_ids: [alex], whole_subteam_id: null, due_date: '2026-11-20', project_id: null, ...changes,
 })
 
 beforeEach(() => {
@@ -73,6 +75,22 @@ describe('my tasks', () => {
     const titles = (person: string) => myTasks(tasks, person).map((t) => t.title)
     expect([titles(alex), titles(jordan), titles(pat)]).toEqual([['Late', 'Later', 'No date'], ['Later'], []])
   })
+
+  it("counts a task for a whole subteam as everyone's on it: they see it and move it along, and others don't", () => {
+    const forSoftware = task({ title: 'Test the auto', whole_subteam_id: SOFTWARE })
+    const cases: [string, ReadonlySet<string>, string, boolean][] = [
+      ['on Software', new Set([SOFTWARE]), alex, true],
+      ['on Electrical only', new Set([ELECTRICAL]), jordan, false],
+      ['on no subteam', new Set(), jordan, false],
+    ]
+    expect(cases.map(([who, subteams, id]) => [who, myTasks([forSoftware], id, subteams).length === 1, canMoveAlong(forSoftware, { id, role: 'student' }, subteams)]))
+      .toEqual(cases.map(([who, , , mine]) => [who, mine, mine]))
+  })
+
+  it("finds someone's Roster subteams through their attendance row, and none for someone not on the roster", () => {
+    const subteams = (id: string) => [...subteamIdsOf(id, peopleTable.rows(), membersTable.rows(), subteamMembersTable.rows())].sort()
+    expect([subteams(alex), subteams(jordan), subteams(pat)]).toEqual([[MECHANICAL, SOFTWARE].sort(), [ELECTRICAL], []])
+  })
 })
 
 describe('moving tasks along', () => {
@@ -85,6 +103,11 @@ describe('moving tasks along', () => {
     }
     expect(seen).toEqual([['in_progress', null], ['done', 'set']])
     expect(await moveAlong(id)).toMatchObject({ ok: false, error: expect.stringMatching(/already done/) })
+  })
+
+  it("moves a task for a whole subteam you're on, like your own", async () => {
+    const moved = await moveAlong(named('Test the new autonomous routine').id)
+    expect(moved.ok && moved.value.status).toBe('in_progress')
   })
 
   it('moves a task back a step to undo a mis-tap, down to To do', async () => {
@@ -113,6 +136,8 @@ describe('moving tasks along', () => {
       await editTask(mine.id, fields({ title: 'Renamed' })),
       await removeTask(mine.id),
       await moveAlong(named('Update the drive code README').id),
+      // Alex is on Software, but not Electrical: Jordan's task, not theirs.
+      await moveAlong(named('Label the spare motor controllers').id),
     ]
     for (const result of results) expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/student leader or mentor/) })
     expect(tasksTable.rows()).toEqual(before)
@@ -130,9 +155,11 @@ describe('checking a task', () => {
       [{ assignee_ids: [alex, sam] }, /Sam Ortiz's access is switched off/],
       [{ assignee_ids: ['someone-else'] }, /isn't on the team/],
       [{ due_date: '2026-02-30' }, /from the calendar/],
+      [{ whole_subteam_id: 'a-removed-subteam' }, /isn't on the Roster any more/],
+      [{ whole_subteam_id: SOFTWARE, assignee_ids: [] }, null],
       [{ title: 'x'.repeat(120), details: 'x'.repeat(1000), assignee_ids: [] }, null],
     ]
-    expect(cases.map(([changes]) => checkTask(fields(changes), members))).toEqual(
+    expect(cases.map(([changes]) => checkTask(fields(changes), members, [], subteamsTable.rows()))).toEqual(
       cases.map(([, problem]) => (problem ? expect.stringMatching(problem) : null)),
     )
   })
@@ -155,7 +182,7 @@ describe('managing tasks (student leaders, mentors and admins)', () => {
     setDemoRole('leader')
     const { id } = named('Re-crimp the PDH connectors')
     const project = projectsTable.rows().find((p) => p.name === 'Intake v2')!
-    const changes = { title: 'Re-crimp the PDP', details: 'Ask Pat first.', subteam: 'Mechanical', assignee_ids: [jordan], due_date: '2026-12-01', project_id: project.id }
+    const changes = { title: 'Re-crimp the PDP', details: 'Ask Pat first.', subteam: 'Mechanical', assignee_ids: [jordan], whole_subteam_id: ELECTRICAL, due_date: '2026-12-01', project_id: project.id }
     await editTask(id, changes)
     expect(tasksTable.rows().find((t) => t.id === id)).toMatchObject({ ...changes, status: 'in_progress' })
   })

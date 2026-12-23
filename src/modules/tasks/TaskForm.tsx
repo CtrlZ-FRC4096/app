@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useMemberNames, useMembers } from '../../core/members'
 import { toast } from '../../core/toast'
 import { Panel, PeoplePicker, Pick } from '../../core/ui'
-import { DETAILS_LIMIT, SUBTEAMS, TITLE_LIMIT, addTask, editTask, isSubteam, removeTask, useProjects, type Subteam, type Task } from './data'
+import { DETAILS_LIMIT, SUBTEAMS, TITLE_LIMIT, addTask, editTask, isSubteam, removeTask, useProjects, useRosterSubteams, type Subteam, type Task } from './data'
 
 /**
  * Add a task, or edit one (`task`), for student leaders, mentors and admins.
@@ -20,6 +20,8 @@ export function TaskForm(props: { task: Task | null; startSubteam: string; start
   })
   const [dueDate, setDueDate] = useState(task?.due_date ?? '')
   const [people, setPeople] = useState<string[]>(task?.assignee_ids ?? [])
+  const [wholeSubteam, setWholeSubteam] = useState(task?.whole_subteam_id ?? '')
+  const rosterSubteams = useRosterSubteams()
   const [projectId, setProjectId] = useState(task ? (task.project_id ?? '') : (props.startProject ?? ''))
   // Projects still going, plus the task's own even if it's done.
   const projects = useProjects().filter((project) => project.done_at === null || project.id === task?.project_id)
@@ -34,7 +36,7 @@ export function TaskForm(props: { task: Task | null; startSubteam: string; start
   async function save(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
-    const fields = { title, details, subteam, assignee_ids: people, due_date: dueDate || null, project_id: projectId || null }
+    const fields = { title, details, subteam, assignee_ids: people, whole_subteam_id: wholeSubteam || null, due_date: dueDate || null, project_id: projectId || null }
     const result = task ? await editTask(task.id, fields) : await addTask(fields)
     setSaving(false)
     toast(result.ok ? (task ? 'Task saved.' : 'Task added.') : result.error)
@@ -86,13 +88,21 @@ export function TaskForm(props: { task: Task | null; startSubteam: string; start
             {dueDate && <button type="button" className="btn tasks-tap" onClick={() => setDueDate('')}>No due date</button>}
           </div>
         </div>
+        <label className="field" htmlFor="tasks-whole-subteam">
+          Whole subteam (optional)
+          <select id="tasks-whole-subteam" className="input" value={wholeSubteam} onChange={(e) => setWholeSubteam(e.target.value)}>
+            <option value="">None: just the people below</option>
+            {rosterSubteams.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <span className="note">Everyone on it in the Roster gets the task, including people who join later. They share one status.</span>
+        </label>
         <div className="field">
           People
           <PeoplePicker findId="tasks-people-find" disabled={saving} pool={pool} chosen={chosen} suggestedIds={[]}
             nobody="Nobody to choose from yet: people show up here once they've signed in."
             onAdd={(id) => setPeople((ids) => (ids.includes(id) ? ids : [...ids, id]))}
             onRemove={(id) => setPeople((ids) => ids.filter((other) => other !== id))} />
-          <span className="note">Leave it empty if nobody has it yet.</span>
+          <span className="note">Leave it empty if nobody has it yet, or if it's for a whole subteam.</span>
         </div>
         <div className="toolbar">
           <button type="submit" className="btn btn-primary btn-lg" disabled={saving}>{saving ? 'Saving…' : task ? 'Save' : 'Add task'}</button>
