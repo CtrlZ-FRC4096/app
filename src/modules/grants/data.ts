@@ -34,6 +34,22 @@ export const STATUS_NAMES: Record<Status, string> = {
 /** Not decided yet: a deadline still matters for these. */
 export const OPEN: Status[] = ['new', 'looking']
 
+/** Someone is working on these or waiting to hear back: the page's Active list. */
+export const ACTIVE: Status[] = ['looking', 'applied']
+
+/** Which grants the page's Ideas list shows: only New ones, or everything not active. */
+export type IdeasShown = 'new' | 'all'
+
+/**
+ * Split the grants into the page's two lists: Active, and Ideas (the rest,
+ * or only the New ones). Each keeps the order it was given in.
+ */
+export function splitGrants<G extends Pick<Grant, 'status'>>(grants: G[], ideas: IdeasShown): { active: G[]; ideas: G[] } {
+  const active = grants.filter((g) => ACTIVE.includes(g.status))
+  const rest = grants.filter((g) => !ACTIVE.includes(g.status) && (ideas === 'all' || g.status === 'new'))
+  return { active, ideas: rest }
+}
+
 /** One row of the grants table. The fields match its columns. */
 export interface Grant extends Row {
   /** Like "STEM Classroom Grant". */
