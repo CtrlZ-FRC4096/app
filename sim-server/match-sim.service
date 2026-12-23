@@ -1,0 +1,21 @@
+# Runs the match server and restarts it if it stops. See README.md.
+[Unit]
+Description=Ctrl-Z match simulator server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=matchsim
+WorkingDirectory=/opt/ctrlz-app/sim-server
+EnvironmentFile=/etc/match-sim.env
+ExecStart=/usr/bin/node server.ts
+Restart=always
+RestartSec=3
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

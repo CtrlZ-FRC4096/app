@@ -18,6 +18,7 @@ import { cnc } from './cnc'
 import { progress } from './progress'
 import { prescouting } from './prescouting'
 import { scouting } from './scouting'
+import { matchSim } from './match-sim'
 import { batteries } from './batteries'
 import { robotLogs } from './robot-logs'
 import { status } from './status'
@@ -32,4 +33,4 @@ import { feedback } from './feedback'
 import { leaderboard } from './leaderboard'
 import { example } from './example'
 
-export const modules: ModuleDefinition[] = [inventory, bom, purchasing, cnc, progress, prescouting, scouting, batteries, robotLogs, status, calendar, tasks, attendance, teamAttendance, members, roster, grants, training, teamTraining, feedback, leaderboard, example]
+export const modules: ModuleDefinition[] = [inventory, bom, purchasing, cnc, progress, prescouting, scouting, matchSim, batteries, robotLogs, status, calendar, tasks, attendance, teamAttendance, members, roster, grants, training, teamTraining, feedback, leaderboard, example]
