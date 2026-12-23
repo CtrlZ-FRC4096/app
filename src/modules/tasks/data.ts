@@ -23,7 +23,7 @@ import { isLive } from '../../core/supabase'
 import type { AssignedItem, Notice } from '../../core/registry'
 
 /** The subteams, in the board's order. The same names as the pit checklist's PIT_SUBGROUPS, so the team names them the same everywhere. */
-export const SUBTEAMS = ['General', 'Mechanical', 'Electrical', 'Programming', 'Drive team'] as const
+export const SUBTEAMS = ['General', 'Mechanical', 'Electrical', 'Software', 'Drive team'] as const
 export type Subteam = typeof SUBTEAMS[number]
 
 /** Whether some text is one of the subteams. (SUBTEAMS.includes() won't take a plain string.) */
@@ -215,7 +215,7 @@ const EXAMPLE_TASKS: Task[] = [
   example(1, 'Re-crimp the PDH connectors', 'Electrical', [alex], -2, 'in_progress', 'Use the red ferrules in the electrical drawer.'),
   example(2, 'Put the new drill bits away', 'General', [alex], 0, 'todo'),
   example(3, 'Sort the hardware bins', 'General', [alex, jordan], 3, 'todo', 'Bolts by length, then nuts and washers by size.'),
-  example(4, 'Update the drive code README', 'Programming', [jordan], null, 'todo'),
+  example(4, 'Update the drive code README', 'Software', [jordan], null, 'todo'),
   example(5, 'Replace the worn intake belts', 'Mechanical', [], 5, 'todo', '', INTAKE_PROJECT),
   example(6, 'Write the driver practice plan', 'Drive team', [casey], 1, 'in_progress', '', PRACTICE_PROJECT),
   example(7, 'Label the spare motor controllers', 'Electrical', [jordan], -4, 'done'),

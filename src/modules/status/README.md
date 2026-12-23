@@ -176,7 +176,7 @@ tap Add.
 An item whose subgroup doesn't have everyone being added is skipped whole
 (`planAssignment()`). The popup lists those items before you tap Add, and
 the message after says why, like "Skipped Code deployed: Pat Chen isn't in
-Programming." Skipped items stay ticked, so you can give them to someone
+Software." Skipped items stay ticked, so you can give them to someone
 else. General items take anyone. Here and in the People popup, only the
 people being added are checked: someone already on an item never stops a
 change, even if their access was switched off or this device's subgroup
@@ -200,7 +200,7 @@ Each says how many items it affects and needs a second tap:
   (`clearPitChecklist()`).
 
 Each item shows a subgroup tag: General, Mechanical, Electrical,
-Programming or Drive team. Tap it to change the subgroup. People not in
+Software or Drive team. Tap it to change the subgroup. People not in
 the new subgroup come off the item.
 
 ## Where it's saved

@@ -29,7 +29,7 @@ menu.
   percentages, so it never scrolls sideways; on a phone each name sits
   above its bar (`projectTimeline()` in `data.ts`, drawn by `Timeline.tsx`).
 - **Other tasks**: the tasks in no project, in a column for each subteam
-  (General, Mechanical, Electrical, Programming, Drive team), side by side
+  (General, Mechanical, Electrical, Software, Drive team), side by side
   on a wide screen and stacked on a phone. Each task shows its status, who it's for ("Nobody yet" if nobody),
   its due date, and who added it.
 - **Late** shows on any task that isn't done and is past its due date. Due

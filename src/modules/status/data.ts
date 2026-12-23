@@ -26,7 +26,7 @@ import { EVENT_KEY } from '../scouting/season'
 // assigned to them. The database refuses anything else; the checks here are
 // so the page can say why straight away.
 
-export const PIT_SUBGROUPS = ['General', 'Mechanical', 'Electrical', 'Programming', 'Drive team'] as const
+export const PIT_SUBGROUPS = ['General', 'Mechanical', 'Electrical', 'Software', 'Drive team'] as const
 export type PitSubgroup = typeof PIT_SUBGROUPS[number]
 
 // Who's in each subgroup, on this device. It decides who the People popups
@@ -38,11 +38,20 @@ export type PitSubgroup = typeof PIT_SUBGROUPS[number]
 const DEMO_SUBGROUP_MEMBERS: Record<string, string[]> = {
   Mechanical: [DEMO_PEOPLE.alex, DEMO_PEOPLE.jordan],
   Electrical: [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat],
-  Programming: [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan],
+  Software: [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan],
   'Drive team': [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat],
 }
 
 export const subgroupMembersStore = createStore<Record<string, string[]>>('status:subgroup-members', 1, () => (isLive ? {} : DEMO_SUBGROUP_MEMBERS))
+
+/** Programming was renamed Software: a device that saved Programming's people keeps them, as Software's. */
+export function renameProgramming(groups: Record<string, string[]>): Record<string, string[]> {
+  if (!('Programming' in groups)) return groups
+  const { Programming, ...rest } = groups
+  return 'Software' in rest ? rest : { ...rest, Software: Programming }
+}
+
+if ('Programming' in subgroupMembersStore.get()) subgroupMembersStore.set(renameProgramming)
 
 export function useSubgroupMembers() {
   return useStore(subgroupMembersStore)
@@ -124,7 +133,7 @@ const EXAMPLE_ITEMS: PitItem[] = [
   exampleItem('00000000-0000-4000-8000-0000000c0001', 1, 'Batteries charged and numbered', 'Electrical', [DEMO_PEOPLE.alex]),
   exampleItem('00000000-0000-4000-8000-0000000c0002', 2, 'Both bumper colors packed', 'General', [DEMO_PEOPLE.pat]),
   exampleItem('00000000-0000-4000-8000-0000000c0003', 3, 'Robot weighed', 'Mechanical', [DEMO_PEOPLE.alex]),
-  exampleItem('00000000-0000-4000-8000-0000000c0004', 4, 'Code deployed', 'Programming', [DEMO_PEOPLE.jordan]),
+  exampleItem('00000000-0000-4000-8000-0000000c0004', 4, 'Code deployed', 'Software', [DEMO_PEOPLE.jordan]),
   exampleItem('00000000-0000-4000-8000-0000000c0005', 5, 'Driver station laptop charged', 'Drive team', [DEMO_PEOPLE.alex]),
   exampleItem('00000000-0000-4000-8000-0000000c0006', 6, 'Safety glasses for everyone in the pit', 'General', []),
 ]
@@ -284,7 +293,7 @@ export function notInText(ids: string[], subgroup: string, members: { id: string
 /**
  * What to say after Assign people: how many items the people are on now,
  * then each skipped item and why, like "Pat Chen is now on 2 items. Skipped
- * Code deployed: Pat Chen isn't in Programming." "Now on" because some may
+ * Code deployed: Pat Chen isn't in Software." "Now on" because some may
  * have been on an item already.
  */
 export function assignedText(plan: AssignPlan, peopleIds: string[], members: { id: string; name: string }[]): string {

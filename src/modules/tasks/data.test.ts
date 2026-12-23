@@ -195,7 +195,7 @@ describe('the board', () => {
       ['General', [], []],
       ['Mechanical', [], []],
       ['Electrical', ['Wire'], ['Wired lately', 'Wired earlier']],
-      ['Programming', [], []],
+      ['Software', [], []],
       ['Drive team', [], []],
       ['Outreach', ['Flyers'], []],
     ])
