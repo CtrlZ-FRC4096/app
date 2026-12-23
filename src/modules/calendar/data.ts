@@ -627,6 +627,24 @@ export async function addEvent(form: EventForm): Promise<Result<CalendarEvent>> 
   return added
 }
 
+/**
+ * "Duplicate": add a new event from the form, which starts as a copy of
+ * `original`. When the copy takes sign-ups in the app, it gets the
+ * original's roles too, with their times and spots, but not who signed up.
+ * Student leaders, mentors and admins.
+ */
+export async function duplicateEvent(original: CalendarEvent, form: EventForm): Promise<Result<CalendarEvent>> {
+  const added = await addEvent(form)
+  if (!added.ok) return added
+  const roles = jobsFor(jobsTable.rows(), original)
+  if (!added.value.signUps) return added
+  for (const role of roles) {
+    const copied = await addJob(added.value, { name: role.name, shift: role.shift, spots: role.spots === null ? '' : String(role.spots) })
+    if (!copied.ok) return fail(`The copy is on the calendar, but not all its roles are: ${copied.error} Add the rest with Add role.`)
+  }
+  return added
+}
+
 /** Change an event the app added. Student leaders, mentors and admins. */
 export async function changeEvent(event: CalendarEvent, form: EventForm): Promise<Result<CalendarEvent>> {
   const input = eventFromForm(form)

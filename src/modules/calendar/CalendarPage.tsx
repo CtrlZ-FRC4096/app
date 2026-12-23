@@ -6,7 +6,7 @@ import { useMemberNames, useMembers } from '../../core/members'
 import { isLeader, useSession, type User } from '../../core/session'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
-import { Callout, PageHead, Panel, Pick } from '../../core/ui'
+import { Callout, InView, PageHead, Panel, Pick } from '../../core/ui'
 import {
   JOB_LIMITS,
   MAX_SIGN_UP_LINKS,
@@ -22,6 +22,7 @@ import {
   canTakeSignUps,
   cancelSignUp,
   changeEvent,
+  duplicateEvent,
   eventsByDay,
   formFromEvent,
   hasEnded,
@@ -64,7 +65,8 @@ export default function CalendarPage() {
   const { events, loadedAt, error, loading } = useCalendar()
   const signUps = useSignUps()
   const jobs = useJobs()
-  const [adding, setAdding] = useState(false)
+  // The Add event form, when it's open: blank, or a copy of an event (Duplicate).
+  const [adding, setAdding] = useState<{ from: CalendarEvent | null } | null>(null)
   // The event whose Change form is open, if any.
   const [changing, setChanging] = useState<string | null>(null)
   // The list shows the next few weeks until someone asks for the rest of the year.
@@ -93,23 +95,28 @@ export default function CalendarPage() {
         </button>
         {/* Only student leaders and mentors see Add event. The server function checks this too. */}
         {isLeader(user.role) && !adding && (
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => setAdding(true)}>
+          <button type="button" className="btn btn-sm btn-primary" onClick={() => setAdding({ from: null })}>
             Add event
           </button>
         )}
         <span className="note">{updatedText(loadedAt)}</span>
       </div>
       {adding && (
-        <Panel title="Add an event">
-          <EventFormFields
-            idPrefix="add-event"
-            initial={blankEventForm()}
-            saveLabel="Add event"
-            savedText="Added. It's on the team calendar for everyone."
-            onSave={addEvent}
-            onDone={() => setAdding(false)}
-          />
-        </Panel>
+        // Duplicate opens this at the top, away from the event's button, so it scrolls into view.
+        // The key opens a fresh form for each event duplicated.
+        <InView key={adding.from?.id ?? 'blank'}>
+          <Panel title={adding.from ? `Duplicate ${adding.from.title}` : 'Add an event'}>
+            {adding.from && <p className="panel-body note">Change the day, and anything else, then save. Its roles come too, with their spots, but not who signed up.</p>}
+            <EventFormFields
+              idPrefix="add-event"
+              initial={adding.from ? formFromEvent(adding.from) : blankEventForm()}
+              saveLabel="Add event"
+              savedText="Added. It's on the team calendar for everyone."
+              onSave={adding.from ? (form) => duplicateEvent(adding.from!, form) : addEvent}
+              onDone={() => setAdding(null)}
+            />
+          </Panel>
+        </InView>
       )}
       {error && (
         <Callout title="Couldn't load the team calendar">
@@ -153,7 +160,15 @@ export default function CalendarPage() {
                     />
                   </div>
                 ) : (
-                  <EventRow key={event.id} event={event} user={user} signUps={signUps} jobs={jobsFor(jobs, event)} onChange={() => setChanging(event.id)} />
+                  <EventRow
+                    key={event.id}
+                    event={event}
+                    user={user}
+                    signUps={signUps}
+                    jobs={jobsFor(jobs, event)}
+                    onChange={() => setChanging(event.id)}
+                    onDuplicate={() => setAdding({ from: event })}
+                  />
                 ),
               )}
             </div>
@@ -190,7 +205,7 @@ function goToDay(day: string) {
 }
 
 /** One event: when and where, who's going, and its buttons. */
-function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; jobs: Job[]; onChange: () => void }) {
+function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; jobs: Job[]; onChange: () => void; onDuplicate: () => void }) {
   const { event, user, jobs } = props
   const nameOf = useMemberNames()
   const [busy, setBusy] = useState(false)
@@ -306,6 +321,12 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
           <a className="btn btn-sm" href={event.url} target="_blank" rel="noreferrer">
             Open
           </a>
+        )}
+        {/* Any event, including ones made in Google Calendar and past ones: the copy is a new event the app adds. */}
+        {isLeader(user.role) && (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={props.onDuplicate}>
+            Duplicate
+          </button>
         )}
         {canChange && (
           <>

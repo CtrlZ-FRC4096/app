@@ -19,6 +19,15 @@ Calendar: change those in Google Calendar. It can turn sign-ups on for
 them, though (below). If saving doesn't work, the form stays open and says
 why above its buttons, until you save again.
 
+**Duplicating events.** Student leaders and mentors see **Duplicate** on
+every event, including past ones and ones made in Google Calendar. It
+opens the Add event form at the top of the page, filled in from that event:
+change the day, and anything else, then **Add event**. The copy is a new
+event the app adds. If it takes sign-ups in the app, it gets the original's
+roles too, with their times and spots, but not who signed up
+(`duplicateEvent()` in `data.ts`). A role's time is copied as typed, so
+check any that name a day, like "Fri, Jan 29".
+
 **Sign-ups** come two ways. Pick one under "Sign-ups" when you add an event:
 
 - **In the app.** People tap **Sign up** on the event (and **Cancel
@@ -151,7 +160,7 @@ them with no connection, with when they're from.
 |:--|:--|:--|:--|
 | See events and who's signed up | Yes | Yes | The `calendar` server function, and the `calendar_signups` table's rules |
 | Sign themselves up, and cancel it | Yes | Yes | The `calendar_signups` table's rules |
-| Add events | No | Yes | The `calendar` server function (`calendarRequest()`) |
+| Add events, and duplicate them | No | Yes | The `calendar` server function (`calendarRequest()`) |
 | Change and remove events the app added | No | Yes | The `calendar` server function (`calendarRequest()` and `mayChange()`) |
 | Take sign-ups and stop sign-ups, on any event | No | Yes | The `calendar` server function (`calendarRequest()`), which changes only the event's sign-ups mark (`signUpsPatch()`) |
 | Sign someone else up, or take anyone off | No | Yes | The `calendar_signups` table's rules (`private.is_leader()`) |
