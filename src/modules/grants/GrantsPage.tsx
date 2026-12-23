@@ -57,7 +57,7 @@ export default function GrantsPage() {
 
   return (
     <>
-      <PageHead title="Grants">
+      <PageHead title="Fundraising">
         Grants, sponsors and other funding we could apply to. Add one yourself, or paste a list from Claude Code's /find-grants. Whoever follows one up gets a Slack message about it each Monday.
       </PageHead>
 
