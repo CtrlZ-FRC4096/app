@@ -29,9 +29,16 @@ menu.
   percentages, so it never scrolls sideways; on a phone each name sits
   above its bar (`projectTimeline()` in `data.ts`, drawn by `Timeline.tsx`).
 - **Other tasks**: the tasks in no project, in a column for each subteam
-  (General, Mechanical, Electrical, Programming, Drive team), side by side
+  (General, Mechanical, Electrical, Software, Drive team), side by side
   on a wide screen and stacked on a phone. Each task shows its status, who it's for ("Nobody yet" if nobody),
   its due date, and who added it.
+- **Whole subteam**: a task can be given to a whole subteam from the
+  Roster, like Software, as well as (or instead of) to people. Everyone on
+  that subteam, including people who join it later, sees it in **My tasks**
+  and on the home page, and can move it along. It has one status for all of
+  them, so whoever marks it done marks it done for everyone. The card says
+  "Whole Software subteam". The Roster's subteams (set by mentors) aren't
+  the board's columns: a task's column is still its own subteam.
 - **Late** shows on any task that isn't done and is past its due date. Due
   today isn't late yet.
 - **Show done** shows the finished tasks too, the most recently done first.
@@ -57,7 +64,7 @@ menu.
 | | Students | Student leaders, mentors, admins |
 |:--|:--|:--|
 | See tasks | Yes, all of them | Yes |
-| Change the status of a task **assigned to them** | Yes | Yes, any task |
+| Change the status of a task **assigned to them**, or to a whole subteam they're on | Yes | Yes, any task |
 | Add, edit, assign, delete tasks | No | Yes |
 | Add, edit, finish, delete projects, and put tasks in them | No | Yes |
 
@@ -76,7 +83,8 @@ The `tasks` table, made by `supabase/migrations/20261121100000_tasks.sql`:
 - Only student leaders, mentors and admins (`private.is_leader()`) can add
   and delete tasks.
 - The update rule lets leaders change any task, and students only tasks
-  they're on. A trigger keeps students to the status: changing a task's
+  they're on, by name or through a whole subteam they're on in the Roster
+  (`private.on_roster_subteam()`). A trigger keeps students to the status: changing a task's
   title, details, subteam, people or due date gives "Only student leaders,
   mentors and admins can change…".
 - The same trigger sets `done_at` to the database's own time when a task is
@@ -98,6 +106,14 @@ Projects are in the `task_projects` table, made by
 - Students still only change their tasks' status, so they can't move a
   task to another project.
 
+A task's whole subteam is `whole_subteam_id`, added by
+`supabase/migrations/20261230130000_tasks_whole_subteam.sql`. It points at
+the Roster's `roster_subteams`, and removing that subteam empties it (the
+task keeps its people). The same migration lets everyone on the team see
+the Roster subteams' names (who's on each is still only for mentors and
+admins, and each person's own). Tested in
+`supabase/tests/tasks-whole-subteam.test.ts`.
+
 The tests in `supabase/tests/tasks.test.ts` and
 `supabase/tests/task-projects.test.ts` show who can and can't do each
 thing.
@@ -109,7 +125,9 @@ the module in `src/modules/index.ts`.
 
 `SUBTEAMS` in `data.ts` uses the same names as the pit checklist, so the
 team names them the same everywhere (a test checks they match). The
-database doesn't fix the list, so changing it needs no migration. A task
+database doesn't fix the list, so adding one needs no migration. Renaming
+one does, to move the saved tasks and checklist items: Programming became
+Software in `..._programming_to_software.sql`. A task
 whose subteam is taken off the list still shows, in its own column at the
 end of the board; editing it makes a leader pick a listed subteam.
 
@@ -130,7 +148,9 @@ switch it off under **Task board → Tasks given to me** on the Notifications
 page (`notifications` in `index.ts`; it's on unless you do).
 
 Only people newly added to a task get one, so editing a task never sends a
-second. Nobody gets one for adding themselves, for a task that's already
+second. Giving a task to a whole subteam tells everyone on it who has an
+app account, except people who were already on the task. Someone who joins
+the subteam later sees the task but isn't sent a notification. Nobody gets one for adding themselves, for a task that's already
 done, or if their access is off. The database sends them:
 `private.notify_task_assignees()` in
 `supabase/migrations/20261222120000_task_assigned_notifications.sql`,
@@ -148,7 +168,5 @@ as Student leader to add, edit and delete.
 ## Later, not built yet
 
 - A reminder the day before a task or project is due.
-- Saving who's in each subteam, so "give it to the whole Electrical
-  subteam" works.
 - More subteams (Business, Outreach, CAD, …): decide with a mentor.
 - Letting students take a task nobody has yet.
