@@ -455,3 +455,34 @@ export async function setSponsorCurrent(id: string, current: boolean): Promise<R
 export async function removeSponsor(id: string): Promise<Result> {
   return sponsorsTable.remove(id)
 }
+
+// ---------------------------------------------------------------------------
+// Turning a won grant into a sponsor.
+
+/** The same sponsor: the same name, ignoring case, spaces and punctuation. */
+export function sameSponsor(a: string, b: string): boolean {
+  const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  return words(a) === words(b)
+}
+
+/** Whether a grant's funder is already on the Sponsors list, past ones included. */
+export function isAlreadySponsor(grant: Pick<Grant, 'funder'>, sponsors: Pick<Sponsor, 'name'>[]): boolean {
+  return sponsors.some((s) => sameSponsor(s.name, grant.funder))
+}
+
+/** What a won grant puts on the Sponsors list: its funder, amount and link, and a note saying where it came from. */
+export function sponsorFromGrant(grant: Pick<Grant, 'title' | 'funder' | 'amount' | 'link'>): SponsorFields {
+  return {
+    name: grant.funder,
+    gives: grant.amount.slice(0, SPONSOR_LIMITS.gives),
+    link: grant.link,
+    notes: `From the grant "${grant.title}".`,
+  }
+}
+
+/** Add a won grant's funder as a current sponsor, unless they're on the list already. */
+export async function addSponsorFromGrant(grant: Grant): Promise<Result<Sponsor>> {
+  if (grant.status !== 'won') return fail('Only a grant we won can be added as a sponsor. Set it to Won first.')
+  if (isAlreadySponsor(grant, sponsorsTable.rows())) return fail(`${grant.funder} is already on the Sponsors list.`)
+  return addSponsor(sponsorFromGrant(grant))
+}

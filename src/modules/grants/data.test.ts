@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import {
   addGrant,
   addSponsor,
+  addSponsorFromGrant,
   checkSponsor,
   editSponsor,
   checkGrant,
@@ -14,15 +15,18 @@ import {
   grantsTable,
   importGrants,
   importedText,
+  isAlreadySponsor,
   isDueWithin,
   readClaudeList,
   sameGrant,
   setSponsorCurrent,
   setStatus,
+  sponsorFromGrant,
   sponsorOrder,
   sponsorsTable,
   splitGrants,
   tidy,
+  type Grant,
   type GrantFields,
   type SponsorFields,
 } from './data'
@@ -192,5 +196,41 @@ describe('addSponsor, editSponsor and setSponsorCurrent', () => {
     expect((await setSponsorCurrent(added.value.id, false)).ok).toBe(true)
     expect(sponsorsTable.rows().find((s) => s.id === added.value.id)?.current).toBe(false)
     expect(await addSponsor(sponsor({ name: ' ' }))).toMatchObject({ ok: false })
+  })
+})
+
+describe('isAlreadySponsor', () => {
+  it('matches a sponsor with the same name, ignoring case, spaces and punctuation', () => {
+    const sponsors = [{ name: 'Made-up Credit Union' }, { name: 'Sample Pizza Place' }]
+    const cases = [
+      ['Made-up Credit Union', true],
+      ['made up credit union', true],
+      ['Sample Pizza Place!', true],
+      ['Made-up Bank', false],
+    ] as const
+    for (const [funder, expected] of cases) expect(isAlreadySponsor({ funder }, sponsors), funder).toBe(expected)
+  })
+})
+
+describe('addSponsorFromGrant', () => {
+  const grant = (more: Partial<Grant> = {}): Grant => ({
+    ...grantsTable.rows()[0],
+    title: 'Tools Grant',
+    funder: 'Made-up Fund',
+    amount: '$500',
+    link: 'https://example.org/tools',
+    status: 'won',
+    ...more,
+  })
+
+  it('adds a won grant\'s funder as a current sponsor, saying which grant it came from', async () => {
+    expect(sponsorFromGrant(grant())).toEqual({ name: 'Made-up Fund', gives: '$500', link: 'https://example.org/tools', notes: 'From the grant "Tools Grant".' })
+    const added = await addSponsorFromGrant(grant())
+    expect(added.ok && added.value).toMatchObject({ name: 'Made-up Fund', current: true })
+  })
+
+  it('refuses a grant we did not win, and a funder already on the list', async () => {
+    expect(await addSponsorFromGrant(grant({ status: 'applied' }))).toMatchObject({ ok: false, error: expect.stringContaining('Won') })
+    expect(await addSponsorFromGrant(grant({ funder: 'Example Machine Shop' }))).toMatchObject({ ok: false, error: expect.stringContaining('already') })
   })
 })
