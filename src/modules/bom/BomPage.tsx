@@ -45,6 +45,14 @@ type Editing =
   | { form: 'catalog'; part: Part | null; entry: CatalogEntry | null }
 
 const INTRO = 'The parts in each system of the robot: what we make in the shop, and what we buy (COTS).'
+/** A 95-second video: My work, moving stages along, assigning them, bought parts, To order and the Dashboard. */
+export const BOM_VIDEO = 'https://drive.google.com/file/d/1nDKBfXNGASluQWGoL43ktbjTSrmaKL6E/view?usp=sharing'
+// The how-to video, after the intro. Tall enough to tap on a phone.
+const VIDEO_LINK = (
+  <a href={BOM_VIDEO} target="_blank" rel="noopener" style={{ display: 'inline-block', padding: '10px 0' }}>
+    Watch the how-to video ↗
+  </a>
+)
 
 // The page reads rows with hooks from data.ts and saves through its
 // functions (addPart, changeSystem, ...). It never saves anything itself.
@@ -134,7 +142,7 @@ export default function BomPage() {
   if (!robot) {
     return (
       <>
-        <PageHead title="Bill of materials">{INTRO}</PageHead>
+        <PageHead title="Bill of materials">{INTRO}{' '}{VIDEO_LINK}</PageHead>
         {leader ? (
           <RobotForm robot={null} intro="Start the BOM by naming the robot. Then add its systems, like Intake, and the parts in each." onDone={(saved) => saved && setRobotId(saved.id)} />
         ) : (
@@ -148,7 +156,7 @@ export default function BomPage() {
 
   return (
     <>
-      <PageHead title={robot.name}>{INTRO}</PageHead>
+      <PageHead title={robot.name}>{INTRO}{' '}{VIDEO_LINK}</PageHead>
       <div className="toolbar">
         <Pick label="View" options={['Parts', 'Dashboard']} value={view} onChange={setView} />
         {robots.length > 1 && (
