@@ -1,6 +1,6 @@
 /** Draws a robot from its design: an automatic body from the numbers, or the design's own shapes. */
 import * as THREE from 'three'
-import { heightWith, type Design, type Part } from '../engine/design.ts'
+import { heightWith, needsFront, type Design, type Part } from '../engine/design.ts'
 import { INCH } from '../engine/match.ts'
 import type { Alliance } from '../engine/pack.ts'
 
@@ -9,7 +9,9 @@ const ALUMINUM = '#b9bec4'
 const DARK = '#3a3d42'
 const CLEAR = '#cfe6ee'
 const FUEL = '#ffd21f'
-const PILE = 120
+const PILE = 200
+/** Inches from the frame to the outside of the bumper. */
+const BUMPER = 3.3
 
 /** What the picture needs to know each frame. */
 export interface Pose {
@@ -71,9 +73,13 @@ export class RobotPicture {
   private lid = new THREE.Group()
   /** Where each piece sits in the hopper, and how the whole pile is leaning. */
   private spots: THREE.Vector3[] = []
+  /** The same with the front of the hopper slid out. */
+  private spread: THREE.Vector3[] = []
   private lean = { x: 0, y: 0, vx: 0, vy: 0 }
   private was = { x: 0, y: 0, vx: 0, vy: 0, fresh: true }
   private climber = new THREE.Group()
+  /** What spins about the robot's middle to feed the shooter. */
+  private rotor = new THREE.Group()
   private wheels: THREE.Mesh[] = []
   private spinners: THREE.Mesh[] = []
   private fuel: THREE.InstancedMesh
@@ -97,7 +103,7 @@ export class RobotPicture {
       }
     }
     if (design.shooter.kind === 'turret' && design.shooter.turrets === 2 && design.parts.length === 0) this.turrets.push(new THREE.Group())
-    body.add(...this.turrets, this.climber, this.lid)
+    body.add(...this.turrets, this.climber, this.lid, this.rotor)
     for (const way of design.intake.sides === 'both' ? [1, -1] : [1]) {
       const group = new THREE.Group()
       body.add(group)
@@ -116,7 +122,7 @@ export class RobotPicture {
 
   private customBody(body: THREE.Group, parts: Part[]) {
     for (const p of parts) {
-      const to = p.moves === 'intake' ? this.intakes[0].group : p.moves === 'turret' ? this.turrets[0] : p.moves === 'climber' ? this.climber : body
+      const to = p.moves === 'intake' ? this.intakes[0].group : p.moves === 'turret' ? this.turrets[0] : p.moves === 'climber' ? this.climber : p.moves === 'rotor' ? this.rotor : body
       add(to, p.shape === 'box' ? 'box' : p.axis, p.at, p.size, p.color, p.tilt)
     }
   }
@@ -143,6 +149,20 @@ export class RobotPicture {
       add(body, 'box', [mid, y - s * 0.4, (6 + top) / 2], [brace, 0.5, 0.7], ALUMINUM, (Math.atan2(top - 6, front - back) * 180) / Math.PI)
     }
     add(body, 'box', [back, 0, (6 + top) / 2], [0.15, W - 2, top - 6], CLEAR)
+    // The front of a hopper that slides out with the intake: three clear walls, just inside the fixed ones
+    if (intake.hopper) {
+      const long = Math.min(L - 3, intake.reach + BUMPER + 1)
+      const x = L / 2 - 0.5
+      const tall = top - 9.5
+      for (const { group, way } of this.intakes) {
+        add(group, 'box', [way * x, 0, top - tall / 2], [0.2, W - 3, tall], CLEAR)
+        add(group, 'box', [way * x, 0, top], [0.8, W - 3, 0.8], color)
+        for (const s of [-1, 1]) {
+          add(group, 'box', [way * (x - long / 2), s * (W / 2 - 1.6), top - tall / 2], [long, 0.2, tall], CLEAR)
+          add(group, 'box', [way * (x - long / 2), s * (W / 2 - 1.6), top], [long, 0.8, 0.8], color)
+        }
+      }
+    }
     // The part of the hopper that goes up: a clear ring inside the fixed one
     if (this.design.expands > 0) {
       const tall = Math.min(top - 6, this.design.expands + 1)
@@ -198,23 +218,32 @@ export class RobotPicture {
   }
 
   /** Where the next piece lands on the pile, in metres from the robot's middle. */
-  pileTop(held: number): THREE.Vector3 {
-    return this.spots[Math.max(0, Math.min(PILE - 1, held - 1))].clone()
+  pileTop(held: number, intake: number): THREE.Vector3 {
+    const i = Math.max(0, Math.min(PILE - 1, held - 1))
+    return this.spots[i].clone().lerp(this.spread[i], intake)
   }
 
   /** Piles fuel in the hopper, layer by layer. The same pile every time, so it doesn't jump around. */
   private stackFuel() {
-    const { length: L, width: W } = this.design
+    const { length: L, width: W, intake } = this.design
     const step = 6.05 * INCH
     const nx = Math.max(1, Math.floor(((L - 6) * INCH) / step))
     const ny = Math.max(1, Math.floor(((W - 2) * INCH) / step))
-    for (let i = 0; i < PILE; i++) {
-      const layer = Math.floor(i / (nx * ny))
-      const k = i % (nx * ny)
+    const edge = ((nx / 2) * step) / INCH - 2
+    const more = intake.hopper ? Math.max(0, Math.floor((L / 2 + BUMPER + intake.reach - edge) / 6.05)) : 0
+    // With the hopper in, everything is inside the frame. Out, each layer spreads over the bumper too.
+    const place = (i: number, columns: number) => {
+      const layer = Math.floor(i / (columns * ny))
+      const k = i % (columns * ny)
       const shift = layer % 2 ? step * 0.25 : -step * 0.25
-      const x = ((k % nx) - (nx - 1) / 2) * step - 2 * INCH + shift
-      const y = (Math.floor(k / nx) - (ny - 1) / 2) * step - shift * 0.6
-      this.spots.push(new THREE.Vector3(x, y, 6.6 * INCH + layer * step * 0.82))
+      const column = k % columns
+      const x = (column - (nx - 1) / 2) * step - 2 * INCH + shift
+      const y = (Math.floor(k / columns) - (ny - 1) / 2) * step - shift * 0.6
+      return new THREE.Vector3(x, y, ((column < nx ? 6.6 : 10.6) + layer * 6.05 * 0.82) * INCH)
+    }
+    for (let i = 0; i < PILE; i++) {
+      this.spots.push(place(i, nx))
+      this.spread.push(place(i, nx + more))
     }
   }
 
@@ -238,9 +267,10 @@ export class RobotPicture {
       Object.assign(was, { x: p.x, y: p.y, vx, vy, fresh: false })
     }
     const m = new THREE.Matrix4()
+    const at = new THREE.Vector3()
     const count = Math.min(PILE, p.held)
     for (let i = 0; i < count; i++) {
-      const at = this.spots[i]
+      at.lerpVectors(this.spots[i], this.spread[i], p.intake)
       const k = Math.min(1.4, (at.z - 0.1) * 3.2)
       this.fuel.setMatrixAt(i, m.makeTranslation(at.x + lean.x * k, at.y + lean.y * k, at.z))
     }
@@ -255,12 +285,18 @@ export class RobotPicture {
     const up = heightWith(this.design, p.held) - this.design.height
     this.lid.position.z += (up - this.lid.position.z) * Math.min(1, dt * 8)
     for (const { group, way } of this.intakes) {
+      if (this.design.intake.hopper) {
+        // Straight out, walls and all
+        group.position.x = way * p.intake * (BUMPER + this.design.intake.reach)
+        continue
+      }
       // Out over the bumper, then down in front of it
       group.position.x = way * p.intake * (4 + this.design.intake.reach * 0.35)
       group.position.z = -Math.max(0, p.intake - 0.5) * 2 * 4
     }
     this.climber.position.z = Math.min(1, p.climbed * 3) * 14
     for (const w of this.wheels) w.rotation.y = p.rolled / 0.05
+    if (busy || (p.intake > 0.5 && !needsFront(this.design, p.held))) this.rotor.rotation.z -= dt * (busy ? 13 : 4)
     if (p.intake > 0.5 || busy) for (const s of this.spinners) s.rotation.y += dt * 25
     this.slosh(p, dt)
     if (this.name) this.name.position.z = this.design.height * INCH + 0.28

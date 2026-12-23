@@ -8,11 +8,12 @@
  *
  * No browser or Node.js parts here: the page and the match server both use it.
  */
+import { DYE_ROTOR } from './dye-rotor.ts'
 
 export const ARCHETYPES = [
   'Turret shooter', 'Wide dumper', 'Fixed shooter', 'Shuttle', 'Climber',
   'Double turret', 'Long-range turret', 'Turret feeder', 'Low dumper', 'Expanding hopper',
-  'Fast cycler', 'Defender', 'Home scorer', 'All-rounder', 'Simple shooter',
+  'Fast cycler', 'Defender', 'Home scorer', 'All-rounder', 'Simple shooter', 'Dye rotor',
 ] as const
 export type Archetype = (typeof ARCHETYPES)[number]
 
@@ -23,7 +24,7 @@ export type Role = (typeof ROLES)[number]
 const USUAL_ROLE: Partial<Record<Archetype, Role>> = { Shuttle: 'Feed', 'Turret feeder': 'Feed', 'Home scorer': 'Stay home', Defender: 'Defend' }
 
 /** Which part of the robot a shape moves with. */
-export const MOVES = ['frame', 'intake', 'turret', 'climber'] as const
+export const MOVES = ['frame', 'intake', 'turret', 'climber', 'rotor'] as const
 
 /** One simple shape in a custom body. `at` is its centre: forward, left, up from the floor under the robot's centre. */
 export interface Part {
@@ -55,8 +56,8 @@ export interface Design {
   /** Degrees a second. */
   turnSpeed: number
   bump: boolean
-  /** deploy: seconds for the intake to go out or come back in. */
-  intake: { sides: 'front' | 'both'; width: number; reach: number; perSecond: number; deploy: number }
+  /** deploy: seconds for the intake to go out or come back in. hopper: the front of the hopper slides out with it, so it holds more. */
+  intake: { sides: 'front' | 'both'; width: number; reach: number; perSecond: number; deploy: number; hopper: boolean }
   capacity: number
   /** Inches the hopper rises when it holds more than fits with it down. The robot is that much taller until it empties. */
   expands: number
@@ -100,7 +101,7 @@ export const LIMITS = {
   'intake.reach': [0, 12],
   'intake.perSecond': [1, 30],
   'intake.deploy': [0.1, 2],
-  capacity: [1, 120],
+  capacity: [1, 200],
   expands: [0, 14],
   preload: [0, 8],
   'shooter.perSecond': [1, 30],
@@ -162,17 +163,27 @@ export const USUAL: Partial<Record<NumberField, number>> = {
 }
 
 /**
- * The most fuel that fits: 5.91 in balls fill about 60% of the space they're
- * in, and about 60% of the room above the frame is free for a hopper.
+ * Roughly how much fuel fits inside the frame: 5.91 in balls fill about 60% of
+ * the space they're in, and about 60% of the room above the frame is free for
+ * a hopper. Only a guide: a design can say it holds more.
  */
-export function mostFuel(d: Pick<Design, 'length' | 'width' | 'height' | 'expands'>): number {
+export function frameFuel(d: Pick<Design, 'length' | 'width' | 'height' | 'expands'>): number {
   const space = d.length * d.width * Math.max(0, d.height + d.expands - 6) * 0.6
   return Math.max(1, Math.floor((space * 0.6) / 108))
 }
 
+/** Roughly how much fits with everything out: the hopper up, and the front slid out with the intake over the bumper. */
+export function openFuel(d: Pick<Design, 'length' | 'width' | 'height' | 'expands' | 'intake'>): number {
+  const front = d.intake.hopper ? d.width * d.intake.reach * Math.max(0, d.height - 7.5) * 0.8 * 0.6 : 0
+  return frameFuel(d) + Math.floor(front / 108)
+}
+
+/** Whether the intake has to stay out, because the fuel in it needs the room. */
+export const needsFront = (d: Pick<Design, 'length' | 'width' | 'height' | 'expands' | 'intake'>, fuel: number) => d.intake.hopper && fuel > frameFuel(d)
+
 /** How tall the robot is with this much fuel in it: a hopper that expands goes up once it needs the room. */
 export function heightWith(d: Pick<Design, 'length' | 'width' | 'height' | 'expands'>, fuel: number): number {
-  return d.expands > 0 && fuel > mostFuel({ ...d, expands: 0 }) ? d.height + d.expands : d.height
+  return d.expands > 0 && fuel > frameFuel({ ...d, expands: 0 }) ? d.height + d.expands : d.height
 }
 
 /** Whether it fits the trench, with the hopper down. */
@@ -194,8 +205,6 @@ export function rangeOf(d: Design, field: NumberField): [number, number] {
       return [lo, Math.min(hi, MAX_PERIMETER / 2 - d.length)]
     case 'expands':
       return [lo, Math.min(hi, LIMITS.height[1] - d.height)]
-    case 'capacity':
-      return [lo, Math.min(hi, mostFuel(d))]
     case 'intake.width':
       return [lo, Math.min(hi, d.width)]
     case 'shooter.maxRange':
@@ -205,7 +214,7 @@ export function rangeOf(d: Design, field: NumberField): [number, number] {
   }
 }
 
-/** Changes one number, and brings anything that no longer fits back in range, like the fuel in a robot that got smaller. */
+/** Changes one number, and brings anything that no longer fits back in range, like an intake wider than the frame. */
 export function setNumber(design: Design, field: NumberField, value: number): Design {
   const put = (d: Design, f: NumberField, v: number): Design => {
     const [lo, hi] = rangeOf(d, f)
@@ -216,7 +225,7 @@ export function setNumber(design: Design, field: NumberField, value: number): De
     return { ...d, [a]: { ...((d as unknown as Record<string, object>)[a]), [b]: next } }
   }
   let d = put(design, field, value)
-  for (const f of ['expands', 'capacity', 'intake.width', 'shooter.maxRange'] as const) {
+  for (const f of ['expands', 'intake.width', 'shooter.maxRange'] as const) {
     if (f !== field) d = put(d, f, getNumber(d, f))
   }
   // Too tall for the trench now, so it needs the bump to get out of its zone.
@@ -267,7 +276,7 @@ export function readDesign(input: unknown): { ok: true; value: Design } | { ok: 
     accel: num('accel'),
     turnSpeed: num('turnSpeed'),
     bump: at('bump') === true,
-    intake: { sides: oneOf('intake.sides', ['front', 'both']), width: num('intake.width'), reach: num('intake.reach'), perSecond: num('intake.perSecond'), deploy: num('intake.deploy') },
+    intake: { sides: oneOf('intake.sides', ['front', 'both']), width: num('intake.width'), reach: num('intake.reach'), perSecond: num('intake.perSecond'), deploy: num('intake.deploy'), hopper: at('intake.hopper') === true },
     capacity: Math.round(num('capacity')),
     expands: num('expands'),
     preload: Math.round(num('preload')),
@@ -291,9 +300,7 @@ export function readDesign(input: unknown): { ok: true; value: Design } | { ok: 
   if (!design.name) problems.push('Give it a name.')
   if (problems.length === 0) {
     const around = 2 * (design.length + design.width)
-    const most = mostFuel(design)
     if (around > MAX_PERIMETER) problems.push(`The frame is ${Math.round(around)} in around. The limit is ${MAX_PERIMETER}.`)
-    if (design.capacity > most) problems.push(`Only about ${most} fuel fits in a robot this size.`)
     if (design.intake.width > design.width) problems.push("The intake can't be wider than the frame.")
     if (design.shooter.maxRange <= design.shooter.minRange) problems.push('The farthest shot has to be longer than the closest shot.')
     if (design.height + design.expands > LIMITS.height[1]) problems.push(`With the hopper up it's ${design.height + design.expands} in tall. The limit is ${LIMITS.height[1]}.`)
@@ -356,9 +363,9 @@ export const STARTERS: Design[] = [
   }),
   starter({
     name: 'Landslide', archetype: 'Wide dumper', length: 27, width: 28, height: 29, weight: 114, color: '#f07a1d', speed: 4.2, accel: 8, turnSpeed: 300, bump: true,
-    intake: { sides: 'front', width: 27, reach: 9, perSecond: 18, deploy: 0.35 }, capacity: 50,
+    intake: { sides: 'front', width: 27, reach: 11, perSecond: 20, deploy: 0.4, hopper: true }, capacity: 75,
     shooter: { kind: 'fixed', faces: 'back', perSecond: 20, minRange: 1.8, maxRange: 4.5, spread: 1.8, spinUp: 0.5, moving: false },
-    climb: { level: 0, seconds: 5 }, notes: "Holds the most and empties fastest, but has to stop and turn its back to the hub. Too tall for the trench.",
+    climb: { level: 0, seconds: 5 }, notes: "Its hopper slides out with the intake to hold 75, and it empties fastest. It has to stop and turn its back to the hub, and is too tall for the trench.",
   }),
   starter({
     name: 'Straight Shot', archetype: 'Fixed shooter', length: 28, width: 26, height: 21, weight: 108, color: '#4d95e0', speed: 4.6, accel: 9.5, turnSpeed: 400, bump: true,
@@ -438,6 +445,7 @@ export const STARTERS: Design[] = [
     shooter: { kind: 'fixed', faces: 'front', perSecond: 3, minRange: 1.4, maxRange: 3.2, spread: 2.2, spinUp: 1, moving: false },
     climb: { level: 0, seconds: 5 }, notes: "What a small team could build in a couple of weeks. A good robot to be better than.",
   }),
+  starter(DYE_ROTOR),
 ]
 
 /** Packs a design into the end of a link, so anyone can add it with one click. */

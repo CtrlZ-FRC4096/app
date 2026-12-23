@@ -1,7 +1,7 @@
 // Tests for the simulator itself: designs, the match, and the messages
 // between players and the server. They play real matches, only faster.
 import { describe, expect, it } from 'vitest'
-import { ARCHETYPES, LIMITS, STARTERS, designFromLink, designToLink, heightWith, mostFuel, readDesign, readDesignText, setNumber, type Design } from './design.ts'
+import { ARCHETYPES, LIMITS, STARTERS, designFromLink, designToLink, frameFuel, heightWith, needsFront, readDesign, readDesignText, setNumber, type Design } from './design.ts'
 import { guide } from './guide.ts'
 import { FREE, INCH, Match, NO_INPUT, STEP, throwAt, type Input } from './match.ts'
 import { readClientMessage, readSnapshot, writeSnapshot, type ServerMessage } from './protocol.ts'
@@ -52,7 +52,7 @@ describe('readDesign', () => {
   it('says what is wrong', () => {
     const cases: [object, RegExp][] = [
       [{ speed: 9 }, /Top speed/],
-      [{ capacity: mostFuel(turret) + 1 }, /fuel fits/],
+      [{ capacity: 500 }, /Fuel capacity/],
       [{ length: 38, width: 38 }, /limit is 110/],
       [{ bump: false, height: 28 }, /trench/],
       [{ name: '  ' }, /name/],
@@ -97,10 +97,9 @@ describe('setNumber', () => {
     }
   })
 
-  it('takes fuel out when the robot gets too small for it', () => {
-    const small = setNumber(dumper, 'height', 15)
-    expect(small.capacity).toBe(mostFuel(small))
-    expect(setNumber(dumper, 'capacity', 999).capacity).toBe(mostFuel(dumper))
+  it('lets a robot hold more than fits in its frame', () => {
+    expect(setNumber(turret, 'capacity', 90).capacity).toBe(90)
+    expect(setNumber({ ...turret, capacity: 90 }, 'height', 15).capacity).toBe(90)
   })
 })
 
@@ -211,7 +210,7 @@ describe('shooters', () => {
 
 describe('a hopper that expands', () => {
   const tall = STARTERS.find((d) => d.expands > 0)!
-  const down = mostFuel({ ...tall, expands: 0 })
+  const down = frameFuel({ ...tall, expands: 0 })
   it('makes the robot too tall for the trench only once it is up', () => {
     expect(heightWith(tall, down)).toBe(tall.height)
     expect(heightWith(tall, down + 1)).toBe(tall.height + tall.expands)
@@ -223,6 +222,20 @@ describe('a hopper that expands', () => {
     }
     expect(cross(down)).toBe(true)
     expect(cross(down + 1)).toBe(false)
+  })
+})
+
+describe('a hopper that slides out with the intake', () => {
+  it('stays out until the fuel fits without it', () => {
+    const { r, run } = solo(dumper)
+    const full = frameFuel(dumper) + 5
+    expect(needsFront(dumper, full)).toBe(true)
+    Object.assign(r, { x: 7, y: 4, held: full })
+    run(1, {})
+    expect(r.intake).toBe(1)
+    r.held = 10
+    run(1, {})
+    expect(r.intake).toBe(0)
   })
 })
 

@@ -1,6 +1,6 @@
 /** The 3D picture of a match. */
 import * as THREE from 'three'
-import type { Design } from '../engine/design.ts'
+import { needsFront, type Design } from '../engine/design.ts'
 import type { Session } from './session.ts'
 import { drawField, type FieldPicture } from './field.ts'
 import { RobotPicture } from './robot.ts'
@@ -102,7 +102,7 @@ export class Scene {
         // Up over the bumper, then back and down onto the pile.
         const pose = session.poses[p.robot]
         const f = p.age / INTO_ROBOT
-        const top = this.robots[p.robot].pileTop(pose.held - coming[p.robot]++)
+        const top = this.robots[p.robot].pileTop(pose.held - coming[p.robot]++, pose.intake)
         const to = top.applyAxisAngle(UP, pose.heading).add(new THREE.Vector3(pose.x, pose.y, pose.z))
         to.lerpVectors(p.at, to, f)
         this.m.makeTranslation(to.x, to.y, to.z + Math.sin(f * Math.PI) * 0.22)
@@ -258,7 +258,8 @@ export class Turntable {
     const swing = Math.min(1, (shooter.turretRange * Math.PI) / 360)
     // Fill it all the way up and empty it, so you can see how much it holds.
     const fill = Math.max(0, Math.min(1, 0.65 - Math.cos(this.time * 0.6)))
-    this.robot.update({ x: 0, y: 0, z: 0, heading: this.turn, turret: (shooter.faces === 'back' ? Math.PI : 0) + Math.sin(this.time * 0.6) * swing, intake: out, held: Math.round(capacity * fill), climbed: Math.max(0, -Math.sin(this.time * 0.45) - 0.6), rolled: 0 }, dt, false)
+    const held = Math.round(capacity * fill)
+    this.robot.update({ x: 0, y: 0, z: 0, heading: this.turn, turret: (shooter.faces === 'back' ? Math.PI : 0) + Math.sin(this.time * 0.6) * swing, intake: needsFront(this.design!, held) ? 1 : out, held, climbed: Math.max(0, -Math.sin(this.time * 0.45) - 0.6), rolled: 0 }, dt, false)
     const canvas = this.renderer.domElement
     const ratio = Math.min(window.devicePixelRatio, 2)
     if (canvas.width !== Math.floor(canvas.clientWidth * ratio)) {

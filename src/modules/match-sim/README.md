@@ -29,6 +29,7 @@ The instructions are written in `engine/guide.ts`. If you change them, run
 |:--|:--|
 | `engine/` | The simulator: no React, no drawing. The page and the match server both run it |
 | `engine/design.ts` | What a robot is, its limits, and the starter robots |
+| `engine/dye-rotor.ts` | The one starter with its own body, from the team's 3D Build |
 | `engine/match.ts` | Robots, game pieces and collisions, for any game |
 | `engine/pack.ts` | What a game has to provide |
 | `engine/rebuilt.ts` | The 2026 game: field, scoring, hubs |
