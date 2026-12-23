@@ -1,7 +1,7 @@
 /** Sliders for a robot's numbers: a few that matter most for its type, or all of them. */
 import { useState } from 'react'
 import { Pick } from '../../core/ui'
-import { ROLES, getNumber, mostFuel, rangeOf, setNumber, type Archetype, type Design, type NumberField } from './engine/design.ts'
+import { ROLES, getNumber, openFuel, rangeOf, setNumber, type Archetype, type Design, type NumberField } from './engine/design.ts'
 
 /** What to call each number, its unit, and how big a step is. */
 const FIELDS: Record<NumberField, [string, string, number]> = {
@@ -44,7 +44,7 @@ const GROUPS: { title: string; fields: NumberField[] }[] = [
 const FIRST: NumberField[] = ['capacity', 'intake.perSecond', 'shooter.perSecond', 'speed']
 const THEN: Record<Archetype, NumberField[]> = {
   'Turret shooter': ['shooter.maxRange', 'shooter.turretSpeed', 'shooter.turretRange', 'climb.level'],
-  'Wide dumper': ['intake.width', 'height', 'shooter.spread', 'shooter.spinUp'],
+  'Wide dumper': ['intake.reach', 'intake.width', 'shooter.spread', 'shooter.spinUp'],
   'Fixed shooter': ['turnSpeed', 'shooter.maxRange', 'shooter.spread', 'climb.level'],
   Shuttle: ['shooter.maxRange', 'shooter.spread', 'intake.width', 'accel'],
   Climber: ['climb.level', 'climb.seconds', 'shooter.maxRange', 'weight'],
@@ -57,6 +57,7 @@ const THEN: Record<Archetype, NumberField[]> = {
   Defender: ['weight', 'accel', 'turnSpeed', 'height'],
   'Home scorer': ['shooter.maxRange', 'shooter.turretSpeed', 'intake.width', 'climb.level'],
   'All-rounder': ['shooter.maxRange', 'climb.level', 'climb.seconds', 'height'],
+  'Dye rotor': ['intake.reach', 'shooter.maxRange', 'shooter.turretSpeed', 'shooter.spinUp'],
   'Simple shooter': ['shooter.maxRange', 'shooter.spread', 'intake.width', 'shooter.spinUp'],
 }
 
@@ -83,7 +84,12 @@ export function AdjustAll(props: Props) {
         {group.fields.filter((f) => shooter.kind === 'turret' || !TURRET.includes(f)).map((field) => <Slider key={field} field={field} {...props} />)}
       </div>
       <div className="ms-picks">
-        {group.title === 'Fuel' && <Choice label="Picks up from" options={['front', 'both']} value={intake.sides} onChange={(sides) => onChange({ ...d, intake: { ...intake, sides } })} />}
+        {group.title === 'Fuel' && (
+          <>
+            <Choice label="Picks up from" options={['front', 'both']} value={intake.sides} onChange={(sides) => onChange({ ...d, intake: { ...intake, sides } })} />
+            <Choice label="Hopper slides out with the intake" options={['Yes', 'No']} value={intake.hopper ? 'Yes' : 'No'} onChange={(v) => onChange({ ...d, intake: { ...intake, hopper: v === 'Yes' } })} />
+          </>
+        )}
         {group.title === 'Shooter' && (
           <>
             <Choice label="Aims with" options={['turret', 'fixed']} value={shooter.kind} onChange={(kind) => onChange({ ...d, shooter: { ...shooter, kind } })} />
@@ -130,9 +136,10 @@ function Slider(props: Props & { field: NumberField }) {
           onBlur={finish}
           onKeyDown={(e) => { if (e.key === 'Enter') finish() }}
         />
-        {field === 'capacity' ? `of ${mostFuel(design)}` : unit}
+        {unit}
       </span>
       <input type="range" aria-labelledby={`ms-l-${field}`} min={lo} max={hi} step={step} value={value} onChange={(e) => onChange(setNumber(design, field, e.target.valueAsNumber))} />
+      {field === 'capacity' && value > openFuel(design) && <span className="ms-hint">About {openFuel(design)} would really fit{design.intake.hopper ? '' : ', or more if the hopper slides out with the intake'}.</span>}
     </div>
   )
 }
