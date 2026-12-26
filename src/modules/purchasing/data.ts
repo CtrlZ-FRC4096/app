@@ -1029,6 +1029,14 @@ export function orderTotalText(items: Pick<PurchaseItem, 'price' | 'quantity'>[]
 }
 
 /**
+ * Can a list of part numbers be pasted into this vendor's site to fill the
+ * cart? Not on Amazon: there you open each item's link and add it by hand.
+ */
+export function takesCartCsv(vendor: string): boolean {
+  return vendor !== 'Amazon'
+}
+
+/**
  * Part numbers and quantities, one item per line, to paste into a vendor's
  * quick order or bulk add page. There's no heading line, because those
  * pages would read it as a part. Items with no part number are left out:

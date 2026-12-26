@@ -4,7 +4,7 @@ import { isMentor, useSession } from '../../core/session'
 import { toast } from '../../core/toast'
 import { plural } from '../../core/format'
 import { Pill } from '../../core/ui'
-import { cartCsv, markOrdered, orderCsv, orderTotalText, priceText, statusOf, today, useBuyers, type OrderDetails, type PurchaseItem } from './data'
+import { cartCsv, markOrdered, orderCsv, orderTotalText, priceText, statusOf, takesCartCsv, today, useBuyers, type OrderDetails, type PurchaseItem } from './data'
 
 // Fields and their boxes may shrink to the screen's width, so a long name
 // in a dropdown doesn't make the page scroll sideways on a phone.
@@ -13,7 +13,8 @@ const BOX: CSSProperties = { minWidth: 0, width: '100%' }
 
 /**
  * Order these: one vendor's items waiting to be ordered, to buy together.
- * Tick the ones going in this order, copy them for the vendor's cart, then
+ * Tick the ones going in this order, copy them for the vendor's cart (or on
+ * Amazon, which has nowhere to paste a list, open each one's link), then
  * fill in the order details once and mark them all as ordered.
  *
  * Only mentors and purchasers are shown this. The database refuses anyone
@@ -31,6 +32,7 @@ export function VendorOrder(props: { vendor: string; items: PurchaseItem[]; onDo
   const [saving, setSaving] = useState(false)
   const set = (changes: Partial<OrderDetails>) => setDetails((current) => ({ ...current, ...changes }))
   const ticked = items.filter((item) => !unticked.includes(item.id))
+  const cartList = takesCartCsv(vendor)
   const noPartNumber = ticked.filter((item) => !item.part_number).length
   const id = (field: string) => `vendor-order-${field}`
   const people = members.filter((m) => m.active)
@@ -71,22 +73,33 @@ export function VendorOrder(props: { vendor: string; items: PurchaseItem[]; onDo
   return (
     <form className="panel-body" style={{ minWidth: 0, borderBottom: '1px solid var(--line)' }} onSubmit={save}>
       <strong>Order from {vendor}</strong>
-      <p className="note" style={{ margin: 0 }}>Untick anything that isn't going in this order. Highest priority is first.</p>
+      <p className="note" style={{ margin: 0 }}>Untick anything that isn't going in this order. Highest priority is first.{!cartList && ` Open each one and add it to your ${vendor} cart.`}</p>
       <div style={{ display: 'grid', gap: 10, minWidth: 0 }}>
         {items.map((item) => (
-          <label key={item.id} className="check" style={{ alignItems: 'flex-start', minWidth: 0 }}>
+          // On a phone the link wraps under the item.
+          <div key={item.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px', minWidth: 0 }}>
+          <label className="check" style={{ alignItems: 'flex-start', minWidth: 0, flex: '1 1 14rem' }}>
             <input type="checkbox" checked={!unticked.includes(item.id)} onChange={(e) => tick(item.id, e.target.checked)} />
             <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               <strong>{item.name}</strong> × {item.quantity} <Pill tone={statusOf(item.status).tone}>{statusOf(item.status).label}</Pill>
               <br />
-              <span className="note">{[item.part_number ?? 'No part number', priceText(item) ?? 'No price yet'].join(' · ')}</span>
+              <span className="note">{[item.part_number ?? (cartList && 'No part number'), priceText(item) ?? 'No price yet'].filter(Boolean).join(' · ')}</span>
             </span>
           </label>
+          {/* The database only accepts https:// links here, so it's safe to open. */}
+          {item.link ? (
+            <a className="btn" href={item.link} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.name} on ${cartList ? 'its product page' : vendor}`}>
+              {cartList ? 'Product page ↗' : `Open on ${vendor} ↗`}
+            </a>
+          ) : (
+            !cartList && <span className="note">No link: search for it on {vendor}</span>
+          )}
+          </div>
         ))}
       </div>
       <strong>{orderTotalText(ticked)}</strong>
       <div className="toolbar">
-        <button type="button" className="btn" disabled={ticked.length === noPartNumber} onClick={copyForCart}>Copy as CSV for the cart</button>
+        {cartList && <button type="button" className="btn" disabled={ticked.length === noPartNumber} onClick={copyForCart}>Copy as CSV for the cart</button>}
         <button type="button" className="btn" disabled={ticked.length === 0} onClick={() => void copy(orderCsv(ticked, nameOf), 'Copied the full list. Paste it into a spreadsheet.')}>Copy full CSV</button>
       </div>
 
