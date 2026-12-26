@@ -5,11 +5,14 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setDemoRole } from '../../core/demo'
+import { parseRoute } from '../../core/router'
 import {
-  STATUSES, TIRED_RESISTANCE_OHMS, addBattery, ago, batteriesTable, changeBattery, checkBattery, checkReading, describeEntry, findBatteries,
+  STATUSES, TIRED_RESISTANCE_OHMS, addBattery, ago, batteriesTable, batteryLink, changeBattery, checkBattery, checkReading, describeEntry, findBatteries,
   groupByStatus, historyFor, isTired, latestReading, logTable, matchLabel, matchesFor, moveToNext, nextMatch, nextStatus, nextUp, recordReading,
   removeBattery, suggestMatch, useBatterySummary, type Battery,
 } from './data'
+import { OneBattery } from './BatteriesPage'
+import { makeQr } from '../scouting/qr'
 import { getSchedule, type TbaMatch } from '../scouting/data'
 
 /** Runs a hook the way a page would, and gives back what it returned. */
@@ -33,6 +36,26 @@ beforeEach(() => {
   logTable.reset()
 })
 afterEach(() => setDemoRole('student'))
+
+describe("a battery's QR label", () => {
+  const pageFor = (id: string) => renderToString(createElement(OneBattery, { id }))
+
+  it('opens the page of that battery on the team site, with its details showing', () => {
+    const link = new URL(batteryLink(byName('2026-3').id))
+    expect(link.origin).toBe('https://app.team4096.org')
+    expect(parseRoute(link.hash)).toEqual({ id: 'batteries', rest: [byName('2026-3').id] })
+    expect(makeQr(link.href)).not.toBeNull()
+    const html = pageFor(parseRoute(link.hash).rest[0])
+    expect(html).toContain('2026-3')
+    expect(html).toContain('Latest reading')
+    expect(html).not.toContain('2026-4')
+  })
+
+  it("says when the battery is retired, or isn't in the app any more", () => {
+    expect(pageFor(byName('2024-5').id)).toMatch(/retired/i)
+    expect(pageFor('gone')).toMatch(/deleted/)
+  })
+})
 
 describe('the status order', () => {
   it('starts with Charged, and goes round the pit cycle', () => {
