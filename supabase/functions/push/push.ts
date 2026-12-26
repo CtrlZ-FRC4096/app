@@ -52,6 +52,9 @@ export const TEST_TTL = 60 * 60
 /** Purchase updates are no use after a day. */
 export const PURCHASE_TTL = 24 * 60 * 60
 
+/** Something to order still needs ordering after a weekend. */
+export const TO_ORDER_TTL = 3 * 24 * 60 * 60
+
 /** A scouting match reminder (#286) is no use once the match has started. */
 export const SCOUTING_REMINDER_TTL = 15 * 60
 
@@ -64,6 +67,7 @@ export const ABSENCE_REQUEST_TTL = 3 * 24 * 60 * 60
 /** The kinds of saved notification the database sends to phones, and how long each is worth delivering, in seconds. */
 export const PUSH_TOPICS: Record<string, number> = {
   'purchasing.request_updates': PURCHASE_TTL,
+  'purchasing.to_order': TO_ORDER_TTL,
   'scouting.match_reminders': SCOUTING_REMINDER_TTL,
   'tasks.assigned': TASK_ASSIGNED_TTL,
   'attendance.absence_requests': ABSENCE_REQUEST_TTL,
@@ -103,7 +107,7 @@ export function pushWebhookAuthorized(provided: string | null, expected: string)
   return difference === 0
 }
 
-/** A push can only be made from a recent, unpushed notification row of a kind in PUSH_TOPICS (purchase updates, scouting reminders, new tasks, Monday off requests). */
+/** A push can only be made from a recent, unpushed notification row of a kind in PUSH_TOPICS (purchase updates, items to order, scouting reminders, new tasks, Monday off requests). */
 export function purchasePush(notification: PurchaseNotification, now = Date.now()): PurchasePush | null {
   const topic = notification.topic
   const lifetime = topic !== null && Object.hasOwn(PUSH_TOPICS, topic) ? PUSH_TOPICS[topic] : 0

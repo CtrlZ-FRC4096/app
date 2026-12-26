@@ -19,6 +19,8 @@ beforeEach(async () => {
   buyer = await db.member('Casey Lee')
   mentor = await db.member('Pat Mentor', 'mentor')
   await db.as(mentor, 'insert into public.purchasing_buyers (member_id) values ($1)', [buyer])
+  // The purchaser's own notifications are tested in purchaser-notifications.test.ts.
+  await db.as(buyer, "insert into public.notification_settings (key, enabled) values ('purchasing.to_order', false)")
 })
 
 interface Notification {
