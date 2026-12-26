@@ -60,6 +60,14 @@ describe('placing orders', () => {
     expect((await setStatus(student, item.id, 'order_high'))[0].status).toBe('order_high')
   })
 
+  it('refuses Low Priority for Amazon, even from a mentor, and allows it for other vendors', async () => {
+    await expect(ask(student, 'order_low')).rejects.toThrow('check constraint')
+    const item = await ask(student)
+    await expect(setStatus(mentor, item.id, 'order_low')).rejects.toThrow('check constraint')
+    await db.as(student, "update public.purchase_items set vendor = 'McMaster' where id = $1", [item.id])
+    expect((await setStatus(student, item.id, 'order_low'))[0].status).toBe('order_low')
+  })
+
   it("doesn't let a student place, cancel or follow up an order", async () => {
     const item = await ask(student)
     await expect(setStatus(student, item.id, 'placed')).rejects.toThrow(PERMISSION_DENIED)
@@ -322,7 +330,7 @@ describe('prices', () => {
 
 describe('deleting', () => {
   it('lets a student delete something that is only being asked for', async () => {
-    const item = await ask(student, 'order_low')
+    const item = await ask(student, 'wait')
     expect(await db.as(student, 'delete from public.purchase_items where id = $1 returning id', [item.id])).toEqual([{ id: item.id }])
   })
 

@@ -22,6 +22,8 @@ import {
   canBeBuyer,
   canChooseBuyers,
   addItem,
+  allowsLowPriority,
+  pickVendor,
   arrivalText,
   addReceipt,
   buyersTable,
@@ -255,9 +257,9 @@ describe('groupItems', () => {
 
 describe('summaryText', () => {
   it('counts what to order now and how much is high priority, or else what is in progress', () => {
-    expect(summaryText(itemsTable.rows())).toBe('2 to order now (1 high priority)')
+    expect(summaryText(itemsTable.rows())).toBe('3 to order now (1 high priority)')
     const items = itemsTable.rows().filter((i) => i.status !== 'order' && i.status !== 'order_high')
-    expect(summaryText(items)).toBe('Nothing to order now · 4 in progress')
+    expect(summaryText(items)).toBe('Nothing to order now · 3 in progress')
     expect(summaryText([])).toBe('Nothing to order now')
   })
 })
@@ -360,6 +362,20 @@ describe('changeItem', () => {
     const item = find('Brushless motor')
     expect((await changeItem(item, { ...itemToForm(item), quantity: 0 })).ok).toBe(false)
     expect(find('Brushless motor').quantity).toBe(2)
+  })
+})
+
+describe('Low Priority', () => {
+  it('is for every vendor but Amazon: picking Amazon turns it into Order, and saving it is refused', async () => {
+    expect(VENDORS.filter((v) => !allowsLowPriority(v))).toEqual(['Amazon'])
+    expect(pickVendor({ status: 'order_low' }, 'Amazon')).toEqual({ vendor: 'Amazon', status: 'order' })
+    expect(pickVendor({ status: 'order_low' }, 'McMaster')).toEqual({ vendor: 'McMaster' })
+    for (const status of ['wait', 'order_high', 'placed'] as const) expect(pickVendor({ status }, 'Amazon'), status).toEqual({ vendor: 'Amazon' })
+
+    expect((await addItem({ ...valid, status: 'order_low' })).ok).toBe(true)
+    expect(await addItem({ ...valid, vendor: 'Amazon', status: 'order_low' })).toMatchObject({ ok: false, error: expect.stringMatching(/Pick Order/) })
+    const item = find('Zip ties, 8 in (pack of 100)')
+    expect((await changeItem(item, { ...itemToForm(item), status: 'order_low' })).ok).toBe(false)
   })
 })
 
@@ -650,7 +666,7 @@ describe("ordering a vendor's items together", () => {
         status: 'placed', ordered_by: DEMO_PEOPLE.pat, ordered_on: '2026-11-16', shipped_to: DEMO_PEOPLE.jordan, estimated_arrival: '2026-11-20', tracking: 'EXAMPLE-TRACK-0003',
       })
     }
-    expect(find('Zip ties, 8 in (pack of 100)').status).toBe('order_low')
+    expect(find('Zip ties, 8 in (pack of 100)').status).toBe('order')
   })
 
   it('saves nothing when nothing is ticked, the details are wrong, or an item is no longer waiting', async () => {

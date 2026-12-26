@@ -11,6 +11,7 @@ This list is typed in by hand. It's **separate from the BOM**, which comes from 
 - **Its views:** **Current** (what's in progress, newest first under "In progress", with each item's status shown; it includes Backordered), **All**, **By status** and **By vendor**.
 - **Search** (#75): narrows every view to items whose name, vendor, type, part number or notes contain every word typed.
 - **Adding a new item:** the **Add new item** button at the top, next to Search. You pick its priority (Wait to Order, or one of the three "Order" statuses).
+- **No Low Priority on Amazon:** shipping is free there, so nothing waits for the next order. The form leaves Order Low Priority out for Amazon, and picking Amazon turns it into Order (`allowsLowPriority()`, `pickVendor()`). The database refuses it too (`supabase/migrations/..._amazon_no_low_priority.sql`).
 - **Duplicate** (#76) on an item opens **Add new item** filled in from it, to buy it again.
 - **Changing an item:** tap it to open it. Delete takes two presses.
 - **Share** on an item copies a link to it (`itemLink()`), to send to someone on the team. Opening the link (after signing in, if they need to) opens that item, through the `#/purchasing/item/<item id>` address.

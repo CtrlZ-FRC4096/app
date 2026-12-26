@@ -9,6 +9,8 @@ import { partsTable, systemsTable } from '../bom/data'
 // Inventory's parts, for its Order more button. Purchasing has its own useItems, so this one is renamed.
 import { useItems as useInventoryItems } from '../inventory/data'
 import {
+  allowsLowPriority,
+  pickVendor,
   EMPTY_ITEM,
   STATUSES,
   TYPES,
@@ -356,7 +358,8 @@ function ItemForm(props: { item: PurchaseItem | null; start?: NewItem; bomPartId
   // Asking for something, you pick its priority. Changing one, mentors and
   // purchasers can pick any status; others only between the priorities,
   // and only while it's still being asked for.
-  const statuses = item && canOrder ? STATUSES : STATUSES.filter((s) => s.ask)
+  const lowAllowed = allowsLowPriority(form.vendor)
+  const statuses = STATUSES.filter((s) => (s.ask || (item && canOrder)) && (s.key !== 'order_low' || lowAllowed))
   // Once it's ordered, only mentors and purchasers change anything about
   // it: everyone else sees it as text.
   const locked = !!item && !canOrder && !isAsking(item.status)
@@ -438,7 +441,7 @@ function ItemForm(props: { item: PurchaseItem | null; start?: NewItem; bomPartId
   const select = (field: 'vendor' | 'type', label: string, list: string[]) => locked ? shown(label, form[field]) : (
     <label className="field" style={FIELD} htmlFor={id(field)}>
       {label}
-      <select id={id(field)} className="input" style={BOX} value={form[field]} onChange={(e) => set({ [field]: e.target.value })}>
+      <select id={id(field)} className="input" style={BOX} value={form[field]} onChange={(e) => set(field === 'vendor' ? pickVendor(form, e.target.value) : { [field]: e.target.value })}>
         <option value="" disabled>Pick one</option>
         {choices(list, form[field]).map((choice) => <option key={choice} value={choice}>{choice}</option>)}
       </select>
@@ -472,7 +475,7 @@ function ItemForm(props: { item: PurchaseItem | null; start?: NewItem; bomPartId
           <select id={id('status')} className="input" style={BOX} value={form.status} onChange={(e) => set(pickStatus(form, e.target.value as NewItem['status'], item ?? null, me.id))}>
             {statuses.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <span className="note">{statusOf(form.status).hint}.</span>
+          <span className="note">{statusOf(form.status).hint}.{!lowAllowed && isAsking(form.status) && " Amazon shipping is free, so there's no Low Priority."}</span>
         </label>
       )}
       {select('vendor', 'Vendor', VENDORS)}
