@@ -207,7 +207,7 @@ const ORDERED = { ordered_by: DEMO_PEOPLE.pat, shipped_to: DEMO_PEOPLE.pat }
 const EXAMPLE_ITEMS: PurchaseItem[] = [
   example({ name: 'Compliant wheel, 2 in', status: 'order', vendor: 'Andy Mark', type: 'Intake', part_number: 'EXAMPLE-CW-2', quantity: 8, price: 6.5, requested_by: DEMO_PEOPLE.alex, notes: 'Spares for the intake rollers.', bom_part_id: BOM_COMPLIANT_WHEEL }, '2026-10-31T21:10:00Z'),
   example({ name: 'Brushless motor', status: 'order_high', vendor: 'REV Robotics', type: 'Intake', part_number: 'EXAMPLE-NEO-01', quantity: 2, price: 95, requested_by: DEMO_PEOPLE.sam, notes: 'Needed before Saturday build day.', bom_part_id: BOM_BRUSHLESS_MOTOR }, '2026-10-30T22:00:00Z'),
-  example({ name: 'Zip ties, 8 in (pack of 100)', status: 'order_low', vendor: 'Amazon', type: 'Miscellaneous', part_number: null, quantity: 2, price: 7.25, requested_by: DEMO_PEOPLE.jordan }, '2026-10-30T19:45:00Z'),
+  example({ name: 'Zip ties, 8 in (pack of 100)', status: 'order', vendor: 'Amazon', type: 'Miscellaneous', part_number: null, quantity: 2, price: 7.25, requested_by: DEMO_PEOPLE.jordan }, '2026-10-30T19:45:00Z'),
   example({ name: 'Ethernet cables, 5 ft (10 pack)', status: 'wait', vendor: 'Amazon', type: 'Electrical', part_number: null, quantity: 1, requested_by: DEMO_PEOPLE.jordan }, '2026-10-29T18:20:00Z'),
   example({ name: 'Timing belt, 60T', status: 'placed', vendor: 'West Coast Products', type: 'Drive Base', part_number: 'EXAMPLE-TB-60', quantity: 4, price: 18.75, requested_by: DEMO_PEOPLE.sam, ...ORDERED, estimated_arrival: '2026-12-15', ordered_on: '2026-11-10', tracking: 'EXAMPLE-TRACK-0001' }, '2026-10-24T20:00:00Z'),
   example({ name: 'Hex bearing, 1/2 in', status: 'backordered', vendor: 'Andy Mark', type: 'Hardware', part_number: 'EXAMPLE-HB-12', quantity: 12, price: 3.2, requested_by: DEMO_PEOPLE.alex, ...ORDERED, estimated_arrival: '2026-11-01', ordered_on: '2026-10-23' }, '2026-10-22T23:15:00Z'),
@@ -218,8 +218,8 @@ const EXAMPLE_ITEMS: PurchaseItem[] = [
   example({ name: 'Field tape, 2 in', status: 'cancelled', vendor: 'Other', type: 'Field', part_number: null, quantity: 3, requested_by: DEMO_PEOPLE.alex, notes: 'Found some in the storage room.' }, '2026-10-18T16:00:00Z'),
 ]
 
-// Version 5: items have a date ordered and a tracking number.
-export const itemsTable = createTable<PurchaseItem>('purchase_items', { demo: EXAMPLE_ITEMS, sort: newestFirst, version: 5 })
+// Version 6: nothing from Amazon is Low Priority.
+export const itemsTable = createTable<PurchaseItem>('purchase_items', { demo: EXAMPLE_ITEMS, sort: newestFirst, version: 6 })
 
 /** Every item, newest first. */
 export function useItems(): PurchaseItem[] {
@@ -260,6 +260,20 @@ export function useCanOrder(): boolean {
 /** Still being asked for: Wait to Order, or one of the three Order priorities. */
 export function isAsking(status: StatusKey): boolean {
   return statusOf(status).ask
+}
+
+/**
+ * Can an item from this vendor wait as Order Low Priority? Not from Amazon:
+ * shipping is free, so there's no reason to hold it for the next order. The
+ * database has the same rule: supabase/migrations/..._amazon_no_low_priority.sql.
+ */
+export function allowsLowPriority(vendor: string): boolean {
+  return vendor.trim() !== 'Amazon'
+}
+
+/** The form's changes when someone picks a vendor: Low Priority becomes Order if that vendor doesn't have it. */
+export function pickVendor(form: Pick<NewItem, 'status'>, vendor: string): Partial<NewItem> {
+  return form.status === 'order_low' && !allowsLowPriority(vendor) ? { vendor, status: 'order' } : { vendor }
 }
 
 /** What only mentors and purchasers change once an item is ordered, along with its status and order details. */
@@ -848,6 +862,7 @@ export function checkItem(item: NewItem): string | null {
   if (!STATUSES.some((s) => s.key === item.status)) return 'Pick a status.'
   if (!item.vendor.trim()) return "Pick a vendor. If it isn't listed, pick Other and say which in the notes."
   if (item.vendor.trim().length > 100) return 'Keep the vendor under 100 characters.'
+  if (item.status === 'order_low' && !allowsLowPriority(item.vendor)) return "Amazon shipping is free, so nothing from there is Low Priority. Pick Order instead."
   if (!item.type.trim()) return 'Pick a type: what it\'s for.'
   if (item.type.trim().length > 100) return 'Keep the type under 100 characters.'
   if (!Number.isInteger(item.quantity) || item.quantity < 1) return 'Ask for at least 1.'
