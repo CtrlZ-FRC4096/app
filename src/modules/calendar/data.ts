@@ -29,6 +29,7 @@
  * monthGrid() lays out a month for the calendar grid at the bottom of the
  * page (#227).
  */
+import { makeQr, type QrCode } from '../scouting/qr'
 import { useEffect } from 'react'
 import {
   addCalendarEvent,
@@ -896,6 +897,15 @@ export async function removeJob(job: Job): Promise<Result> {
  */
 export function eventLink(event: Pick<CalendarEvent, 'id'>, page = typeof location === 'undefined' ? '' : location.origin + location.pathname): string {
   return page + href('calendar', 'event', event.id)
+}
+
+/**
+ * The QR code for an event, which opens it in the app. It always uses the
+ * team site, not wherever the code was copied from, since it ends up on
+ * slides and posters. Null if the link is too long for a code.
+ */
+export function eventQr(event: Pick<CalendarEvent, 'id'>): QrCode | null {
+  return makeQr(eventLink(event, 'https://app.team4096.org/'))
 }
 
 /** The event an eventLink() points at, from the page's address, or null. */

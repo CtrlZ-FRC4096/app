@@ -8,6 +8,7 @@ import { addCalendarEvent, resetDemoCalendar, type CalendarEvent } from '../../c
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
 import { parseRoute } from '../../core/router'
+import { makeQr } from '../scouting/qr'
 import CalendarPage from './CalendarPage'
 import {
   addEvent,
@@ -59,6 +60,7 @@ import {
   setJobSpots,
   duplicateEvent,
   eventLink,
+  eventQr,
   linkedEventId,
 } from './data'
 
@@ -474,11 +476,16 @@ describe('event links', () => {
     for (const [hash, id] of routes) expect(linkedEventId(parseRoute(hash)), hash).toBe(id)
   })
 
-  it('shows Copy link on events that take sign-ups, in the app or by link, and not on the rest', async () => {
+  it('puts the team site in the QR code, wherever it was copied from', () => {
+    expect(eventQr({ id: 'abc_123-x' })).toEqual(makeQr('https://app.team4096.org/#/calendar/event/abc_123-x'))
+  })
+
+  it('shows Copy link and Copy QR code on events that take sign-ups, in the app or by link, and not on the rest', async () => {
     await loadEvents()
     const page = renderToString(createElement(CalendarPage))
     // The made-up outreach night (in the app) and competition (a link); not the build sessions.
     expect(page.match(/>Copy link</g)).toHaveLength(2)
+    expect(page.match(/>Copy QR code</g)).toHaveLength(2)
   })
 })
 

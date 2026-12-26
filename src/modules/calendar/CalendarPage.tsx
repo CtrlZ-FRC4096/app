@@ -25,6 +25,7 @@ import {
   changeEvent,
   duplicateEvent,
   eventLink,
+  eventQr,
   eventsByDay,
   formFromEvent,
   hasEnded,
@@ -56,6 +57,7 @@ import {
   type SignUpLink,
 } from './data'
 import { MonthView } from './MonthView'
+import { qrPath } from '../scouting/qr'
 
 /** For buttons people tap on a phone: 44px tall, like Scouting's (src/modules/scouting/FieldDrawing.tsx). */
 const TAP = { minHeight: 44 }
@@ -361,11 +363,16 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
             Stop sign-ups
           </button>
         )}
-        {/* For slides, Slack or an email: a link that opens the calendar at this event. */}
+        {/* For slides, Slack or an email: a link, or a QR code, that opens the calendar at this event. */}
         {(event.signUps || links.length > 0) && (
-          <button type="button" className="btn btn-sm" style={TAP} onClick={() => void copyLink(event)}>
-            Copy link
-          </button>
+          <>
+            <button type="button" className="btn btn-sm" style={TAP} onClick={() => void copyLink(event)}>
+              Copy link
+            </button>
+            <button type="button" className="btn btn-sm" style={TAP} onClick={() => void copyQrCode(event)}>
+              Copy QR code
+            </button>
+          </>
         )}
         {event.url && (
           <a className="btn btn-sm" href={event.url} target="_blank" rel="noreferrer">
@@ -415,6 +422,36 @@ async function copyLink(event: CalendarEvent) {
   } catch {
     toast(`Couldn't copy the link. Check the browser is allowed to use the clipboard, or copy this: ${eventLink(event)}`)
   }
+}
+
+/** Copy an event's QR code as a picture, to paste in slides or a poster. */
+async function copyQrCode(event: CalendarEvent) {
+  try {
+    // Safari only allows this straight after the tap, so the picture is
+    // handed over while it's still being made.
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': qrPicture(event) })])
+    toast('QR code copied as a picture. Paste it into your slides. It opens this event in the app, after signing in.')
+  } catch {
+    toast("Couldn't copy the QR code. Check the browser is allowed to use the clipboard, or try Chrome, Edge or Safari.")
+  }
+}
+
+/** The code as a PNG about 1,000 pixels wide, black on white with a white border, so it stays sharp on a poster. */
+async function qrPicture(event: CalendarEvent): Promise<Blob> {
+  const code = eventQr(event)
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')
+  if (!code || !context) throw new Error('No QR code')
+  const squares = code.size + 8
+  // A whole number of pixels per square keeps the edges crisp.
+  const scale = Math.ceil(1000 / squares)
+  canvas.width = canvas.height = squares * scale
+  context.fillStyle = 'white'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.scale(scale, scale)
+  context.fillStyle = 'black'
+  context.fill(new Path2D(qrPath(code)))
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('No picture'))), 'image/png'))
 }
 
 /** An event's jobs, each with who's doing it and a Sign up button. */

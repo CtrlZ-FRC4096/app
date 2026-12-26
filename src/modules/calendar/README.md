@@ -26,6 +26,12 @@ link, has **Copy link**, for slides, Slack or an email. The link, like
 after signing in. If it's in the past or later events, those show too.
 If the event is gone, the page says so and shows the rest of the calendar.
 
+**QR codes for an event.** Next to Copy link, **Copy QR code** copies a
+picture (PNG) of a code to the clipboard, to paste into slides or a poster.
+Scanning it opens the same link as Copy link, always on the team site
+(`eventQr()` in `data.ts`). People sign in to the app, so it's for team
+members, not parents or outside volunteers.
+
 **Duplicating events.** Student leaders and mentors see **Duplicate** on
 every event, including past ones and ones made in Google Calendar. It
 opens the Add event form at the top of the page, filled in from that event:
