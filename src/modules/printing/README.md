@@ -33,6 +33,5 @@ The table is made by `supabase/migrations/20261230140000_printing_jobs.sql`, and
 - Things that aren't in the BOM, like jigs and pit tools. They can't be added yet.
 - Which printer a job is on, if the team gets another.
 - Filament: how much is left on each spool.
-- A sign-off for the printer in Training, so a mentor checks someone before they run it alone.
 
 **Works with:** BOM (parts, stages and STL files).
