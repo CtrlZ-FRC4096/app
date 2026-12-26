@@ -4,7 +4,7 @@ import { useLessonSummary, useSignOffAttention, useSignOffSummary } from './data
 export const training: ModuleDefinition = {
   id: 'training',
   name: 'Training',
-  purpose: 'Lessons from the wiki, your progress, and hands-on skills to get signed off.',
+  purpose: 'How-to videos for the app, lessons from the wiki, your progress, and hands-on skills to get signed off.',
   group: 'team',
   load: () => import('./TrainingPage'),
   useSummary: useLessonSummary,

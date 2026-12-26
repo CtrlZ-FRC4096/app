@@ -3,7 +3,7 @@ import { shortDate } from '../../core/format'
 import { useMemberNames } from '../../core/members'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
-import { Panel } from '../../core/ui'
+import { Section } from './Section'
 import { SKILLS, cancelRequest, requestSignOff, useMySignOffs, type SignOff } from './data'
 
 /** "Signed off by Pat Chen, Nov 12". */
@@ -35,7 +35,7 @@ export function Skills() {
   }
 
   return (
-    <Panel title="Hands-on skills" aside={<span className="note">{signedOff} of {SKILLS.length} signed off</span>}>
+    <Section title="Hands-on skills" status={`${signedOff} of ${SKILLS.length} signed off`}>
       <p className="panel-body muted">
         Some tools you only use on your own once a mentor has watched you use them. When you're ready, ask for a sign-off. A mentor will
         watch you do it, then sign you off.
@@ -69,6 +69,6 @@ export function Skills() {
           )
         })}
       </ul>
-    </Panel>
+    </Section>
   )
 }
