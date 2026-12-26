@@ -6,6 +6,7 @@ import { PageHead, Panel, Pick, Pill } from '../ui'
 import { THEMES, setTheme, useTheme } from '../theme'
 import { SIZES, setSize, useSize, zoomFor } from '../size'
 import { QuietBoundary } from '../ErrorBoundary'
+import { Install } from './Install'
 
 const ADD_MODULE_DOC = 'https://github.com/CtrlZ-FRC4096/app/blob/main/docs/adding-a-module.md'
 
@@ -27,6 +28,8 @@ export function Home() {
           Watch the 2-minute tour ↗
         </a>
       </PageHead>
+
+      <Install />
 
       <Panel title="Needs attention" aside={<span className="note">Pulled from every module</span>}>
         {/* Each module adds its own lines. If none do, the list is empty and the note below shows instead. */}

@@ -124,11 +124,16 @@ export const SUPPORT_TEXT: Record<Exclude<PushSupport, 'ready'>, string> = {
   unsupported: "This browser can't show notifications. Try Chrome on an Android phone, or a computer.",
 }
 
-/** How to add the app to an iPhone's Home Screen, one step each. */
-export const IPHONE_STEPS = [
+/** How to add the app to an iPhone's Home Screen, one step each. The home page shows these too. */
+export const INSTALL_STEPS = [
   'Tap the Share button (the square with an arrow pointing up). In Safari it\'s at the bottom, or under the ••• button.',
   'Scroll down and tap Add to Home Screen, then Add.',
   'Open the app from the new Ctrl-Z icon on your Home Screen, and sign in with Slack.',
+]
+
+/** The same, then turning notifications on. */
+export const IPHONE_STEPS = [
+  ...INSTALL_STEPS,
   'Tap the bell at the top right, then Turn on.',
 ]
 
