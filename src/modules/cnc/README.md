@@ -23,7 +23,7 @@ What needs cutting on the router, the stock it's cut from, and every sheet on th
 
 The tables are made by `supabase/migrations/20261030120000_cnc.sql`, and their permission rules are tested in `supabase/tests/cnc.test.ts`. Everyone on the team can see everything, add and change stock (`..._cnc_members_add_stock.sql`), add parts to the board and move them along, add sheets, and record cuts. Only mentors delete stock, take parts off the board, and delete sheets. People can delete a planned cut, or a cut they recorded themselves; mentors can delete any.
 
-The database fills in who did things and when, so they can't be faked: who moved a part along, who cut something, who read a shape. When a part is marked cut on the board, the cuts planned for it on sheets become real cuts, and a new sheet becomes "partly used" at its first cut.
+The database fills in who did things and when, so they can't be faked: who moved a part along, who cut something, who read a shape. When a part is marked cut on the board, the cuts planned for it on sheets become real cuts, and a new sheet becomes "partly used" at its first cut. The app also moves the part's CNC router stage along in the BOM (`countMade()` in the BOM's `data.ts`). Moving a job back undoes neither: fix the sheet and the BOM by hand.
 
 ## How a sheet's cuts get recorded
 

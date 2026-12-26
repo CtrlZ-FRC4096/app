@@ -3,7 +3,7 @@
 // supabase/tests/cnc.test.ts.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
-import { partsTable, systemsTable } from '../bom/data'
+import { partsTable, stepsTable, systemsTable } from '../bom/data'
 import {
   addJob, addManualCut, addSheet, addStock, boardGroups, canRemoveCut, changeJob, changeSheet, cncSummary, cutLately, cutsTable, jobsTable,
   addStockFromOnshape, camStockFor, camStockOf, editJob, markReadyToCam, onshapeMadeParts, plateStock, partForOnshape, planLayout, planRoom, planStockImport, readLayout, shapeReadCalls, readShapes, readSheet, readStock, removeCut, removeJob, removeStock, saveRoomPlan,
@@ -14,7 +14,7 @@ import type { Part } from '../bom/data'
 
 beforeEach(() => {
   setDemoRole('student')
-  for (const table of [partsTable, systemsTable, stockTable, jobsTable, shapesTable, sheetsTable, cutsTable]) table.reset()
+  for (const table of [partsTable, systemsTable, stepsTable, stockTable, jobsTable, shapesTable, sheetsTable, cutsTable]) table.reset()
 })
 
 const part = (number: string) => partsTable.rows().find((p) => p.part_number === number)!
@@ -143,6 +143,42 @@ describe('the CNC board', () => {
     await setJobStatus(jobFor('4096-26-DRV-001', 'cutting'), 'cut')
     expect(cutsOn(sheet).map((c) => [c.status, c.cut_by])).toEqual([['cut', DEMO_PEOPLE.alex]])
     expect(sheetByLabel('PC125-001').status).toBe('partly_used')
+  })
+
+  it("moves the part's CNC router stage along in the BOM when it's cut", async () => {
+    const rail = part('4096-26-DRV-002') // The robot needs 4, and 2 were counted by hand.
+    const routing = () => stepsTable.rows().find((s) => s.part_id === rail.id && s.machine === 'cnc_router')!
+    const others = () => stepsTable.rows().filter((s) => s.id !== routing().id)
+    const before = others()
+    await changeJob(jobFor(rail.part_number!, 'to_cut'), { quantity: 1, stock_id: null, note: '' })
+    const cutOne = async () => setJobStatus(jobsTable.rows().find((j) => j.part_id === rail.id && j.status !== 'cut')!, 'cut')
+
+    // 1 cut on the board: the 2 counted by hand stay.
+    expect((await cutOne()).ok).toBe(true)
+    expect(routing()).toMatchObject({ status: 'in_progress', quantity_done: 2 })
+    // 3 cut. Moving that job back and cutting it again doesn't count it twice.
+    await addJob(rail, 2, null)
+    await cutOne()
+    expect(routing()).toMatchObject({ status: 'in_progress', quantity_done: 3 })
+    await setJobStatus(jobsTable.rows().find((j) => j.part_id === rail.id && j.quantity === 2)!, 'cutting')
+    await cutOne()
+    expect(routing()).toMatchObject({ status: 'in_progress', quantity_done: 3 })
+    // 8 cut, with spares: done, and never more than the robot needs.
+    await addJob(rail, 5, null)
+    await cutOne()
+    expect(routing()).toMatchObject({ status: 'done', quantity_done: 4 })
+    expect(others()).toEqual(before)
+  })
+
+  it("leaves the BOM alone when a part has no CNC router stage, or two", async () => {
+    const shaft = part('4096-26-INT-002')
+    const plate = part(SIDE_PLATE)
+    await stepsTable.insert({ part_id: plate.id, stage: 'process2', machine: 'cnc_router', status: 'todo', quantity_done: 0, assigned_to: null, due_date: null })
+    const before = stepsTable.rows()
+    await addJob(shaft, 3, null)
+    expect((await setJobStatus(jobFor('4096-26-INT-002', 'cam'), 'cut')).ok).toBe(true)
+    expect((await setJobStatus(jobFor(SIDE_PLATE, 'to_cut'), 'cut')).ok).toBe(true)
+    expect(stepsTable.rows()).toEqual(before)
   })
 
   it('sums up the board for the home page', () => {
