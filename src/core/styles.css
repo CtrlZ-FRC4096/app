@@ -157,10 +157,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
  */
 .logo { width: 40px; height: 39px; background-color: var(--blue); -webkit-mask: url('./logo.png') center / contain no-repeat; mask: url('./logo.png') center / contain no-repeat; transition: background-color var(--motion-fast) ease; }
 .brand:hover .logo { background-color: var(--orange); }
-/* On a phone the logo, the bell and the account share the first line, the menus go below. */
-.topbar .account, .topbar .bell { order: 2; }
+/* On a phone the logo, the Scan button, the bell and the account share the first line, the menus go below. */
+.topbar .account, .topbar .bell, .topbar .scan-link { order: 2; }
 /* The bell (Bell in src/App.tsx) and how many notifications are new. */
 .bell { padding: 7px 9px; }
+/* The Scan button (ScanLink in src/App.tsx), hidden with a mouse: nobody holds a computer up to a label. */
+.scan-link { padding: 7px 9px; min-width: 44px; justify-content: center; }
+@media (hover: hover) and (pointer: fine) { .scan-link { display: none; } }
 .bell-count { position: absolute; top: 2px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; display: grid; place-items: center; background: var(--orange); color: #fff; font-family: var(--body, inherit); font-size: 11px; font-weight: 700; line-height: 1; box-shadow: 0 0 0 2px var(--header-bg); animation: pop-in var(--motion-slow) var(--ease-pop) backwards; }
 .nav { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 2px; flex-basis: 100%; order: 3; }
 .nav-link, .menu-btn { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 7px 11px; border: 0; border-radius: var(--radius); background: none; color: var(--header-muted); font-family: var(--display); font-weight: 600; font-size: 16.5px; letter-spacing: 0.01em; text-decoration: none; cursor: pointer; }
@@ -219,7 +222,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 @media (min-width: 880px) {
   .brand { margin-right: 8px; }
   .nav { flex-basis: auto; margin-right: auto; order: 0; }
-  .topbar .account, .topbar .bell { order: 0; }
+  .topbar .account, .topbar .bell, .topbar .scan-link { order: 0; }
 }
 @media (max-width: 560px) {
   .nav-link, .menu-btn { font-size: 15.5px; padding: 7px 9px; }
