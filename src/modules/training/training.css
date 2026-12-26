@@ -2,6 +2,17 @@
    lessons use the shared .row-list.) Skills and requests are one row each,
    with their buttons on the right; on a phone the buttons wrap under the
    name. Only the app's colour variables are used (src/core/styles.css). */
+/* A course, or the hands-on skills: one row to tap, with an arrow that turns
+   when it's open. */
+.training-sections { display: grid; gap: 8px; min-width: 0; }
+.training-section > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 10px 16px; cursor: pointer; list-style: none; }
+.training-section > summary::-webkit-details-marker { display: none; }
+.training-section > summary::before { content: '▸'; width: 16px; font-size: 22px; line-height: 1; text-align: center; color: var(--muted); }
+.training-section[open] > summary::before { transform: rotate(90deg); }
+.training-section[open] > summary { border-bottom: 1px solid var(--line); }
+.training-section > summary > h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.training-section > summary > .note { flex: none; }
+
 .training-list { list-style: none; margin: 0; padding: 0; }
 .training-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; }
 .training-list > li + li,

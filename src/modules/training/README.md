@@ -9,6 +9,9 @@ skills.
 - **The lessons.** The page has a section for each course in `COURSES`
   (`data.ts`), with its lessons in the order to do them. Each lesson's title
   links to its page on the wiki, in a new tab.
+- **Easy to find.** Each course, and the hands-on skills, is one closed row
+  with how much of it you've done. Tap it to see what's inside, so a new
+  course is never far down the page.
 - **Using the App.** The first course: the how-to videos for the tour,
   Attendance, Inventory, Purchasing, the BOM and CNC. They're the same videos
   those pages link to, on Google Drive. If one gets a new address, change it
@@ -62,6 +65,7 @@ change.
 | `data.test.ts` | Tests for `data.ts`. |
 | `TrainingPage.tsx` | The Training page: your progress, the lessons and your skills. |
 | `TeamTrainingPage.tsx` | The Team training page, for mentors and admins: the last two sections below. |
+| `Section.tsx` | One course's row on the Training page, which opens when you tap it. |
 | `Skills.tsx` | Your hands-on skills: ask for a sign-off, or cancel. |
 | `SignOffRequests.tsx` | Mentors: the requests waiting, and signing people off. |
 | `EveryonesProgress.tsx` | Mentors: everyone's lessons and skills. |
