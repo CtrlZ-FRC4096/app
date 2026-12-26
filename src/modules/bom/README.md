@@ -38,7 +38,8 @@ The rules are in `supabase/migrations/20261110130000_bom_student_leaders.sql` (u
 | Button | Shows on | Does |
 |:--|:--|:--|
 | **Purchase**, or **Open in Purchasing** once there's a request | COTS parts | Opens a request in Purchasing filled in from the part, or the request it already has. Its status, **Late** and "Arrives Nov 12" sit just before it. |
-| **Ready to CAM** | Custom parts | Puts the part on the CNC board. "2 on the CNC board" sits just before it. |
+| **Add to print queue**, or **On the print board** once it's there | Custom parts with a 3D printer stage | Opens the 3D printing page with the part picked, or the board it's on. |
+| **Ready to CAM** | Custom parts, except ones with a 3D printer stage and no CNC router stage | Puts the part on the CNC board. "2 on the CNC board" sits just before it. |
 | **Product page ↗** | COTS parts with a product page, a catalog entry, or a Purchasing request with a link | Opens the product's page in a new tab: the part's own, else the catalog's, else the request's. |
 | **Add to catalog** | COTS parts with a vendor part number that aren't in the catalog yet, for student leaders, mentors and admins | Opens a form to add it to the catalog, filled in from the part. |
 | **Open CAD ↗** | Parts with an Onshape link | Opens the part in Onshape in a new tab. |
@@ -95,7 +96,7 @@ The **station filter** shows one station's queue: "Lathe only" lists the parts w
 
 The table is made by `supabase/migrations/20261102120000_bom_steps.sql`, with its rules tested in `supabase/tests/bom-steps.test.ts`: anyone on the team can read, add and remove stages, and change their status and how many are done. Deleting a part deletes its stages. The assignee and due date columns are added by `supabase/migrations/20261110140000_bom_steps_assign.sql`.
 
-The CNC board tracks routing separately (Ready to CAM → To cut → Cutting → Cut), so for now a part's CNC router stage is moved along by hand here too.
+The CNC board tracks routing in more detail (Ready to CAM → To cut → Cutting → Cut). When a part is marked cut there, `countMade()` moves its CNC router stage along here: the count goes up to how many the board has cut, and the stage is done once that's all the robot needs. It never lowers a count, so moving a job back on the board changes nothing here: use − and **Undo** on the stage. A part with no CNC router stage, or two, is left alone. The print board (the 3D printing module) does the same for the 3D printer stage.
 
 ## My work
 
@@ -235,7 +236,6 @@ Messages from the team's Slack bot about the stages assigned to people (#22). Th
 - Try **Download STEP/STL** and **View 3D** with the team's real Onshape keys (#24): so far only tested against a made-up Onshape. Check an assembly's parts and configured parts too
 - Try **Write part numbers to Onshape** on the team's real CAD, once a mentor has checked the Onshape keys can write (#21). It's only been tested against a made-up Onshape
 - Slack reminders (#22): the team to confirm the days and who gets the weekly summary (see [Slack reminders](#slack-reminders))
-- Move a part's CNC router stage along when the CNC board marks it cut
 - Mentors mark short parts as ordered
 - Costs, visible only to mentors and admins
 

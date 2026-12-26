@@ -96,7 +96,7 @@ export function Board(props: { onOpenSheet: (id: string) => void }) {
                   className="link-btn"
                   onClick={async () => {
                     const result = await setJobStatus(b.job, 'cutting')
-                    toast(result.ok ? 'Moved back to Cutting. Cuts already recorded on sheets stay: delete them there if they weren\'t cut.' : result.error)
+                    toast(result.ok ? 'Moved back to Cutting. Cuts recorded on sheets and the count in the BOM stay: fix them there if it wasn\'t cut.' : result.error)
                   }}
                 >
                   Not cut yet

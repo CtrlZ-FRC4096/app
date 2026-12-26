@@ -945,6 +945,27 @@ export async function moveBack(step: Step): Promise<Result<Step>> {
   return stepsTable.update(step.id, { status: STATUSES[at - 1] })
 }
 
+/**
+ * Count parts made on the CNC board or the print board through the part's
+ * stage for that machine. `made` is how many that board has made of it
+ * altogether, so finishing the same job twice counts it once. It never
+ * lowers a count or undoes a stage someone moved by hand, and never counts
+ * more than the robot needs. The stage is done once they're all made.
+ *
+ * Returns null, changing nothing, if there's no stage for that machine to
+ * move, or two (the board doesn't say which one it was, so those are moved
+ * by hand).
+ */
+export async function countMade(partId: string, machine: Machine, made: number): Promise<Result<Step | null>> {
+  const part = partsTable.rows().find((p) => p.id === partId)
+  const stages = stepsTable.rows().filter((s) => s.part_id === partId && s.machine === machine)
+  if (!part || stages.length !== 1) return ok(null)
+  const [step] = stages
+  if (step.status === 'done') return ok(null)
+  const quantity_done = Math.max(step.quantity_done, Math.min(made, part.quantity))
+  return stepsTable.update(step.id, { quantity_done, status: quantity_done >= part.quantity ? 'done' : 'in_progress' })
+}
+
 /** Why a part can't be given this stage, or null if it can. `steps` are the part's stages. */
 export function checkStep(part: Part, stage: Stage, machine: Machine | null, steps: Step[]): string | null {
   if (part.kind !== 'made') return 'Only custom parts have stages. COTS parts are bought ready.'

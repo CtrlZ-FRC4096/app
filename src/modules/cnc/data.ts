@@ -27,7 +27,7 @@ import { currentUser } from '../../core/session'
 import { isLive } from '../../core/supabase'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
-import { isOnshapeLink, partsTable, systemsTable, type BomSystem, type Part } from '../bom/data'
+import { countMade, isOnshapeLink, partsTable, stepsTable, systemsTable, type BomSystem, type Part } from '../bom/data'
 import {
   findSpots, flatOutline, footprint, guessStock, inches, isPlate, materialName, materialWords, nextLabel, onSheet, parseInches, quarterTurn, sizeText, snapInches, suggestCode,
   type Box, type Loops, type ShapeGeometry, type Spot, type StockGeometry,
@@ -495,6 +495,8 @@ export function useBoard(): { groups: BoardGroup[]; lately: BoardJob[] } {
   const systems = systemsTable.useRows()
   const stocks = stockTable.useRows()
   const shapes = shapesTable.useRows()
+  // Not shown on the board, but loaded so marking a part cut can move its BOM stage along.
+  stepsTable.useRows()
   return { groups: boardGroups(jobs, parts, systems, stocks, shapes), lately: cutLately(jobs, parts, systems, stocks, shapes) }
 }
 
@@ -603,16 +605,22 @@ export async function markReadyToCam(part: Part, quantity: number, pick: CamStoc
   return result.ok ? ok({ ...result.value, stock }) : result
 }
 
-/** Move a job along. Marking it cut also records the cuts planned for it on sheets. */
+/**
+ * Move a job along. Marking it cut also records the cuts planned for it on
+ * sheets, and moves the part's CNC router stage along in the BOM. Moving it
+ * back changes neither.
+ */
 export async function setJobStatus(job: Job, status: JobStatus): Promise<Result<Job>> {
   if (status === job.status) return ok(job)
-  if (isLive) return jobsTable.update(job.id, { status })
   // Example data: do what the database's triggers do.
-  const result = await jobsTable.update(job.id, { status, status_at: now(), status_by: me() })
-  if (result.ok && status === 'cut') {
+  const result = await jobsTable.update(job.id, isLive ? { status } : { status, status_at: now(), status_by: me() })
+  if (!result.ok || status !== 'cut') return result
+  if (!isLive) {
     for (const cut of cutsTable.rows().filter((c) => c.job_id === job.id && c.status === 'planned')) await markCut(cut)
   }
-  return result
+  const cut = jobsTable.rows().filter((j) => j.part_id === job.part_id && j.status === 'cut').reduce((sum, j) => sum + j.quantity, 0)
+  const counted = await countMade(job.part_id, 'cnc_router', cut)
+  return counted.ok ? result : fail(`Marked cut, but its CNC router stage in the BOM didn't change. Move it along on the BOM page. ${counted.error}`)
 }
 
 /** Change how many, which stock, or the note. */

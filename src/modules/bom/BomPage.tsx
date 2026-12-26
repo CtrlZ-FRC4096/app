@@ -26,6 +26,7 @@ import { arrivalText, isLate, statusOf, useRequestsByBomPart, type PurchaseItem 
 import { camStockFor, markReadyToCam, shapesTable, useOnBoard, useStock, type CamStock } from '../cnc/data'
 // The CNC module's material and thickness picker, so flagging a part looks the same here and on the CNC board.
 import { CamStockPicker } from '../cnc/CamStockPicker'
+import { usePrintQueueParts } from '../printing/data'
 // Slack reminders (#22): your daily reminder switch, and a mentor's Remind now on a stage.
 import { DailyReminderSwitch, RemindNow } from './ReminderControls'
 import { PartDownloads, QueueDownloads } from './Downloads'
@@ -98,6 +99,7 @@ export default function BomPage() {
   const [writing, setWriting] = useState(false)
   const withoutNumber = partsWithoutTeamNumber(parts)
   const onBoard = useOnBoard()
+  const printQueue = usePrintQueueParts()
   // Each COTS part's request in Purchasing, if it has one.
   const requests = useRequestsByBomPart()
   // Inventory's parts, to show how many of each COTS part are on the shelf.
@@ -374,7 +376,9 @@ export default function BomPage() {
                             <PartActions
                               part={p}
                               request={requests.get(p.id)}
+                              machines={stepsFor(p, steps).map((s) => s.machine)}
                               onBoard={onBoard.get(p.id) ?? 0}
+                              inPrintQueue={printQueue.has(p.id)}
                               canEdit={leader}
                               catalogLink={entry?.product_url}
                               onAddToCatalog={leader && canAddToCatalog(p, catalog) ? () => setEditing({ form: 'catalog', part: p, entry: null }) : undefined}
@@ -860,7 +864,8 @@ function Shelf(props: { part: Part; items: Item[]; request: PurchaseItem | undef
 /**
  * A part's buttons, in one row, always in the same order (#172):
  * 1. COTS: its order status from Purchasing and Open in Purchasing, or Purchase.
- *    Custom: how many are on the CNC board, and Ready to CAM.
+ *    Custom: Add to print queue, if it has a 3D printer stage; and how many are
+ *    on the CNC board and Ready to CAM, unless it's only printed.
  *    (Neither for a part removed in Onshape.)
  * 2. COTS: Product page ↗, from the part, else its catalog entry (#20), else its Purchasing request (#169).
  *    Then Add to catalog, for student leaders and mentors, if it isn't in the catalog yet.
@@ -871,7 +876,10 @@ function Shelf(props: { part: Part; items: Item[]; request: PurchaseItem | undef
 function PartActions(props: {
   part: Part
   request: PurchaseItem | undefined
+  /** The machine of each of its stages. */
+  machines: (Machine | null)[]
   onBoard: number
+  inPrintQueue: boolean
   canEdit: boolean
   /** The link to buy it from its catalog entry, if it has one. */
   catalogLink: string | undefined
@@ -883,6 +891,7 @@ function PartActions(props: {
   const { part, request } = props
   const status = request && statusOf(request.status)
   const active = !part.removed_in_onshape
+  const printed = props.machines.includes('3d_printer')
   // These are only ever https:// links (the database checks), so they're safe to open. Checked again here to be sure.
   const productPage = part.kind === 'cots' ? [part.product_url, props.catalogLink, request?.link].find((link) => link?.startsWith('https://')) : undefined
   if (!active && !productPage && !part.onshape_url && !props.canEdit) return null
@@ -898,7 +907,12 @@ function PartActions(props: {
       ) : (
         <a className="btn btn-sm" href={href('purchasing', 'from-bom', part.id)}>Purchase</a>
       ))}
-      {active && part.kind === 'made' && (
+      {active && part.kind === 'made' && printed && (
+        props.inPrintQueue
+          ? <a className="btn btn-sm" href={href('printing')}>On the print board</a>
+          : <a className="btn btn-sm" href={href('printing', 'add', part.id)}>Add to print queue</a>
+      )}
+      {active && part.kind === 'made' && (!printed || props.machines.includes('cnc_router') || props.onBoard > 0) && (
         <>
           {props.onBoard > 0 && <span className="note">{props.onBoard} on the CNC board</span>}
           <button type="button" className="btn btn-sm" onClick={props.onCam}>Ready to CAM</button>
