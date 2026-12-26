@@ -1,13 +1,18 @@
 # Training
 
-The lessons live in the wiki. This keeps track of who has done them, and
-lets mentors sign off hands-on skills.
+The lessons live in the wiki, and the ones about this app are how-to videos.
+This keeps track of who has done them, and lets mentors sign off hands-on
+skills.
 
 ## What works
 
 - **The lessons.** The page has a section for each course in `COURSES`
   (`data.ts`), with its lessons in the order to do them. Each lesson's title
   links to its page on the wiki, in a new tab.
+- **Using the App.** The first course: the how-to videos for the tour,
+  Attendance, Inventory, Purchasing, the BOM and CNC. They're the same videos
+  those pages link to, on Google Drive. If one gets a new address, change it
+  in `COURSES` too; a test checks they match.
 - **Mark done.** A big **Mark done** button on each lesson. Once it's done,
   the lesson says **Done ✓** with an **Undo** button. Anyone signed in can
   mark their own lessons; nobody can mark anyone else's. If saving fails,
@@ -91,7 +96,8 @@ data safe. Tests: `data.test.ts`, and the rules in
 ## Rules
 
 - Only mentors and admins can sign off a skill.
-- Link to the wiki for lesson content. Don't copy lessons into the app.
+- Link to the wiki for lesson content, or to the how-to videos for using the
+  app. Don't copy lessons into the app.
 
 ## Still to build
 

@@ -2,9 +2,10 @@
  * Training data: the team's lessons, grouped by course, and which ones each
  * person has finished; and the hands-on skills a mentor signs off in person.
  *
- * The lessons live on the wiki, so the list here is only links to them. It
- * doesn't change from the app, so it isn't in a table. The same goes for the
- * list of hands-on skills.
+ * The lessons live on the wiki, and the ones about this app are how-to
+ * videos on Google Drive, so the list here is only links to them. It doesn't
+ * change from the app, so it isn't in a table. The same goes for the list of
+ * hands-on skills.
  *
  * Progress is in the training_progress table, made by
  * supabase/migrations/..._training_progress.sql: one row for each lesson a
@@ -33,9 +34,9 @@ export interface Lesson {
    * title or address is fine.
    */
   id: string
-  /** As the wiki's menu shows it. */
+  /** As the wiki's menu shows it. For a how-to video, what it teaches. */
   title: string
-  /** The lesson's page on the wiki. */
+  /** The lesson's page on the wiki, or its how-to video on Google Drive. */
   url: string
 }
 
@@ -50,7 +51,24 @@ export interface Course {
 // number in front of some menu titles ("1. "): the order here does that job.
 // Courses and lessons are in the wiki menu's order. Pages that are only
 // reference, or still empty on the wiki, aren't lessons yet.
+//
+// "Using the App" is first because everyone needs it. Its lessons are the
+// how-to videos that the app's own pages link to, in the team's Help Videos
+// folder. If a page's video gets a new address, change it here too: a test
+// checks they match. The video for purchasers isn't here, since most people
+// never need it.
 export const COURSES: Course[] = [
+  {
+    name: 'Using the App',
+    lessons: [
+      { id: 'app-tour', title: 'Tour of the App', url: 'https://drive.google.com/file/d/1d_OARX3OTwFt4dblxDv6j-k1v-RKpTUX/view?usp=sharing' },
+      { id: 'app-attendance', title: 'Attendance: Clock In and See Your Points', url: 'https://drive.google.com/file/d/121eg_633ukHF1uUAjpr92uUABI5H4J7q/view?usp=sharing' },
+      { id: 'app-inventory', title: 'Inventory: Find and Take Parts', url: 'https://drive.google.com/file/d/12Q9uGqVujUJG_bsAzCA4R-CwrfJug0j8/view?usp=sharing' },
+      { id: 'app-purchasing', title: 'Purchasing: Ask for Something We Need', url: 'https://drive.google.com/file/d/1GlUBY3HCv-PGN95bNhFtLeKsEk6hqzl5/view?usp=sharing' },
+      { id: 'app-bom', title: 'BOM: Find Your Work and Move Parts Along', url: 'https://drive.google.com/file/d/1nDKBfXNGASluQWGoL43ktbjTSrmaKL6E/view?usp=sharing' },
+      { id: 'app-cnc', title: 'CNC: From CAM to Cut', url: 'https://drive.google.com/file/d/11623cAvOXTyLq0Sa172L_7QMxXB2POVT/view?usp=sharing' },
+    ],
+  },
   {
     name: 'Getting Started with Code',
     lessons: [

@@ -7,7 +7,13 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { membersTable } from '../../core/members'
+import { TOUR_VIDEO } from '../../core/pages/Home'
 import type { Role } from '../../core/roles'
+import { ATTENDANCE_VIDEO } from '../attendance/AttendancePage'
+import { BOM_VIDEO } from '../bom/BomPage'
+import { CNC_VIDEO } from '../cnc/CncPage'
+import { INVENTORY_VIDEO } from '../inventory/InventoryPage'
+import { STUDENT_VIDEO } from '../purchasing/PurchasingPage'
 import {
   COURSES,
   SKILLS,
@@ -57,13 +63,29 @@ beforeEach(() => {
 afterEach(() => setDemoRole('student'))
 
 describe('COURSES', () => {
-  it('gives every lesson a title and an address on the team wiki', () => {
+  it('gives every lesson a title and an address on the team wiki, or a video for using the app', () => {
     expect(lessons.length).toBeGreaterThan(0)
-    for (const lesson of lessons) {
-      expect(lesson.title.trim()).not.toBe('')
-      expect(lesson.url.startsWith(WIKI)).toBe(true)
+    for (const course of COURSES) {
+      const start = course.name === 'Using the App' ? 'https://drive.google.com/file/d/' : WIKI
+      for (const lesson of course.lessons) {
+        expect(lesson.title.trim()).not.toBe('')
+        expect(lesson.url.startsWith(start), lesson.id).toBe(true)
+      }
     }
     expect(WIKI).toBe('https://wiki.team4096.org/')
+  })
+
+  it("opens the same how-to videos as the app's own pages", () => {
+    // If this fails, a page's video has a new address: copy it into COURSES.
+    const videos: [string, string][] = [
+      ['app-tour', TOUR_VIDEO],
+      ['app-attendance', ATTENDANCE_VIDEO],
+      ['app-inventory', INVENTORY_VIDEO],
+      ['app-purchasing', STUDENT_VIDEO],
+      ['app-bom', BOM_VIDEO],
+      ['app-cnc', CNC_VIDEO],
+    ]
+    for (const [id, url] of videos) expect(lessons.find((lesson) => lesson.id === id)?.url, id).toBe(url)
   })
 
   it('has no empty courses, and no lesson listed twice', () => {

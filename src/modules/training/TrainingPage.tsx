@@ -11,7 +11,8 @@ const BIG_BUTTON = { minHeight: 52, fontSize: 16, flex: '1 1 10rem' }
 
 // The page reads which lessons are done with a hook (useDoneLessons) and
 // changes them with functions from data.ts (markDone, markNotDone). The
-// lessons themselves are on the wiki: this page only links to them.
+// lessons themselves are on the wiki, or are how-to videos: this page only
+// links to them.
 //
 // Your hands-on skills, where you ask for a sign-off, are in Skills.tsx.
 // Mentors sign people off and see everyone's progress on their own page, in
@@ -23,7 +24,7 @@ export default function TrainingPage() {
   return (
     <>
       <PageHead title="Training">
-        The lessons are on the wiki. Open one, work through it, then come back and press Mark done.
+        Start with the videos on using the app. The other lessons are on the wiki. Open one, work through it, then come back and press Mark done.
       </PageHead>
       <Panel title="Your progress">
         <div className="panel-body">
