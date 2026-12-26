@@ -1,0 +1,23 @@
+/* Label sheets (LabelSheets.tsx), measured to fit Avery 5163: letter paper,
+   ten 4 x 2 inch labels, two across. The sheets show only on paper, and
+   nothing else does while they're open. They're always black on white, in
+   dark mode too: scanners need it that way round. */
+.label-sheets { display: none; }
+
+@media print {
+  /* The Size setting (size.ts) zooms the page, which would print the labels too small for the sheet. */
+  html:has(> body > .label-sheets) { zoom: 1 !important; }
+  body:has(> .label-sheets) { margin: 0; background: white; }
+  body:has(> .label-sheets) > :not(.label-sheets) { display: none; }
+  .label-sheets { display: block; color: black; }
+  .label-sheet { box-sizing: border-box; width: 8.5in; height: 10.99in; padding: 0.5in 0.156in 0; display: grid; grid-template-columns: 4in 4in; grid-template-rows: repeat(5, 2in); column-gap: 0.188in; overflow: hidden; }
+  .label-sheet:not(:last-child) { break-after: page; }
+  /* The space round the edge is for printers that are a little off. */
+  .label { box-sizing: border-box; display: flex; align-items: center; gap: 0.1in; padding: 0.125in; overflow: hidden; }
+  .label svg { flex: none; width: 1.75in; height: 1.75in; }
+  .label > div { min-width: 0; }
+  .label strong { display: block; font-size: 36pt; line-height: 1.05; overflow-wrap: anywhere; }
+  .label strong.medium { font-size: 24pt; }
+  .label strong.long { font-size: 15pt; }
+  .label span { display: block; margin-top: 4pt; font-size: 9pt; }
+}
