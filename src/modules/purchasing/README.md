@@ -28,12 +28,13 @@ This list is typed in by hand. It's **separate from the BOM**, which comes from 
 - **Notifications** (#93): when a request is ordered (Order Placed) or arrives (Received), whoever asked for it gets a notification in the bell, which opens the item, and on each device where they turned on phone notifications. Nobody gets one for their own change. People can switch these off with **My requests** under "What to notify me about" on the Notifications page (#155); it's listed in `index.ts`. The database adds them (`supabase/migrations/..._purchase_notifications.sql`, and `..._notification_settings.sql` for the switch, tested in `supabase/tests/purchase-notifications.test.ts`), so demo mode doesn't show them. Phone delivery uses the saved notification row, so people who switched off **My requests** get no phone push either.
 - **Receipts** (#79): once an item is ordered (#168), mentors and purchasers can open it to add a PDF or photo of its receipt, or several. **Add receipt** appears as soon as they pick Order Placed or a later status in the form, along with the other order fields. Existing receipts stay visible if the status goes back to asking; they can still be opened and deleted. On a phone, **Add receipt** offers the camera as well as files. Up to 10 MB each. See [Receipts](#receipts).
 - The home page tile shows "3 to order now (1 high priority)".
+- **Needs attention** on the home page (`purchasingNotices()`) has a line for High Priority items waiting to be ordered, and one for orders past their estimated arrival. Everyone sees them.
 
 The statuses, vendors and types are lists at the top of `data.ts`, so they're easy to change. Vendors and types can change freely. A new status also needs a migration, because the database checks them.
 
 | File | What it does |
 |:--|:--|
-| `index.ts` | Tells the app about the module: it's in the Build menu, with the home page tile's status and its one kind of notification (My requests). |
+| `index.ts` | Tells the app about the module: it's in the Build menu, with the home page tile's status, its Needs attention lines and its one kind of notification (My requests). |
 | `data.ts` | The lists, the `purchase_items` table and its example rows, the views, the checks, adding, changing and deleting items, and receipts. |
 | `data.test.ts` | Tests for `data.ts`. |
 | `PurchasingPage.tsx` | The view switch and search, the items under each heading, and item forms. Its address can open a request from a BOM part (`#/purchasing/from-bom/<part id>`) or an Inventory part (`#/purchasing/from-inventory/<part id>`), or an item (`#/purchasing/item/<item id>`). |
@@ -77,7 +78,6 @@ Receipts can show card digits, addresses and names, so:
 3. **Import from Slack:** a mentors-only import of the BOM List's JSON export. Don't commit the real export.
 4. **Receipts from the Slack list:** the export only has Slack file ids, so old receipts can't come across automatically. Decide whether to download them by hand or leave them in Slack (#79). The Slack list's other files aren't built yet.
 5. **The BOM:** asking for the parts #17 finds short, taking away what's already on the shelf. (The Purchase button and status are done.)
-6. **The home page:** "Needs attention" for High Priority items and items past their estimated arrival.
 
 ## Rules
 

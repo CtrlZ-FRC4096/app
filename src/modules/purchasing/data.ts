@@ -706,6 +706,24 @@ export function usePurchasingSummary(): Notice {
   return { tone: high ? 'warn' : now ? 'info' : 'plain', text: summaryText(items) }
 }
 
+/**
+ * "Needs attention" on the home page: one line for High Priority items
+ * waiting to be ordered, and one for orders past their estimated arrival.
+ * One item is named; more are counted.
+ */
+export function purchasingNotices(items: PurchaseItem[], on: string = today()): Notice[] {
+  const high = items.filter((i) => i.status === 'order_high')
+  const late = items.filter((i) => isLate(i, on))
+  const notices: Notice[] = []
+  if (high.length > 0) notices.push({ tone: 'warn', text: high.length === 1 ? `High priority to order: ${high[0].name}` : `${high.length} high priority items to order` })
+  if (late.length > 0) notices.push({ tone: 'warn', text: late.length === 1 ? `Late order: ${late[0].name}` : `${late.length} orders are late` })
+  return notices
+}
+
+export function usePurchasingAttention(): Notice[] {
+  return purchasingNotices(useItems())
+}
+
 // ---------------------------------------------------------------------------
 // Adding, changing and deleting items.
 
