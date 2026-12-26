@@ -5,10 +5,14 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
+import { parseRoute } from '../../core/router'
+import { makeQr } from '../scouting/qr'
 import {
   CORRECTED,
   MAX_STOCK_NOTE_LENGTH,
   addItem,
+  binLink,
+  binsOf,
   changeItem,
   changeStock,
   changesTable,
@@ -18,6 +22,7 @@ import {
   checkStockChange,
   removeItem,
   isLow,
+  itemsInBin,
   lastUpdatedText,
   searchItems,
   itemsTable,
@@ -131,6 +136,27 @@ const newItem = (changes: Partial<NewItem> = {}): NewItem => ({
   quantity: 4,
   low_stock_level: 2,
   ...changes,
+})
+
+describe('bins', () => {
+  it('are the locations on the parts, ignoring capitals and extra spaces, with E2 before E10', () => {
+    const [part] = itemsTable.rows()
+    const at = (location: string) => ({ ...part, location })
+    const items = ['Bin E10', 'Bin E2', 'bin  e2 ', 'Shelf 1'].map(at)
+    expect(binsOf(items).map((bin) => [bin.name, bin.count])).toEqual([['Bin E2', 2], ['Bin E10', 1], ['Shelf 1', 1]])
+    expect(itemsInBin(items, ' BIN E2')).toEqual([items[1], items[2]])
+    // Not "Bin E1", which only starts the same.
+    expect(itemsInBin(items, 'Bin E1')).toEqual([])
+  })
+
+  it('have a QR link to the team site that opens the same bin, whatever is in its name', () => {
+    for (const name of ['Bin E2', 'Rack 1/2 #3', 'Bolts & nuts, 50%', 'x'.repeat(60)]) {
+      const link = new URL(binLink(name))
+      expect(link.origin).toBe('https://app.team4096.org')
+      expect(parseRoute(link.hash)).toEqual({ id: 'inventory', rest: ['bin', name] })
+      expect(makeQr(link.href), name).not.toBeNull()
+    }
+  })
 })
 
 describe('lastUpdatedText', () => {

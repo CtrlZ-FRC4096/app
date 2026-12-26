@@ -16,6 +16,7 @@ import { createTable, fail, newestFirst, type Result, type Row } from '../../cor
 import { DEMO_PEOPLE } from '../../core/demo'
 import { plural, shortDate } from '../../core/format'
 import type { Notice } from '../../core/registry'
+import { href } from '../../core/router'
 import { currentUser, isMentor } from '../../core/session'
 
 /** One row of the inventory_items table. The fields match its columns. */
@@ -137,6 +138,53 @@ export function searchItems(items: Item[], search: string): Item[] {
     const text = [item.name, item.vendor, item.vendor_part_number, item.location].join(' ').toLowerCase()
     return words.every((word) => text.includes(word))
   })
+}
+
+// ---------------------------------------------------------------------------
+// Bins. A bin isn't a row of its own: it's the location written on each part,
+// so a bin is every part with the same location.
+
+/** How bins are compared: without capitals or extra spaces, so "bin  e2" and "Bin E2" are one bin. */
+export function binKey(location: string): string {
+  return location.trim().toLowerCase().replace(/\s+/g, ' ')
+}
+
+export interface Bin {
+  key: string
+  /** The location as it's written on its first part. */
+  name: string
+  /** How many different parts are in it. */
+  count: number
+}
+
+/** Every bin with a part in it, in order, with Bin E2 before Bin E10. */
+export function binsOf(items: Item[]): Bin[] {
+  const bins = new Map<string, Bin>()
+  for (const item of items) {
+    const key = binKey(item.location)
+    const bin = bins.get(key)
+    if (bin) bin.count += 1
+    else bins.set(key, { key, name: item.location.trim(), count: 1 })
+  }
+  return [...bins.values()].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }))
+}
+
+export function useBins(): Bin[] {
+  return binsOf(useItems())
+}
+
+/** The parts in one bin. */
+export function itemsInBin(items: Item[], location: string): Item[] {
+  return items.filter((item) => binKey(item.location) === binKey(location))
+}
+
+/**
+ * The full web address in a bin's QR code. It's always the team site, not
+ * wherever the labels are printed from: labels stay on the bins for years,
+ * and one made on someone's own computer would open nothing.
+ */
+export function binLink(location: string): string {
+  return `https://app.team4096.org/${href('inventory', 'bin', location.trim())}`
 }
 
 /** The home page tile's status. */
