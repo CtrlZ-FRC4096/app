@@ -120,6 +120,21 @@ describe('push notification webhook', () => {
     expect(purchasePush({ ...task, created_at: '2026-11-17T11:00:00Z' }, now)).toBeNull()
   })
 
+  it('pushes an item to order (Purchasing) for a few days', () => {
+    const now = Date.parse('2026-11-21T12:00:00Z')
+    const item: PurchaseNotification = {
+      id: ID,
+      member_id: '00000000-0000-4000-8000-000000000002',
+      title: 'To order: Belt',
+      body: '2 from Amazon · Riley Park',
+      url: './#/purchasing/item/00000000-0000-4000-8000-000000000003',
+      topic: 'purchasing.to_order',
+      created_at: '2026-11-21T11:00:00Z',
+      pushed_at: null,
+    }
+    expect(purchasePush(item, now)).toMatchObject({ message: { title: 'To order: Belt', url: item.url }, ttl: (3 * 24 - 1) * 60 * 60 })
+  })
+
   it('pushes a Monday off request (Attendance) for a few days', () => {
     const now = Date.parse('2026-11-21T12:00:00Z')
     const request: PurchaseNotification = {

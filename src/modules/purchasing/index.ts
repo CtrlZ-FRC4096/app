@@ -13,5 +13,9 @@ export const purchasing: ModuleDefinition = {
   // Sent by supabase/migrations/..._notification_settings.sql.
   notifications: [
     { key: 'purchasing.request_updates', name: 'My requests', description: 'When something you asked for is ordered or arrives.', on: true },
+    // Both must match notify_purchasers() in ..._purchaser_notifications.sql:
+    // on for purchasers, off for mentors and admins until they switch it on.
+    { key: 'purchasing.to_order', name: 'Items to order', description: "If you're a purchaser: when someone adds something to order, or raises its priority.", on: true, roles: ['student', 'leader'] },
+    { key: 'purchasing.to_order_mentors', name: 'Items to order', description: 'When someone adds something to order, or raises its priority.', on: false, roles: ['mentor', 'admin'] },
   ],
 }
