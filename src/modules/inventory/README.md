@@ -12,6 +12,8 @@ Parts, where they live, and how many are left, with a record of who took or adde
 
 **Search** (#224): a **Search** box at the top of the list, next to **Low stock only**, narrows it as you type to the parts whose name, vendor, part number or location contain every word typed, ignoring capitals, so "bin e2 bolt" finds the bolts in Bin E2. It works with **Low stock only**: search "bearing" with it ticked to see the bearings running low. When nothing matches, the page says so, with a **Clear the search** button. The matching is `searchItems()` in `data.ts`, which works like Purchasing's.
 
+**Bin labels:** the **Bin labels** button prints a label for each bin, with its name and a QR code. Scanning it with a phone's camera opens `#/inventory/bin/Bin%20E2`, which shows only the parts in that bin, with **Take / add** and the rest. (People sign in the first time, then land on the bin.) Tapping a part's location in the list opens the same page. A bin isn't saved anywhere of its own: it's every part with the same location, ignoring capitals and extra spaces (`binsOf()`, `itemsInBin()`), so a renamed bin needs a new label, and a bin with nothing in it has none to print. The codes always open the team site (`binLink()`), wherever they're printed from. They're made by Scouting's `qr.ts`, so there's no package to add.
+
 **Last updated:** under each part's details, the list says who changed it last and when, like "Updated Nov 14 at 3:40 PM by Alex Rivera" (`lastUpdatedText()` in `data.ts`). Taking or adding stock, a mentor's **Edit**, and **Add to Inventory** from Purchasing all count; adding a part starts it. The `updated_at` and `updated_by` columns are filled in by a trigger in `supabase/migrations/20261201120000_inventory_items_last_updated.sql`, whatever the app sends, so nobody can put someone else's name on a change. Parts that existed before it start from their newest stock history line, or from when they were added. Tested in `supabase/tests/inventory-changes.test.ts`.
 
 **On a phone,** the list has three columns: each part's location, vendor, part number and product link sit under its name, and the buttons wrap onto a second line, so nothing scrolls sideways.
@@ -24,7 +26,7 @@ Parts, where they live, and how many are left, with a record of who took or adde
 - Take and add stock, recording who did it and when
 - A low-stock flag, and a filter to show only low parts
 - ~~Search by name, bin or vendor~~ (done, #224)
-- A QR label for each bin that opens that part in the app
+- ~~A QR label for each bin that opens it in the app~~ (done)
 - Copy the list as CSV, so the data can always leave the app
 
 ## Rules

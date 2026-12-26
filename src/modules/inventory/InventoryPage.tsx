@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { plural, shortDate } from '../../core/format'
 import { useMemberNames } from '../../core/members'
-import { href } from '../../core/router'
+import { href, useRoute } from '../../core/router'
 import { isMentor, useSession } from '../../core/session'
 import { toast } from '../../core/toast'
-import { PageHead, Panel, Pill, Stepper } from '../../core/ui'
+import { InView, PageHead, Panel, Pill, Stepper } from '../../core/ui'
+import { BinLabels } from './BinLabels'
 import {
   MAX_STOCK_NOTE_LENGTH,
   addItem,
   changeItem,
   changeStock,
   isLow,
+  itemsInBin,
   lastUpdatedText,
   removeItem,
   searchItems,
@@ -26,8 +28,15 @@ export const INVENTORY_VIDEO = 'https://drive.google.com/file/d/12Q9uGqVujUJG_bs
 // The page reads parts with a hook (useItems) and changes them with
 // functions from data.ts. It never saves anything itself.
 export default function InventoryPage() {
-  const items = useItems()
+  const allItems = useItems()
   const lowItems = useLowItems()
+  // A bin's QR label opens #/inventory/bin/Bin%20E2, which shows only the parts in that bin.
+  const { rest } = useRoute()
+  const linkedBin = rest[0] === 'bin' && rest[1]?.trim() ? rest[1].trim() : null
+  const items = linkedBin === null ? allItems : itemsInBin(allItems, linkedBin)
+  // Written the way it is on its parts, whatever the link says.
+  const bin = linkedBin === null ? null : (items[0]?.location ?? linkedBin)
+  const [labels, setLabels] = useState(false)
   const { role } = useSession()
   const mentor = isMentor(role)
   const nameOf = useMemberNames()
@@ -37,7 +46,7 @@ export default function InventoryPage() {
   const [lowOnly, setLowOnly] = useState(false)
   const [search, setSearch] = useState('')
   // Low stock only and the search work together: first the low parts (or all of them), then the ones that match.
-  const shown = searchItems(lowOnly ? lowItems : items, search)
+  const shown = searchItems(lowOnly ? items.filter((item) => lowItems.includes(item)) : items, search)
   const editing = items.find((item) => item.id === editingId)
   const stocking = items.find((item) => item.id === stockId)
 
@@ -53,18 +62,26 @@ export default function InventoryPage() {
 
   return (
     <>
+      {bin !== null ? (
+        <PageHead title={bin}>
+          What's in this bin.{' '}
+          <a href={href('inventory')} style={{ display: 'inline-block', padding: '10px 0' }}>See all parts</a>
+        </PageHead>
+      ) : (
       <PageHead title="Parts">
         Parts, where they live, and how many are left.{' '}
         <a href={INVENTORY_VIDEO} target="_blank" rel="noopener" style={{ display: 'inline-block', padding: '10px 0' }}>
           Watch the how-to video ↗
         </a>
       </PageHead>
+      )}
+      {labels && <InView><BinLabels onDone={() => setLabels(false)} /></InView>}
       {/* Anyone on the team can add parts, and take or add stock. Changing and deleting parts is for mentors. */}
-      {adding && <AddItemForm onDone={() => setAdding(false)} />}
+      {adding && <AddItemForm key={bin ?? ''} startIn={bin ?? ''} onDone={() => setAdding(false)} />}
       {stocking && <StockForm key={stocking.id} item={stocking} onDone={() => setStockId(null)} />}
       {editing && mentor && <EditItemForm key={editing.id} item={editing} onDone={() => setEditingId(null)} />}
       <Panel
-        title="All parts"
+        title={bin === null ? 'All parts' : 'In this bin'}
         aside={<span className="note">{plural(shown.length, 'part', 'parts')}</span>}
       >
         <div className="panel-body">
@@ -84,10 +101,15 @@ export default function InventoryPage() {
             </label>
             <label className="check"><input type="checkbox" checked={lowOnly} onChange={(e) => setLowOnly(e.target.checked)} /> Low stock only</label>
             {!adding && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add a part</button>}
+            {bin === null && !labels && <button type="button" className="btn" onClick={() => setLabels(true)}>Bin labels</button>}
           </div>
         </div>
         {items.length === 0 ? (
-          <p className="panel-body muted">No parts yet. Add the first one with the Add a part button.</p>
+          <p className="panel-body muted">
+            {bin === null
+              ? 'No parts yet. Add the first one with the Add a part button.'
+              : `Nothing is listed in ${bin}. If there are parts in it, add them with the Add a part button. If the bin was renamed, print it a new label.`}
+          </p>
         ) : shown.length === 0 && search.trim() ? (
           <div className="panel-body">
             <p className="muted" style={{ margin: 0 }}>
@@ -116,7 +138,7 @@ export default function InventoryPage() {
                     <td>
                       {item.name} {isLow(item) && <Pill tone="warn">Low</Pill>}
                       <br />
-                      <span className="note">{item.location} · {item.vendor} · {item.vendor_part_number}</span>
+                      <span className="note">{bin === null && <><a href={href('inventory', 'bin', item.location)}>{item.location}</a> · </>}{item.vendor} · {item.vendor_part_number}</span>
                       {/* The database only accepts https:// links here, so it's safe to open. */}
                       {item.link && (
                         <>
@@ -150,12 +172,12 @@ export default function InventoryPage() {
   )
 }
 
-/** The form for adding a part. */
-function AddItemForm(props: { onDone: () => void }) {
+/** The form for adding a part. `startIn` is the bin to start with, or ''. */
+function AddItemForm(props: { startIn: string; onDone: () => void }) {
   const [name, setName] = useState('')
   const [vendor, setVendor] = useState('')
   const [vendorPartNumber, setVendorPartNumber] = useState('')
-  const [location, setLocation] = useState('')
+  const [location, setLocation] = useState(props.startIn)
   const [link, setLink] = useState('')
   const [quantity, setQuantity] = useState(1)
   const [lowStockLevel, setLowStockLevel] = useState(0)
