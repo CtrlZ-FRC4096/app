@@ -83,6 +83,7 @@ import {
   sizeText,
   statusOf,
   summaryText,
+  purchasingNotices,
   today,
   type NewItem,
   type PurchaseItem,
@@ -258,6 +259,22 @@ describe('summaryText', () => {
     const items = itemsTable.rows().filter((i) => i.status !== 'order' && i.status !== 'order_high')
     expect(summaryText(items)).toBe('Nothing to order now · 4 in progress')
     expect(summaryText([])).toBe('Nothing to order now')
+  })
+})
+
+describe('purchasingNotices', () => {
+  it('names the one item that is high priority or late, counts them when there are more, and says nothing when there are none', () => {
+    const high = find('Brushless motor')
+    // Due 2026-11-01.
+    const late = find('Hex bearing, 1/2 in')
+    const cases: [PurchaseItem[], string, string[]][] = [
+      [[high, late], '2026-11-02', ['High priority to order: Brushless motor', 'Late order: Hex bearing, 1/2 in']],
+      [[high, high, late, late], '2026-11-02', ['2 high priority items to order', '2 orders are late']],
+      // The day it's due isn't late yet.
+      [[late], '2026-11-01', []],
+      [[find('Compliant wheel, 2 in'), find('Motor controller')], '2026-11-02', []],
+    ]
+    for (const [items, day, texts] of cases) expect(purchasingNotices(items, day).map((n) => n.text)).toEqual(texts)
   })
 })
 
