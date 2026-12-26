@@ -23,8 +23,12 @@ always grabs a good one. Made to be used on a phone in the pit.
   CBA), the matches it was used in, and its recent history.
 - **Tired batteries.** A battery whose latest internal resistance reading is
   above `TIRED_RESISTANCE_OHMS` (top of `data.ts`) is marked Tired.
-- **Labels.** The **Labels** button shows a big number for each battery, to
-  print and stick on. **Find a battery** finds one by its number.
+- **Labels.** The **Labels** button prints a label for each battery that
+  isn't retired, with a big number and a QR code. Scanning it opens
+  `#/batteries/<the battery's id>`, which shows only that battery, with its
+  button and details. The code uses the id, so it still works after a
+  rename, and always opens the team site (`batteryLink()`). Scouting's
+  `qr.ts` makes the codes. **Find a battery** finds one by its number.
 - **Mentors** see **Add a battery**, and **Edit** on each battery to rename
   it, change its notes, retire it (or bring it back), or delete it. Retired
   batteries are listed at the bottom, for mentors only.
@@ -62,9 +66,6 @@ and `batteries-log.test.ts`.
 - **No Wi-Fi in the pit.** The tables need a connection; a phone hotspot is
   the simplest answer. If that isn't good enough, a later step could save
   changes on the phone first, like Scouting entries.
-- **QR codes on the labels.** Making a QR code needs an npm package, which
-  is a mentor's decision. Inventory's bin labels need the same, so decide
-  once for both.
 - **Robot status:** should its pit checklist show which battery is in the
   robot?
 - **Our team number** is `OUR_TEAM` in `data.ts`, used to find our next

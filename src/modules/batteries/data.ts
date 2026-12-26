@@ -11,6 +11,7 @@
 import { DEMO_PEOPLE } from '../../core/demo'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
+import { href } from '../../core/router'
 import { currentUser, isMentor } from '../../core/session'
 import { createTable, fail, newestFirst, type Result, type Row } from '../../core/table'
 import { getSchedule, type TbaMatch } from '../scouting/data'
@@ -361,7 +362,16 @@ export async function suggestMatch(): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------
-// Labels: find a battery by the number written on it.
+// Labels: find a battery by its QR code, or by the number written on it.
+
+/**
+ * The full web address in a battery's QR code. It uses the battery's id, so
+ * the code still works after a rename. It's always the team site, not
+ * wherever the label is printed from, since labels stay on for years.
+ */
+export function batteryLink(id: string): string {
+  return `https://app.team4096.org/${href('batteries', id)}`
+}
 
 /** The batteries whose number contains `query`, ignoring case and spaces. */
 export function findBatteries(batteries: Battery[], query: string): Battery[] {

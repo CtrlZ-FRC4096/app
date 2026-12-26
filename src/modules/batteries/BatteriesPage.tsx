@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { href, useRoute } from '../../core/router'
 import { isMentor, useSession } from '../../core/session'
 import { toast } from '../../core/toast'
 import { Callout, PageHead, Panel, Pill } from '../../core/ui'
@@ -25,6 +26,40 @@ function useNow(): Date {
 // The page reads batteries with a hook (useBatteries) and changes them with
 // functions from data.ts. It never saves anything itself.
 export default function BatteriesPage() {
+  // A battery's QR label opens #/batteries/<its id>, which shows only that battery.
+  const linkedId = useRoute().rest[0]
+  return linkedId ? <OneBattery key={linkedId} id={linkedId} /> : <AllBatteries />
+}
+
+/** The page a battery's QR label opens: only that battery, with its details showing. */
+export function OneBattery(props: { id: string }) {
+  const battery = useBatteries().find((b) => b.id === props.id)
+  const log = useLog()
+  const now = useNow()
+  const { role } = useSession()
+  const mentor = isMentor(role)
+  const [editing, setEditing] = useState(false)
+
+  return (
+    <>
+      <PageHead title={battery ? `Battery ${battery.name}` : 'Battery not found'}>
+        {!battery && 'It may have been deleted. '}
+        {battery?.retired && "This battery is retired: don't use it. "}
+        <a href={href('batteries')} style={{ display: 'inline-block', padding: '10px 0' }}>See all batteries</a>
+      </PageHead>
+      {battery && mentor && editing && <EditBatteryForm battery={battery} onDone={() => setEditing(false)} />}
+      {battery && !battery.retired && (
+        <Panel>
+          <div className="row-list">
+            <BatteryRow battery={battery} log={log} now={now} startOpen onEdit={mentor ? () => setEditing(true) : undefined} />
+          </div>
+        </Panel>
+      )}
+    </>
+  )
+}
+
+function AllBatteries() {
   const batteries = useBatteries()
   const log = useLog()
   const now = useNow()
@@ -38,7 +73,6 @@ export default function BatteriesPage() {
   const retired = batteries.filter((b) => b.retired)
   const next = nextUp(batteries, log)
   const found = findBatteries(batteries, query)
-
   return (
     <>
       <PageHead title="Batteries">
@@ -98,11 +132,11 @@ export default function BatteriesPage() {
   )
 }
 
-function BatteryRow(props: { battery: Battery; log: LogEntry[]; now: Date; onEdit?: () => void }) {
+function BatteryRow(props: { battery: Battery; log: LogEntry[]; now: Date; startOpen?: boolean; onEdit?: () => void }) {
   const { battery } = props
   const next = nextStatus(battery.status)
   const [saving, setSaving] = useState(false)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(props.startOpen ?? false)
   // Going In the robot asks which match first: null while it isn't asking.
   const [match, setMatch] = useState<string | null>(null)
 
