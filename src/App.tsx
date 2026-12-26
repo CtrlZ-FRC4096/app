@@ -13,6 +13,7 @@ import { loadPage } from './core/updates'
 import { Home } from './core/pages/Home'
 import { Message } from './core/pages/Message'
 import { Notifications } from './core/pages/Notifications'
+import { Scan } from './core/pages/Scan'
 import { badgeText, bellLabel, useUnreadCount } from './core/notifications'
 import { Checking, NoAccess, SignIn } from './core/pages/SignIn'
 
@@ -239,6 +240,7 @@ function Shell({ user }: { user: User }) {
               </Menu>
             ))}
           </nav>
+          <ScanLink current={id === 'scan'} />
           {/* Notifications come from the team database: with no connection, the bell just isn't shown. */}
           <QuietBoundary><Bell current={id === 'notifications'} /></QuietBoundary>
           <Menu
@@ -342,6 +344,17 @@ function Menu(props: {
   )
 }
 
+/** Opens the camera to scan a label's QR code. styles.css shows it on phones and tablets only. */
+function ScanLink(props: { current: boolean }) {
+  return (
+    <a className="nav-link scan-link" href="#/scan" aria-label="Scan a label" aria-current={props.current ? 'page' : undefined}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10" />
+      </svg>
+    </a>
+  )
+}
+
 /** The bell at the top right: opens Notifications, with how many are new. See src/core/notifications.ts. */
 function Bell(props: { current: boolean }) {
   const count = useUnreadCount()
@@ -386,6 +399,7 @@ function Page({ id }: { id: string }) {
   const { role } = useSession()
   if (id === '') return <Home />
   if (id === 'notifications') return <Notifications />
+  if (id === 'scan') return <Scan />
   const module = modules.find((m) => m.id === id)
   if (!module) return <Message title="Page not found">There's no module called "{id}". It may have been renamed.</Message>
   if (!canOpen(role, module.roles)) return <Message title="Not available">Your role can't open {module.name}. Ask a mentor if you need it.</Message>
