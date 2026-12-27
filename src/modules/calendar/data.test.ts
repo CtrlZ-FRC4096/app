@@ -29,6 +29,7 @@ import {
   formFromEvent,
   hasEnded,
   loadEvents,
+  moveDay,
   mergeEvents,
   pastByDay,
   monthGrid,
@@ -532,6 +533,16 @@ describe('the event form', () => {
     expect(eventFromForm(form({ signUps: 'In the app', links: links(['', '']) }))).toMatchObject({ value: { description: '', signUps: true } })
   })
 
+  it('keeps the end day of an event that goes past midnight or lasts a few days', () => {
+    const trip = { start: '2027-03-05T23:00:00.000Z', end: '2027-03-08T02:00:00.000Z', allDay: false }
+    const filled = formFromEvent(event('e1', { ...trip, fromApp: true }))
+    expect(filled).toMatchObject({ day: '2027-03-05', lastDay: '2027-03-07' })
+    expect(eventFromForm(filled)).toMatchObject({ ok: true, value: trip })
+    expect(eventFromForm(form({ lastDay: '2026-11-04', endClock: '00:00' }))).toMatchObject({ ok: true, value: { end: '2026-11-04T06:00:00.000Z' } })
+    // Moving the start moves the end day with it.
+    expect(moveDay(filled, '2027-04-02')).toEqual({ day: '2027-04-02', lastDay: '2027-04-04' })
+  })
+
   it('says what to fix', () => {
     expect(eventFromForm(form({ title: ' ' }))).toEqual({ ok: false, error: 'Give the event a title.' })
     expect(eventFromForm(form({ day: '' }))).toEqual({ ok: false, error: 'Pick the day.' })
@@ -616,7 +627,7 @@ describe('adding, changing and removing events', () => {
     await addJob(outreach, { name: 'Concessions (AM)', shift: '8 AM – 12:30 PM', spots: '2' })
     await addJob(outreach, { name: 'Moving tables', shift: '', spots: '' })
     await signUp(outreach, DEMO_PEOPLE.morgan, jobsTable.rows()[0].id)
-    const nextYear = { ...duplicateForm(outreach), day: '2099-12-04' }
+    const nextYear = { ...duplicateForm(outreach), day: '2099-12-04', lastDay: '2099-12-04' }
     expect(await addEventWithRoles(nextYear)).toMatchObject({ ok: true })
     const [copy] = calendarNow().events
     expect(copy).toMatchObject({ title: 'Outreach', signUps: true, fromApp: true })
@@ -633,19 +644,19 @@ describe('adding, changing and removing events', () => {
   it('adds an event with the roles filled in, in order, skipping empty rows', async () => {
     setDemoRole('leader')
     const role = (name: string, spots = '', shift = '') => ({ name, shift, spots })
-    const form: EventForm = { ...blankEventForm(), title: 'FLL', day: '2099-01-30', signUps: 'In the app', roles: [role('Setup', '2'), role(''), role(' Concessions ', '', '8 AM')] }
+    const form: EventForm = { ...blankEventForm(), title: 'FLL', day: '2099-01-30', lastDay: '2099-01-30', signUps: 'In the app', roles: [role('Setup', '2'), role(''), role(' Concessions ', '', '8 AM')] }
     expect(await addEventWithRoles(form)).toMatchObject({ ok: true })
     expect(jobsTable.rows().map((j) => [j.event_id, j.name, j.shift, j.spots])).toEqual([[calendarNow().events[0].id, 'Setup', '', 2], [calendarNow().events[0].id, 'Concessions', '8 AM', null]])
   })
 
   it('adds nothing when a role has a problem, or the event is over', async () => {
     setDemoRole('leader')
-    const form: EventForm = { ...blankEventForm(), title: 'FLL', day: '2099-01-30', signUps: 'In the app' }
+    const form: EventForm = { ...blankEventForm(), title: 'FLL', day: '2099-01-30', lastDay: '2099-01-30', signUps: 'In the app' }
     const cases: [string, Partial<EventForm>, RegExp][] = [
       ['no name', { roles: [{ name: '', shift: '', spots: '2' }] }, /name/],
       ['bad spots', { roles: [{ name: 'Setup', shift: '', spots: '0' }] }, /whole number/],
       ['the same name twice', { roles: [{ name: 'Setup', shift: '', spots: '' }, { name: 'setup ', shift: '', spots: '' }] }, /already has/],
-      ['a past day', { day: '2020-01-30', roles: [{ name: 'Setup', shift: '', spots: '' }] }, /has passed/],
+      ['a past day', { day: '2020-01-30', lastDay: '2020-01-30', roles: [{ name: 'Setup', shift: '', spots: '' }] }, /has passed/],
     ]
     for (const [label, more, error] of cases) expect(await addEventWithRoles({ ...form, ...more }), label).toMatchObject({ ok: false, error: expect.stringMatching(error) })
     expect(calendarNow().events).toEqual([])

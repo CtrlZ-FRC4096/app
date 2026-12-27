@@ -314,6 +314,8 @@ function StockForm(props: { item: Item; onDone: () => void }) {
 /** Change a part's quantity, location and product link, or delete it. Mentors and admins only. */
 function EditItemForm(props: { item: Item; onDone: () => void }) {
   const { item } = props
+  // Kept from when the form opened: the item's own count changes when someone takes some.
+  const [openedWith] = useState(item.quantity)
   const [quantity, setQuantity] = useState(item.quantity)
   const [location, setLocation] = useState(item.location)
   const [link, setLink] = useState(item.link ?? '')
@@ -329,7 +331,7 @@ function EditItemForm(props: { item: Item; onDone: () => void }) {
   async function save(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
-    const result = await changeItem(item, { quantity, location, link })
+    const result = await changeItem(item, { quantity, openedWith, location, link })
     setSaving(false)
     toast(result.ok ? `Saved ${item.name}.` : result.error)
     if (result.ok) props.onDone()

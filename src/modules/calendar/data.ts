@@ -532,7 +532,7 @@ export interface EventForm {
   allDay: boolean
   /** The day it's on, or an all-day event's first day. Like 2026-11-03. */
   day: string
-  /** An all-day event's last day. */
+  /** The day it ends: an all-day event's last day, or a later day for one that goes past midnight. */
   lastDay: string
   /** When it starts and ends on its day, like 18:00. Not for all-day events. */
   startClock: string
@@ -582,7 +582,7 @@ export function formFromEvent(event: CalendarEvent): EventForm {
     title: event.title,
     allDay: event.allDay,
     day: firstDay,
-    lastDay: event.allDay ? event.end : firstDay,
+    lastDay: event.allDay ? event.end : chicagoDay(new Date(event.end)),
     startClock: event.allDay ? '18:00' : chicagoClock(new Date(event.start)),
     endClock: event.allDay ? '20:00' : chicagoClock(new Date(event.end)),
     location: event.location ?? '',
@@ -622,9 +622,15 @@ function signUpLines(links: SignUpLink[]): Result<string[]> {
   return ok(lines)
 }
 
+/** The form's days when a timed event's start day changes: the end day moves with it, so it stays as long as it was. */
+export function moveDay(form: Pick<EventForm, 'day' | 'lastDay'>, day: string): Pick<EventForm, 'day' | 'lastDay'> {
+  if (!day || !form.day || form.lastDay < form.day) return { day, lastDay: day }
+  return { day, lastDay: addDays(day, Math.round((Date.parse(form.lastDay) - Date.parse(form.day)) / DAY_MS)) }
+}
+
 /** The event to save from the form, or what to fix. Each sign-up link goes in the description, on its own "Sign up:" line. */
 export function eventFromForm(form: EventForm): Result<EventInput> {
-  if (!form.day || (form.allDay && !form.lastDay)) return fail(form.allDay ? 'Pick the first and last days.' : 'Pick the day.')
+  if (!form.day || !form.lastDay) return fail(form.allDay ? 'Pick the first and last days.' : form.day ? 'Pick the day it ends.' : 'Pick the day.')
   if (!form.allDay && (!form.startClock || !form.endClock)) return fail('Pick when it starts and ends.')
   // A "Sign up:" line typed into Details would become a button without the Link boxes' checks,
   // or sit next to the in-app Sign up button, so people would see two kinds.
@@ -641,7 +647,7 @@ export function eventFromForm(form: EventForm): Result<EventInput> {
     title: form.title,
     allDay: form.allDay,
     start: form.allDay ? form.day : chicagoTime(form.day, form.startClock),
-    end: form.allDay ? form.lastDay : chicagoTime(form.day, form.endClock),
+    end: form.allDay ? form.lastDay : chicagoTime(form.lastDay, form.endClock),
     location: form.location,
     description,
     signUps: form.signUps === 'In the app',

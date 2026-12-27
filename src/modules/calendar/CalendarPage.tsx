@@ -36,6 +36,7 @@ import {
   jobsFor,
   linkedEventId,
   loadEvents,
+  moveDay,
   notSignedUp,
   pastByDay,
   removeEvent,
@@ -726,11 +727,16 @@ function EventFormFields(props: {
         <div className="toolbar">
           <label className="field" htmlFor={id('day')}>
             Day
-            <input id={id('day')} className="input" type="date" value={form.day} onChange={(e) => set({ day: e.target.value })} />
+            <input id={id('day')} className="input" type="date" value={form.day} onChange={(e) => set(moveDay(form, e.target.value))} />
           </label>
           <label className="field" htmlFor={id('start')}>
             Starts
             <input id={id('start')} className="input" type="time" value={form.startClock} onChange={(e) => set({ startClock: e.target.value })} />
+          </label>
+          {/* The same day, unless it goes past midnight or lasts a few days. */}
+          <label className="field" htmlFor={id('end-day')}>
+            End day
+            <input id={id('end-day')} className="input" type="date" value={form.lastDay} min={form.day} onChange={(e) => set({ lastDay: e.target.value })} />
           </label>
           <label className="field" htmlFor={id('end')}>
             Ends

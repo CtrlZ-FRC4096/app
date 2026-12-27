@@ -14,7 +14,7 @@ import type { Notice } from '../../core/registry'
 import { href } from '../../core/router'
 import { currentUser, isMentor } from '../../core/session'
 import { createTable, fail, newestFirst, type Result, type Row } from '../../core/table'
-import { getSchedule, type TbaMatch } from '../scouting/data'
+import { getSchedule, isPlayed, type TbaMatch } from '../scouting/data'
 
 /**
  * The statuses, in the order a battery goes through them. The page shows
@@ -351,7 +351,7 @@ export function matchLabel(match: TbaMatch): string {
 
 /** Our next match that hasn't been played, as "Qual 12", or null. */
 export function nextMatch(schedule: TbaMatch[], team = OUR_TEAM): string | null {
-  const ours = schedule.find((m) => m.alliances.red.score < 0 && [...m.alliances.red.team_keys, ...m.alliances.blue.team_keys].includes(`frc${team}`))
+  const ours = schedule.find((m) => !isPlayed(m) && [...m.alliances.red.team_keys, ...m.alliances.blue.team_keys].includes(`frc${team}`))
   return ours ? matchLabel(ours) : null
 }
 

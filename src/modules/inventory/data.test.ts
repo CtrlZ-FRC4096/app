@@ -263,6 +263,14 @@ describe('changing and deleting a part', () => {
     expect(changesTable.rows()[0]).toMatchObject({ item_id: pdh().id, change: 5, note: CORRECTED, created_by: DEMO_PEOPLE.pat })
   })
 
+  it('leaves the count alone when only the bin or link was changed, even if someone took some while the form was open', async () => {
+    const openedWith = pdh().quantity
+    await changeStock(pdh(), -1, '')
+    setDemoRole('mentor')
+    expect((await changeItem(pdh(), { quantity: openedWith, openedWith, location: 'Shelf E3', link: '' })).ok).toBe(true)
+    expect(pdh()).toMatchObject({ quantity: openedWith - 1, location: 'Shelf E3' })
+  })
+
   it("doesn't let a student change or delete a part, says who can, and changes nothing", async () => {
     const before = [itemsTable.rows(), changesTable.rows()]
     const tries: [string, () => Promise<unknown>][] = [

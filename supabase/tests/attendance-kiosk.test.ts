@@ -83,11 +83,13 @@ describe('the kiosk', () => {
     expect((await list(PIN)).ok).toBe(true)
   })
 
-  it('starts the count again after the right PIN', async () => {
-    for (let i = 0; i < 4; i++) await list('111111')
-    await list(PIN)
+  it('keeps counting wrong PINs when the kiosk refreshes with the right one, until 15 minutes after the last', async () => {
     for (let i = 0; i < 4; i++) await list('111111')
     expect((await list(PIN)).ok).toBe(true)
+    await db.sql("update private.attendance_kiosk set last_failed_at = now() - interval '16 minutes' where id")
+    for (let i = 0; i < 4; i++) expect(await list('111111')).toMatchObject({ error: 'Wrong PIN.' })
+    expect((await list(PIN)).ok).toBe(true)
+    expect(await list('111111')).toMatchObject({ error: expect.stringMatching(/locked for 15 minutes/) })
   })
 
   it("gives someone who isn't signed in nothing but these two", async () => {

@@ -90,6 +90,7 @@ For people without their phone: a computer at the shop open to `#/kiosk`
   tested in `supabase/tests/attendance-kiosk.test.ts`). They're the only
   things in the database someone who isn't signed in can use.
 - The PIN is stored only as a salted hash, in a table the app can't read.
+  Wrong PINs add up until 15 minutes after the last one.
   After 5 wrong PINs the kiosk locks for 15 minutes; setting the PIN again
   unlocks it.
 - In demo mode the PIN is `123456` until a mentor changes it.

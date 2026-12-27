@@ -5,10 +5,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setDemoRole } from '../../core/demo'
 import {
-  addPart, countersTable, numberParts, numbersWrittenText, partsTable, partsWithoutTeamNumber, removePart, systemsTable, writePartNumbersToOnshape,
+  addPart, countersTable, partNumberPrefix, numberParts, numbersWrittenText, partsTable, partsWithoutTeamNumber, removePart, systemsTable, writePartNumbersToOnshape,
   type BomSystem, type NewPart, type Part,
 } from './data'
-import { isTeamNumber, nextPartNumber, readTeamNumber } from './numbering'
+import { isTeamNumber, nextPartNumber, prefixFor, readTeamNumber } from './numbering'
 import { planOnshapeImport } from './onshape'
 
 beforeEach(() => {
@@ -37,6 +37,14 @@ describe('readTeamNumber and isTeamNumber', () => {
       expect(readTeamNumber(text), text).toEqual(expected)
       expect(isTeamNumber(text), text).toBe(expected !== null)
     }
+  })
+})
+
+describe('partNumberPrefix', () => {
+  it("uses the year in the robot's name, so the 2027 robot's parts start 4096-27", () => {
+    for (const [name, prefix] of [['2027 competition robot', '4096-27'], ['2026 offseason robot', '4096-26'], ['Practice bot', '4096-26']]) expect(prefixFor(name), name).toBe(prefix)
+    const swerve = systemsTable.rows().find((s) => s.name === 'Swerve drive')!
+    expect(nextPartNumber(swerve, partsTable.rows(), countersTable.rows(), partNumberPrefix(swerve))).toBe('4096-27-SWV-001')
   })
 })
 

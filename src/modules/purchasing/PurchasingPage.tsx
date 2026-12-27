@@ -218,7 +218,7 @@ export default function PurchasingPage() {
                     item={item}
                     showStatus={!group.status}
                     onOpen={() => setOpenId(item.id)}
-                    onDuplicate={() => setAsking({ start: duplicateItem(item), bomPartId: null, key: `copy-${item.id}-${Date.now()}` })}
+                    onDuplicate={() => setAsking({ start: duplicateItem(item), bomPartId: item.bom_part_id, key: `copy-${item.id}-${Date.now()}` })}
                   />
                 ),
               )}
