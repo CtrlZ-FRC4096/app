@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { plural } from '../../core/format'
-import { LabelPaperNote, LabelSheets } from '../../core/LabelSheets'
+import { LabelPaperNote, LabelSheets, PrintLabelsButton } from '../../core/LabelSheets'
 import { Panel } from '../../core/ui'
 import { binLink, useBins } from './data'
 
@@ -13,6 +13,7 @@ export function BinLabels(props: { onDone: () => void }) {
   // The ones not to print, so a bin added while this is open is included.
   const [skipped, setSkipped] = useState<string[]>([])
   const chosen = bins.filter((bin) => !skipped.includes(bin.key))
+  const labels = chosen.map((bin) => ({ key: bin.key, title: bin.name, note: "Ctrl-Z 4096 · Scan to see what's inside", link: binLink(bin.name) }))
 
   return (
     <Panel title="Bin labels" aside={<span className="note">{plural(chosen.length, 'label', 'labels')} to print</span>}>
@@ -22,7 +23,7 @@ export function BinLabels(props: { onDone: () => void }) {
         </p>
         <LabelPaperNote />
         <div className="toolbar">
-          <button type="button" className="btn btn-primary" disabled={chosen.length === 0} onClick={() => window.print()}>Print</button>
+          <PrintLabelsButton labels={labels} className="btn btn-primary" />
           <button type="button" className="btn" onClick={() => setSkipped(chosen.length > 0 ? bins.map((bin) => bin.key) : [])}>
             {chosen.length > 0 ? 'Untick all' : 'Tick all'}
           </button>
@@ -45,7 +46,7 @@ export function BinLabels(props: { onDone: () => void }) {
           </div>
         )}
       </div>
-      <LabelSheets labels={chosen.map((bin) => ({ key: bin.key, title: bin.name, note: "Ctrl-Z 4096 · Scan to see what's inside", link: binLink(bin.name) }))} />
+      <LabelSheets labels={labels} />
     </Panel>
   )
 }

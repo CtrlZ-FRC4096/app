@@ -1,5 +1,5 @@
 import { plural } from '../../core/format'
-import { LabelPaperNote, LabelSheets } from '../../core/LabelSheets'
+import { LabelPaperNote, LabelSheets, PrintLabelsButton } from '../../core/LabelSheets'
 import { Panel } from '../../core/ui'
 import { batteryLink, type Battery } from './data'
 
@@ -8,6 +8,7 @@ import { batteryLink, type Battery } from './data'
 // Inventory's bin labels work the same way.
 export default function Labels(props: { batteries: Battery[]; onDone: () => void }) {
   const { batteries } = props
+  const labels = batteries.map((battery) => ({ key: battery.id, title: battery.name, note: 'Ctrl-Z 4096 battery', link: batteryLink(battery.id) }))
   return (
     <Panel title="Labels" aside={<span className="note">{plural(batteries.length, 'label', 'labels')} to print</span>}>
       <div className="panel-body">
@@ -16,11 +17,11 @@ export default function Labels(props: { batteries: Battery[]; onDone: () => void
         </p>
         <LabelPaperNote />
         <div className="toolbar">
-          <button type="button" className="btn btn-lg btn-primary" disabled={batteries.length === 0} onClick={() => window.print()}>Print</button>
+          <PrintLabelsButton labels={labels} className="btn btn-lg btn-primary" />
           <button type="button" className="btn btn-lg" onClick={props.onDone}>Close</button>
         </div>
       </div>
-      <LabelSheets labels={batteries.map((battery) => ({ key: battery.id, title: battery.name, note: 'Ctrl-Z 4096 battery', link: batteryLink(battery.id) }))} />
+      <LabelSheets labels={labels} />
     </Panel>
   )
 }

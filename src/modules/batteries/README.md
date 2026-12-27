@@ -29,7 +29,8 @@ always grabs a good one. Made to be used on a phone in the pit.
   button and details. The code uses the id, so it still works after a
   rename, and always opens the team site (`batteryLink()`). Scouting's
   `qr.ts` makes the codes, and `src/core/LabelSheets.tsx` lays them out to fit
-  Avery 5163 label sheets (2" × 4", 10 to a page). **Find a battery** finds one by its number.
+  Avery 5163 label sheets (2" × 4", 10 to a page). On an iPhone or iPad, where the Home Screen app can't print, Print
+  opens the Share menu with a PDF of the same sheets (`src/core/labelPdf.ts`). **Find a battery** finds one by its number.
 - **Mentors** see **Add a battery**, and **Edit** on each battery to rename
   it, change its notes, retire it (or bring it back), or delete it. Retired
   batteries are listed at the bottom, for mentors only.
