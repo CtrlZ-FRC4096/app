@@ -551,7 +551,7 @@ describe('toOrder', () => {
   const cotsPart = (id: string, fields: Partial<Part>) => ({ ...cots, id, name: id, vendor: 'WCP', vendor_part_number: id, quantity: 6, ...fields }) as Part
   const request = (bom_part_id: string, quantity: number, status: PurchaseItem['status']) =>
     ({ ...purchaseTable.rows()[0], bom_part_id, quantity, status }) as PurchaseItem
-  const byPart = (...requests: PurchaseItem[]) => new Map(requests.map((r) => [r.bom_part_id!, r]))
+  const byPart = (...requests: PurchaseItem[]) => requests
   const list = (all: Part[], requests = byPart()) => toOrder(shortages(all, []), requests)
 
   it('lists only what is short, grouped by vendor, vendors and parts in ABC order', () => {
@@ -572,6 +572,8 @@ describe('toOrder', () => {
     expect(list([part], byPart(request('a', 2, 'order')))[0].lines[0]).toMatchObject({ short: 6, in_purchasing: 2, to_order: 4 })
     expect(list([part], byPart(request('a', 6, 'placed')))).toEqual([])
     expect(list([part], byPart(request('a', 10, 'received')))).toEqual([])
+    // Asked for in two goes: both count.
+    expect(list([part], byPart(request('a', 2, 'placed'), request('a', 4, 'order')))).toEqual([])
     // In Shop means Inventory should have it already, so it's counted on the shelf instead.
     for (const status of ['cancelled', 'out_of_stock', 'in_shop'] as const) {
       expect(list([part], byPart(request('a', 6, status)))[0].lines[0]).toMatchObject({ in_purchasing: 0, to_order: 6 })

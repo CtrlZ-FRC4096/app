@@ -187,6 +187,9 @@ describe('which match', () => {
     if (!schedule.ok) throw new Error(schedule.error)
     expect(nextMatch(schedule.value)).toBe('Qual 3')
     expect(nextMatch(schedule.value, 1234)).toBeNull()
+    // The Blue Alliance sometimes sends no score, instead of -1, before a match is played.
+    const blank = schedule.value.map((m) => (m.alliances.red.score < 0 ? { ...m, alliances: { red: { ...m.alliances.red, score: null }, blue: { ...m.alliances.blue, score: null } } } : m))
+    expect(nextMatch(blank as unknown as typeof schedule.value)).toBe('Qual 3')
     expect(await suggestMatch()).toBe('Qual 3')
   })
 })

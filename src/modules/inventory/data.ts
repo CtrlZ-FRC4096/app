@@ -266,6 +266,8 @@ export async function addItem(item: NewItem): Promise<Result<Item>> {
 
 /** What the Edit button changes: how many are on the shelf, where they live, and the product link. */
 export interface ItemChanges {
+  /** The count the form opened with. If `quantity` is still that, the count is left alone: someone may have taken some meanwhile. */
+  openedWith?: number
   quantity: number
   location: string
   link: string
@@ -289,8 +291,9 @@ export async function changeItem(item: Item, changes: ItemChanges): Promise<Resu
   const problem = checkChanges(changes)
   if (problem) return fail(problem)
   const before = latest(item).quantity
-  const updated = await itemsTable.update(item.id, { quantity: changes.quantity, location: changes.location.trim(), link: changes.link.trim() || null, ...touched() })
-  if (!updated.ok || changes.quantity === before) return updated
+  const counted = changes.quantity !== changes.openedWith
+  const updated = await itemsTable.update(item.id, { ...(counted ? { quantity: changes.quantity } : {}), location: changes.location.trim(), link: changes.link.trim() || null, ...touched() })
+  if (!updated.ok || !counted || changes.quantity === before) return updated
   // A new count goes in the history too, so the history always adds up.
   return record(updated.value, changes.quantity - before, CORRECTED)
 }

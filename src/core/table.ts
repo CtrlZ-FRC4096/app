@@ -237,6 +237,7 @@ function liveTable<T extends Row>(
 ): Table<T> {
   let state: LiveState<T> = { status: 'idle' }
   let listening = false
+  let reloading: Promise<void> | null = null
   const listeners = new Set<() => void>()
   // The copy kept on this device for when the database can't be reached (keepOffline).
   const copy = options.keepOffline ? createStore<T[] | null>(`offline:${name}`, options.version ?? 1, () => null, { keepOnReset: true }) : null
@@ -275,6 +276,13 @@ function liveTable<T extends Row>(
     }
   }
 
+  // Get every row again. If it can't, the rows shown stay. Asking twice at once is one request.
+  function reload() {
+    reloading ??= fetchRows().then((rows) => setState({ status: 'ready', rows }), () => {}).finally(() => {
+      reloading = null
+    })
+  }
+
   // Starts loading the first time a page asks for rows. It doesn't tell
   // anyone, because it runs while a page is drawing; the page waits on
   // `ready` instead.
@@ -299,17 +307,22 @@ function liveTable<T extends Row>(
   function listen() {
     if (listening) return
     listening = true
+    let subscribed = false
     client
       .channel(`table:${name}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: name }, (payload: RealtimePostgresChangesPayload<T>) =>
         change((rows) => applyChange(rows, payload)),
       )
-      .subscribe()
+      // Changes made while the connection was down aren't sent again, so a
+      // screen left open (the pit display) reloads each time it reconnects.
+      .subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return
+        if (subscribed && state.status === 'ready') reload()
+        subscribed = true
+      })
     // A table kept on the device may be showing its copy: reload once the connection is back.
     if (copy) {
-      window.addEventListener('online', () => {
-        fetchRows().then((rows) => setState({ status: 'ready', rows }), () => {})
-      })
+      window.addEventListener('online', reload)
     }
     let hiddenAt: number | null = null
     document.addEventListener('visibilitychange', () => {
@@ -317,13 +330,9 @@ function liveTable<T extends Row>(
         hiddenAt ??= Date.now()
         return
       }
-      const reload = reloadOnReturn(hiddenAt, Date.now())
+      const missed = reloadOnReturn(hiddenAt, Date.now())
       hiddenAt = null
-      if (!reload || state.status !== 'ready') return
-      fetchRows().then(
-        (rows) => setState({ status: 'ready', rows }),
-        () => {},
-      )
+      if (missed && state.status === 'ready') reload()
     })
   }
 

@@ -12,6 +12,8 @@ export function scannedPage(text: string): string | null {
   try {
     const url = new URL(text.trim())
     if (!APP_ADDRESSES.includes(url.origin + url.pathname)) return null
+    // A damaged code (a cut-off %E0) isn't one of ours: this throws.
+    decodeURIComponent(url.hash)
     const { id, rest } = parseRoute(url.hash)
     return href(id, ...rest)
   } catch {

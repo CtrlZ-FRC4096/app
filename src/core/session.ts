@@ -230,8 +230,23 @@ export async function signInWithSlack() {
   if (error) signInStore.set({ status: 'signed-out', error: `Couldn't start signing in: ${error.message}` })
 }
 
+type SignOutTask = () => Promise<unknown>
+const signOutTasks: SignOutTask[] = []
+
+/** Do something just before signing out, while the database still knows who this is, like push.ts turning off this device's notifications. */
+export function beforeSignOut(task: SignOutTask) {
+  signOutTasks.push(task)
+}
+
+/** How long signing out waits for those, in case the connection is bad. */
+const SIGN_OUT_WAIT_MS = 3000
+
 export async function signOut() {
   if (!supabase) return
+  await Promise.race([
+    Promise.allSettled(signOutTasks.map((task) => task())),
+    new Promise((resolve) => setTimeout(resolve, SIGN_OUT_WAIT_MS)),
+  ])
   // Only this browser: signing out of a shared pit laptop shouldn't sign you out of your phone.
   await supabase.auth.signOut({ scope: 'local' })
   // Forget who this is, and the copies kept for using the app offline.

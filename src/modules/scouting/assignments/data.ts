@@ -15,7 +15,7 @@ import { DEMO_PEOPLE } from '../../../core/demo'
 import { createTable, fail, ok, type Result, type Row } from '../../../core/table'
 import { currentUser } from '../../../core/session'
 import {
-  POSITIONS, currentEvent, isStrategy, strategyTable, teamFor, useCurrentEvent, useEntries, useSavedSchedule,
+  POSITIONS, currentEvent, isPlayed, isStrategy, strategyTable, teamFor, useCurrentEvent, useEntries, useSavedSchedule,
   type Entry, type Position, type SavedSchedule,
 } from '../data'
 import { EVENT_KEY } from '../season'
@@ -171,7 +171,7 @@ export function myMatches(assignments: Assignment[], me: string, event: string, 
   const saved = new Set(entries.filter((e) => (e.event_key ?? event) === event).map((e) => e.match))
   const played = new Set(
     (schedule?.event === event ? schedule.matches : [])
-      .filter((m) => m.comp_level === 'qm' && m.alliances.red.score >= 0)
+      .filter((m) => m.comp_level === 'qm' && isPlayed(m))
       .map((m) => m.match_number),
   )
   return assignments

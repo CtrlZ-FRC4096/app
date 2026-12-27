@@ -2909,11 +2909,17 @@ export function useTeamPoints(): { pointsFor: (team: number) => TeamPoints; rati
   return { pointsFor, ratings }
 }
 
+/** Whether a match has a score. TBA sends -1 (or sometimes null) until it's played, and null >= 0 is true, so check it's a number. */
+export function isPlayed(match: Pick<TbaMatch, 'alliances'>): boolean {
+  const scored = (score: number | null) => typeof score === 'number' && score >= 0
+  return scored(match.alliances.red.score) && scored(match.alliances.blue.score)
+}
+
 /** The qualification matches not played yet, soonest first, from the schedule saved on this phone. For filling in the simulator. */
 export function upcomingMatches(schedule: SavedSchedule | null): TbaMatch[] {
   if (!schedule) return []
   return schedule.matches
-    .filter((m) => m.comp_level === 'qm' && !(m.alliances.red.score >= 0 && m.alliances.blue.score >= 0))
+    .filter((m) => m.comp_level === 'qm' && !isPlayed(m))
     .sort((a, b) => a.match_number - b.match_number)
 }
 
@@ -2967,16 +2973,13 @@ export function matchesWithPredictions(schedule: TbaMatch[], predictions: MatchP
     .map((m) => {
       const red = m.alliances.red.team_keys.map(teamNumber)
       const blue = m.alliances.blue.team_keys.map(teamNumber)
-      // TBA sends -1 (or sometimes null) until the match is played.
-      const scored = (score: number | null) => typeof score === 'number' && score >= 0
-      const played = scored(m.alliances.red.score) && scored(m.alliances.blue.score)
       return {
         key: m.key,
         label: matchLabel(m),
         time: m.predicted_time ?? null,
         red,
         blue,
-        score: played ? { red: m.alliances.red.score, blue: m.alliances.blue.score } : null,
+        score: isPlayed(m) ? { red: m.alliances.red.score, blue: m.alliances.blue.score } : null,
         prediction: predicted.get(m.key) ?? null,
         ours: red.includes(team) || blue.includes(team),
       }

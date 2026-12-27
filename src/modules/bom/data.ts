@@ -32,7 +32,7 @@ import { href } from '../../core/router'
 import { plural } from '../../core/format'
 import type { Notice } from '../../core/registry'
 import type { OnshapeBom, OnshapeImportPlan } from './onshape'
-import { countersTable, isTeamNumber, nextPartNumber, rememberNumbers } from './numbering'
+import { countersTable, isTeamNumber, nextPartNumber, prefixFor, rememberNumbers } from './numbering'
 import type { Item } from '../inventory/data'
 import { toCsv } from '../attendance/data'
 import { isAsking, vendorFor, type PurchaseItem, type StatusKey } from '../purchasing/data'
@@ -252,6 +252,11 @@ export function partCountText(parts: Part[]): string {
 
 export { PART_NUMBER_PREFIX, countersTable, isTeamNumber, nextPartNumber, useCounters, type PartCounter } from './numbering'
 
+/** The start of a system's part numbers, from its robot's name: 4096-27 for one on the 2027 competition robot. */
+export function partNumberPrefix(system: Pick<BomSystem, 'robot_id'>): string {
+  return prefixFor(robotsTable.rows().find((r) => r.id === system.robot_id)?.name)
+}
+
 /**
  * The custom parts in a system with no team number yet, such as one that
  * kept the number someone typed into Onshape ("BRKT-1"). Parts removed in
@@ -276,7 +281,7 @@ export async function numberParts(system: BomSystem): Promise<Result<string>> {
   const numbered: Pick<Part, 'part_number'>[] = [...partsTable.rows()]
   const given: string[] = []
   for (const part of todo) {
-    const number = nextPartNumber(system, numbered, countersTable.rows())
+    const number = nextPartNumber(system, numbered, countersTable.rows(), partNumberPrefix(system))
     const result = await partsTable.update(part.id, { part_number: number })
     if (!result.ok) return fail(`Numbered ${given.length} of ${todo.length}, then couldn't number ${part.name}: ${result.error}`)
     numbered.push({ part_number: number })
@@ -510,19 +515,19 @@ export const NO_VENDOR = 'No vendor yet'
 /**
  * The To order list (#17): the parts from shortages() that still need
  * asking for, grouped by vendor, vendors and parts in ABC order. `requests`
- * is each BOM part's request in Purchasing: what's already on one is taken
- * off, so nothing is ordered twice. Requests that were cancelled or are Out
+ * is every item in Purchasing: what's already asked for, on however many
+ * requests, is taken off, so nothing is ordered twice. Requests that were cancelled or are Out
  * of Stock don't count, and nor do ones In Shop: those are put away, so
  * Inventory's count should already have them. Vendors are named the way Purchasing names them, so "REV" and
  * "REV Robotics" are one group.
  */
-export function toOrder(all: Shortage[], requests: Map<string, PurchaseItem>): VendorOrder[] {
+export function toOrder(all: Shortage[], requests: PurchaseItem[]): VendorOrder[] {
   const byVendor = new Map<string, OrderLine[]>()
   for (const shortage of all) {
-    const in_purchasing = shortage.parts.reduce((sum, part) => {
-      const request = requests.get(part.id)
-      return request && orderWord(request.status) && request.status !== 'in_shop' ? sum + request.quantity : sum
-    }, 0)
+    const ids = new Set(shortage.parts.map((part) => part.id))
+    const in_purchasing = requests
+      .filter((r) => r.bom_part_id && ids.has(r.bom_part_id) && orderWord(r.status) && r.status !== 'in_shop')
+      .reduce((sum, r) => sum + r.quantity, 0)
     const to_order = shortage.short - in_purchasing
     if (to_order <= 0) continue
     const vendor = vendorFor(shortage.vendor) ?? (shortage.vendor?.trim() || NO_VENDOR)

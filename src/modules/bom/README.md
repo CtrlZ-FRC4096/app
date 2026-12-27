@@ -166,7 +166,7 @@ The example Intake in demo mode is linked to a made-up assembly, so **Import fro
 
 ## Part numbers (#21)
 
-Every part has a team number in the format `4096-<year>-<system code>-<number>`, like `4096-26-INT-014`. The first three pieces, `4096-26-INT`, are the part's **series**.
+Every part has a team number in the format `4096-<year>-<system code>-<number>`, like `4096-26-INT-014`. The first three pieces, `4096-26-INT`, are the part's **series**. The year comes from the robot's name, so parts on the "2027 competition robot" start `4096-27`; a robot with no year in its name uses `PART_NUMBER_PREFIX` in `numbering.ts`.
 
 - **A number is never given out twice.** `nextPartNumber()` in `numbering.ts` gives one more than the highest number the series has *ever* used, not just the highest there is now. So if `4096-26-INT-006` is deleted, the next new part is `-007`, not `-006` again, and an old printed drawing never points at the wrong part. Gaps are skipped, not filled.
   - The database remembers the highest number in `bom_part_counters`, one row per series. A trigger raises it whenever a part with a team number is added or renumbered, and never lowers it. Nobody can change it from the app, students or mentors. In demo mode, `rememberNumbers()` does what the trigger does.

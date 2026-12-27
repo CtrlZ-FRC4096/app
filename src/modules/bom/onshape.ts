@@ -27,7 +27,7 @@
  *   part (numbering.ts). A part that already has a team number keeps it,
  *   whatever Onshape says: for part numbers the app wins (#21).
  */
-import { countersTable, identifyCots, isTeamNumber, nextPartNumber, partsTable, type BomSystem, type Part, type PartCounter, type PartKind } from './data'
+import { countersTable, identifyCots, isTeamNumber, nextPartNumber, partNumberPrefix, partsTable, type BomSystem, type Part, type PartCounter, type PartKind } from './data'
 
 /** One part from Onshape. The same shape is in supabase/functions/onshape/onshape.ts. */
 export interface OnshapeLine {
@@ -91,10 +91,10 @@ export function planOnshapeImport(system: BomSystem, bom: OnshapeBom, allParts: 
   const numbered: Pick<Part, 'part_number'>[] = [...allParts]
 
   function newNumber(): string {
-    let number = nextPartNumber(system, numbered, counters)
+    let number = nextPartNumber(system, numbered, counters, partNumberPrefix(system))
     while (owner.has(number)) {
       numbered.push({ part_number: number })
-      number = nextPartNumber(system, numbered, counters)
+      number = nextPartNumber(system, numbered, counters, partNumberPrefix(system))
     }
     claim(number, 'new')
     return number

@@ -21,12 +21,21 @@ export interface Route {
   rest: string[]
 }
 
+/** One part of the address as text. A stray % (a typo, or a cut-off link) is kept as it is, so it can't crash the app. */
+function decode(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
+
 export function parseRoute(hash: string): Route {
   const parts = hash
     .replace(/^#\/?/, '')
     .split('/')
     .filter(Boolean)
-    .map((part) => decodeURIComponent(part))
+    .map(decode)
   return { id: parts[0] ?? '', rest: parts.slice(1) }
 }
 

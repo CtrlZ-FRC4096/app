@@ -6,7 +6,7 @@ import { toast } from '../../core/toast'
 import { Callout, InView, PageHead, Panel, Pick, Pill, Stepper } from '../../core/ui'
 import {
   PART_FILTERS, addPart, addRobot, addSystem, applyOnshapeImport, canEditRobotsAndParts, changePart, changeSystem, filterParts, getOnshapeBom, kindChangeWarning, kindLabel, makeRobotFirst,
-  nextPartNumber, numberParts, partCountText, partsForOnshape, partsWithoutTeamNumber, removePart, removeSystem, renameRobot, shelfText, shortageFor, shortages, toOrder, toOrderCsv, useParts, useRobotParts, useRobots, useSystems,
+  nextPartNumber, numberParts, partCountText, partNumberPrefix, partsForOnshape, partsWithoutTeamNumber, removePart, removeSystem, renameRobot, shelfText, shortageFor, shortages, toOrder, toOrderCsv, useParts, useRobotParts, useRobots, useSystems,
   systemsTable, useCounters, writePartNumbersToOnshape,
   type Shortage, type VendorOrder,
   type BomSystem, type Part, type PartFilter, type PartKind, type Robot,
@@ -22,7 +22,7 @@ import { planImport, type OnshapeImportPlan } from './onshape'
 import { Dashboard } from './Dashboard'
 import { href, useRoute } from '../../core/router'
 import { useItems, type Item } from '../inventory/data'
-import { arrivalText, isLate, statusOf, useRequestsByBomPart, type PurchaseItem } from '../purchasing/data'
+import { arrivalText, isLate, statusOf, useItems as usePurchaseItems, useRequestsByBomPart, type PurchaseItem } from '../purchasing/data'
 import { camStockFor, markReadyToCam, shapesTable, useOnBoard, useStock, type CamStock } from '../cnc/data'
 // The CNC module's material and thickness picker, so flagging a part looks the same here and on the CNC board.
 import { CamStockPicker } from '../cnc/CamStockPicker'
@@ -102,6 +102,7 @@ export default function BomPage() {
   const printQueue = usePrintQueueParts()
   // Each COTS part's request in Purchasing, if it has one.
   const requests = useRequestsByBomPart()
+  const purchases = usePurchaseItems()
   // Inventory's parts, to show how many of each COTS part are on the shelf.
   const items = useItems()
   // Each COTS part added up across the robot's systems, so a part two systems share isn't counted as enough twice.
@@ -412,7 +413,7 @@ export default function BomPage() {
           )}
         </Panel>
       )}
-      {systems.length > 0 && <ToOrder robot={robot} orders={toOrder(short, requests)} />}
+      {systems.length > 0 && <ToOrder robot={robot} orders={toOrder(short, purchases)} />}
       <CatalogList
         canEdit={leader}
         onAdd={() => setEditing({ form: 'catalog', part: null, entry: null })}
@@ -682,7 +683,7 @@ function PartForm(props: { system: BomSystem; parts: Part[]; part: Part | null; 
   const [saving, setSaving] = useState(false)
   // The next number never repeats one used before, even by a deleted part (#21).
   const counters = useCounters()
-  const shownPartNumber = partNumber ?? nextPartNumber(system, props.parts, counters)
+  const shownPartNumber = partNumber ?? nextPartNumber(system, props.parts, counters, partNumberPrefix(system))
   const form = useFocusOnOpen()
   // Changing a Custom part to COTS removes its stages: say so before saving (#169).
   const warning = part && kindChangeWarning(part, kind, props.steps, props.onBoard)

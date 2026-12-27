@@ -19,8 +19,14 @@ import { createTable, type Row } from '../../core/table'
 import { isLive } from '../../core/supabase'
 import type { BomSystem, Part } from './data'
 
-/** The start of this season's part numbers: team and year. */
+/** The start of part numbers for a robot with no year in its name: team and year. */
 export const PART_NUMBER_PREFIX = '4096-26'
+
+/** The start of a robot's part numbers, from the year in its name: "2027 competition robot" is 4096-27. */
+export function prefixFor(robotName: string | undefined): string {
+  const year = /\b20(\d{2})\b/.exec(robotName ?? '')?.[1]
+  return year ? `4096-${year}` : PART_NUMBER_PREFIX
+}
 
 /** One row of bom_part_counters: the highest number one series has used. */
 export interface PartCounter extends Row {
@@ -57,9 +63,9 @@ export function isTeamNumber(partNumber: string): boolean {
   return readTeamNumber(partNumber) !== null
 }
 
-/** A system's series this season, like 4096-26-INT. */
-export function seriesFor(system: Pick<BomSystem, 'code'>): string {
-  return `${PART_NUMBER_PREFIX}-${system.code}`
+/** A system's series, like 4096-26-INT. */
+export function seriesFor(system: Pick<BomSystem, 'code'>, prefix = PART_NUMBER_PREFIX): string {
+  return `${prefix}-${system.code}`
 }
 
 /**
@@ -67,10 +73,11 @@ export function seriesFor(system: Pick<BomSystem, 'code'>): string {
  * highest number its series has ever used. That's the higher of what the
  * database remembers (`counters`) and the parts there are now (`parts`, so
  * a part added a moment ago counts even before its counter arrives). Gaps
- * are skipped, never filled: a gap is usually a deleted part.
+ * are skipped, never filled: a gap is usually a deleted part. `prefix` is
+ * the robot's team and year (partNumberPrefix() in data.ts).
  */
-export function nextPartNumber(system: Pick<BomSystem, 'code'>, parts: Pick<Part, 'part_number'>[], counters: Pick<PartCounter, 'series' | 'last_number'>[] = []): string {
-  const series = seriesFor(system)
+export function nextPartNumber(system: Pick<BomSystem, 'code'>, parts: Pick<Part, 'part_number'>[], counters: Pick<PartCounter, 'series' | 'last_number'>[] = [], prefix = PART_NUMBER_PREFIX): string {
+  const series = seriesFor(system, prefix)
   const remembered = counters.find((c) => c.series === series)?.last_number ?? 0
   const used = parts.map((p) => readTeamNumber(p.part_number)).filter((n) => n?.series === series).map((n) => n!.number)
   const next = Math.max(remembered, ...used) + 1

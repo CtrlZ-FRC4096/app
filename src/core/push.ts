@@ -29,7 +29,7 @@
  */
 import { callFunction } from './functions'
 import { addTestNotification } from './notifications'
-import { currentUser } from './session'
+import { beforeSignOut, currentUser } from './session'
 import { createStore } from './store'
 import { supabase } from './supabase'
 import { fail, ok, type Result } from './table'
@@ -218,6 +218,10 @@ export async function turnOffPush(): Promise<Result> {
   const { error } = await supabase.from('push_subscriptions').delete().eq('endpoint', endpoint)
   return error ? fail("It's off on this device, but couldn't be removed from your list. Try again.") : ok(null)
 }
+
+// Signing out, or Switch user, turns this device's notifications off, so the
+// next person on a shared computer doesn't get the last one's.
+beforeSignOut(turnOffPush)
 
 /**
  * Send yourself a test: always to your notifications in the app (the
