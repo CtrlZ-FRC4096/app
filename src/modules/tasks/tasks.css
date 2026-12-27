@@ -24,7 +24,7 @@
 h2 .tasks-subteam-tag { font-size: 14px; padding: 2px 10px; }
 .tasks-subteam-tag[data-subteam='Mechanical'] { color: var(--orange-text); background: color-mix(in srgb, var(--orange) 14%, var(--surface)); }
 .tasks-subteam-tag[data-subteam='Electrical'] { color: var(--warn); background: var(--warn-bg); }
-.tasks-subteam-tag[data-subteam='Programming'] { color: var(--blue); background: var(--blue-soft); }
+.tasks-subteam-tag[data-subteam='Software'] { color: var(--blue); background: var(--blue-soft); }
 .tasks-subteam-tag[data-subteam='Drive team'] { color: var(--ok); background: var(--ok-bg); }
 
 /* Projects: one card each, with its bar and its tasks. */

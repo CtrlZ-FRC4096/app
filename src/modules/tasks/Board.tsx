@@ -52,8 +52,11 @@ export function Board(props: { tasks: Task[]; subteam: string; search: string; s
   )
 }
 
-/** One task on the board or in a project. Students see it read-only unless it's theirs. */
-export function TaskCard(props: { task: Task; onEdit: (task: Task) => void }) {
+/**
+ * One task on the board or in a project. Students see it read-only unless
+ * it's theirs. `showSubteam` is for projects: the board's columns already say it.
+ */
+export function TaskCard(props: { task: Task; showSubteam?: boolean; onEdit: (task: Task) => void }) {
   const { task } = props
   const me = useSession()
   const nameOf = useMemberNames()
@@ -79,6 +82,7 @@ export function TaskCard(props: { task: Task; onEdit: (task: Task) => void }) {
       {task.details && <p className="note tasks-details">{task.details}</p>}
       <div className="tasks-meta">
         <TaskStatusLine task={task} />
+        {props.showSubteam && <SubteamTag subteam={task.subteam} />}
       </div>
       <div className="tasks-people" role="group" aria-label="Who it's for">
         {task.whole_subteam_id && <span className="person-chip">Whole {subteamName(task.whole_subteam_id)} subteam</span>}

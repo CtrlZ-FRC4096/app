@@ -38,7 +38,7 @@ opens the Add event form at the top of the page, filled in from that event:
 change the day, and anything else, then **Add event**. The copy is a new
 event the app adds. If it takes sign-ups in the app, it gets the original's
 roles too, with their times and spots, but not who signed up
-(`duplicateEvent()` in `data.ts`). A role's time is copied as typed, so
+(`duplicateForm()` in `data.ts`). A role's time is copied as typed, so
 check any that name a day, like "Fri, Jan 29".
 
 **Sign-ups** come two ways. Pick one under "Sign-ups" when you add an event:
@@ -51,7 +51,9 @@ check any that name a day, like "Fri, Jan 29".
 
   **Roles.** An event that takes sign-ups in the app can have roles, like
   Concessions, Setup and Teardown at an FLL event. Student leaders and
-  mentors tap **Add role** on the event, and give each a name and,
+  mentors fill them in on the Add event form, with how many people each
+  needs (`addEventWithRoles()` in `data.ts`), or tap **Add role** on an
+  event that's already there, and give each a name and,
   if they like, a time ("9 AM – 1 PM"). Then each role has its own line,
   with who's doing it ("Going (2): …") and its own **Sign up** button, and
   the event's own Sign up button goes. One person can take several roles,
@@ -88,8 +90,8 @@ check any that name a day, like "Fri, Jan 29".
   Add event form takes up to 5: each link is a row with a Name box and a
   Link box, with **Add another link** and **Remove**. Put links there, not
   in Details: the form says so if a `Sign up:` line is typed into Details.
-  **Both:** with **In the app** picked, the form still has the link rows,
-  marked optional. Fill them in to give the event link buttons next to the
+  **Both:** with **In the app** picked, **Add a sign-up link too** shows the
+  link rows. Fill them in to give the event link buttons next to the
   app's sign-ups, like the FLL Sectional's roles in the app and a
   **Sign up: FIRST volunteers ↗** button for FIRST's own volunteer portal.
   For an event made in Google Calendar, add the `Sign up` lines below to its
@@ -145,9 +147,10 @@ ended before today, above the rest, by the day they started
 An event that ended earlier today is in neither list until tomorrow.
 Tapping a later or past day in the month shows them first, then goes to it.
 
-On a phone or any touch screen, like a tablet, each square shows a dot per
-event instead of titles (blue, or orange for all-day events), and tapping
-anywhere in a square goes to that day. The titles would be too small to tap. `monthGrid()` in `data.ts` works out the squares, `MonthView.tsx`
+On a phone each square shows a dot per event instead of titles (blue, or
+orange for all-day events). A tablet has room for the titles, but they're too
+small to tap, so on any touch screen tapping anywhere in a square goes to
+that day. `monthGrid()` in `data.ts` works out the squares, `MonthView.tsx`
 draws them, and `calendar.css` is how they look.
 
 | File | What it does |
@@ -157,7 +160,7 @@ draws them, and `calendar.css` is how they look.
 | `data.test.ts` | Tests for `data.ts`, and for the page in demo mode. |
 | `CalendarPage.tsx` | The page: the month at the top, the events by day with their buttons, who's going, and the form for adding or changing an event. |
 | `MonthView.tsx` | The month at the top of the page: a square per day with its events. Tapping one scrolls down to that day. |
-| `calendar.css` | How the month looks, and dots instead of titles on a phone or tablet. |
+| `calendar.css` | How the month looks, dots instead of titles on a phone, and the size of the events' buttons. |
 
 ## How it gets the events
 

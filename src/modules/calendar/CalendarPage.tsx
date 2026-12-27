@@ -14,16 +14,17 @@ import {
   SIGN_UP_KINDS,
   SIGN_UP_NAME_LIMIT,
   LIST_WEEKS,
-  addEvent,
+  addEventWithRoles,
   addJob,
   splitList,
   blankEventForm,
   blankLink,
+  blankRole,
   canManageSignUps,
   canTakeSignUps,
   cancelSignUp,
   changeEvent,
-  duplicateEvent,
+  duplicateForm,
   eventLink,
   eventQr,
   eventsByDay,
@@ -53,6 +54,7 @@ import {
   useSignUps,
   type EventForm,
   type Job,
+  type RoleFields,
   type SignUp,
   type SignUpLink,
 } from './data'
@@ -131,13 +133,13 @@ export default function CalendarPage() {
         // The key opens a fresh form for each event duplicated.
         <InView key={adding.from?.id ?? 'blank'}>
           <Panel title={adding.from ? `Duplicate ${adding.from.title}` : 'Add an event'}>
-            {adding.from && <p className="panel-body note">Change the day, and anything else, then save. Its roles come too, with their spots, but not who signed up.</p>}
+            {adding.from && <p className="panel-body note">Change the day, and anything else, then save. Its roles are filled in too, but not who signed up.</p>}
             <EventFormFields
               idPrefix="add-event"
-              initial={adding.from ? formFromEvent(adding.from) : blankEventForm()}
+              initial={adding.from ? duplicateForm(adding.from) : blankEventForm()}
               saveLabel="Add event"
-              savedText="Added. It's on the team calendar for everyone."
-              onSave={adding.from ? (form) => duplicateEvent(adding.from!, form) : addEvent}
+              isNew
+              onSave={addEventWithRoles}
               onDone={() => setAdding(null)}
             />
           </Panel>
@@ -184,8 +186,10 @@ export default function CalendarPage() {
                       idPrefix={`change-${event.id}`}
                       initial={formFromEvent(event)}
                       saveLabel="Save changes"
-                      savedText="Saved."
-                      onSave={(form) => changeEvent(event, form)}
+                      onSave={async (form) => {
+                        const saved = await changeEvent(event, form)
+                        return saved.ok ? { ok: true, value: 'Saved.' } : saved
+                      }}
                       onDone={() => setChanging(null)}
                     />
                   </div>
@@ -300,6 +304,7 @@ function EventRow(props: { event: CalendarEvent; user: User; signUps: SignUp[]; 
     // The id lets the event's link scroll here. The linked event gets a blue outline, so it's easy to spot.
     <div
       id={eventId(event.id)}
+      className="calendar-row"
       style={{ flexWrap: 'wrap', scrollMarginTop: 160, ...(props.linked ? { outline: '2px solid var(--blue)', outlineOffset: -2, borderRadius: 8 } : {}) }}
     >
       <span style={{ minWidth: 0, overflowWrap: 'anywhere', flex: '1 1 14rem' }}>
@@ -660,11 +665,15 @@ function EventFormFields(props: {
   idPrefix: string
   initial: EventForm
   saveLabel: string
-  savedText: string
-  onSave: (form: EventForm) => Promise<Result<unknown>>
+  /** A new event, so its roles can be filled in here. A saved event's are changed on the event. */
+  isNew?: boolean
+  /** Gives what to tell the person once it's saved. */
+  onSave: (form: EventForm) => Promise<Result<string>>
   onDone: () => void
 }) {
   const [form, setForm] = useState(props.initial)
+  // With In the app, the link rows only show for an event that has links, or when asked for.
+  const [linksToo, setLinksToo] = useState(props.initial.links.some((row) => row.link))
   const [saving, setSaving] = useState(false)
   // Why the last Save didn't work. The toast goes after a few seconds, too
   // soon to read a long message about Google Calendar's setup, so the form
@@ -680,7 +689,7 @@ function EventFormFields(props: {
     setProblem(null)
     const result = await props.onSave(form)
     setSaving(false)
-    toast(result.ok ? props.savedText : result.error)
+    toast(result.ok ? result.value : result.error)
     if (result.ok) props.onDone()
     else setProblem(result.error)
   }
@@ -739,11 +748,26 @@ function EventFormFields(props: {
       </label>
       <div className="field">
         Sign-ups
-        <Pick label="Sign-ups" options={SIGN_UP_KINDS} value={form.signUps} onChange={(signUps) => set({ signUps })} />
+        <Pick label="Sign-ups" options={SIGN_UP_KINDS} value={form.signUps} onChange={(signUps) => {
+          // Links already pasted under With a link stay in view, since they're saved too.
+          if (form.links.some((row) => row.name.trim() || row.link.trim())) setLinksToo(true)
+          set({ signUps })
+        }} />
       </div>
       {form.signUps === 'In the app' && <span className="note">People tap Sign up on the event, and everyone can see who's going.</span>}
+      {form.signUps === 'In the app' &&
+        (props.isNew ? (
+          <RoleRows roles={form.roles} id={id} onChange={(roles) => set({ roles })} />
+        ) : (
+          <span className="note">To change its roles, save, then use Add role and Edit list on the event.</span>
+        ))}
+      {form.signUps === 'In the app' && !linksToo && (
+        <div className="toolbar">
+          <button type="button" className="btn btn-sm" style={TAP} onClick={() => setLinksToo(true)}>Add a sign-up link too</button>
+        </div>
+      )}
       {/* With In the app, links are optional, like FIRST's volunteer sign-up next to the roles. */}
-      {form.signUps !== 'No sign-ups' && (
+      {(form.signUps === 'With a link' || (form.signUps === 'In the app' && linksToo)) && (
         <SignUpLinkRows links={form.links} id={id} optional={form.signUps === 'In the app'} onChange={(links) => set({ links })} />
       )}
       {problem && (
@@ -756,6 +780,40 @@ function EventFormFields(props: {
         <button type="button" className="btn" onClick={props.onDone}>Cancel</button>
       </div>
     </form>
+  )
+}
+
+/** The roles in the form for a new event: a row for each, with how many people it needs. */
+function RoleRows(props: { roles: RoleFields[]; id: (name: string) => string; onChange: (roles: RoleFields[]) => void }) {
+  const { roles } = props
+  const change = (i: number, changes: Partial<RoleFields>) => props.onChange(roles.map((row, j) => (j === i ? { ...row, ...changes } : row)))
+  // Removing the last row leaves an empty one, like the link rows.
+  const remove = (i: number) => props.onChange(roles.length > 1 ? roles.filter((_, j) => j !== i) : [blankRole()])
+
+  return (
+    <div className="field">
+      Roles people sign up for, like Concessions. Leave them empty if people just sign up for the event.
+      {roles.map((row, i) => (
+        <div key={i} className="toolbar" style={{ alignItems: 'end' }}>
+          <label className="field" htmlFor={props.id(`role-${i}`)} style={{ flex: '2 1 10rem' }}>
+            Role
+            <input id={props.id(`role-${i}`)} className="input" maxLength={JOB_LIMITS.name} value={row.name} onChange={(e) => change(i, { name: e.target.value })} placeholder="Concessions" />
+          </label>
+          <label className="field" htmlFor={props.id(`role-spots-${i}`)} style={{ flex: '0 1 8rem', minWidth: 0 }}>
+            People needed
+            <input id={props.id(`role-spots-${i}`)} className="input" style={{ width: '100%' }} type="number" inputMode="numeric" min={1} max={JOB_LIMITS.spots} value={row.spots} onChange={(e) => change(i, { spots: e.target.value })} placeholder="No limit" />
+          </label>
+          <label className="field" htmlFor={props.id(`role-shift-${i}`)} style={{ flex: '1 1 9rem' }}>
+            When (optional)
+            <input id={props.id(`role-shift-${i}`)} className="input" maxLength={JOB_LIMITS.shift} value={row.shift} onChange={(e) => change(i, { shift: e.target.value })} placeholder="9 AM – 1 PM" />
+          </label>
+          <button type="button" className="btn" style={TAP} aria-label={`Remove role ${i + 1}`} onClick={() => remove(i)}>Remove</button>
+        </div>
+      ))}
+      <div className="toolbar">
+        <button type="button" className="btn" style={TAP} onClick={() => props.onChange([...roles, blankRole()])}>Add another role</button>
+      </div>
+    </div>
   )
 }
 

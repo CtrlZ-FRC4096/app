@@ -3,13 +3,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { membersTable } from '../../core/members'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
-import { changeRole, search, setAccess } from './data'
+import { changeRole, search, setAccess, SORTS, sortMembers } from './data'
 
 const person = (id: string) => membersTable.rows().find((m) => m.id === id)!
 
 beforeEach(() => {
   membersTable.reset()
   setDemoRole('admin')
+})
+
+describe('sortMembers', () => {
+  it('sorts by name, or by when people joined, with ties by name', () => {
+    const member = (name: string, created_at: string) => ({ ...membersTable.rows()[0], id: name, name, created_at })
+    const people = [member('Cal', '2026-10-26T12:00:00Z'), member('Bo', '2026-11-16T12:00:00Z'), member('Abe', '2026-10-26T12:00:00Z')]
+    expect(SORTS.map((sort) => sortMembers(people, sort).map((m) => m.name))).toEqual([['Abe', 'Bo', 'Cal'], ['Bo', 'Abe', 'Cal'], ['Abe', 'Cal', 'Bo']])
+  })
 })
 
 describe('changeRole', () => {

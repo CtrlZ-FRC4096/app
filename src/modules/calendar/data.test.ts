@@ -58,7 +58,8 @@ import {
   jobGoingText,
   readSpots,
   setJobSpots,
-  duplicateEvent,
+  addEventWithRoles,
+  duplicateForm,
   eventLink,
   eventQr,
   linkedEventId,
@@ -615,18 +616,40 @@ describe('adding, changing and removing events', () => {
     await addJob(outreach, { name: 'Concessions (AM)', shift: '8 AM – 12:30 PM', spots: '2' })
     await addJob(outreach, { name: 'Moving tables', shift: '', spots: '' })
     await signUp(outreach, DEMO_PEOPLE.morgan, jobsTable.rows()[0].id)
-    const nextYear = { ...formFromEvent(outreach), day: '2099-12-04' }
-    const copy = await duplicateEvent(outreach, nextYear)
-    if (!copy.ok) throw new Error(copy.error)
-    expect(copy.value).toMatchObject({ title: 'Outreach', signUps: true, fromApp: true })
-    expect(copy.value.id).not.toBe(outreach.id)
-    const copied = jobsTable.rows().filter((j) => j.event_id === copy.value.id)
+    const nextYear = { ...duplicateForm(outreach), day: '2099-12-04' }
+    expect(await addEventWithRoles(nextYear)).toMatchObject({ ok: true })
+    const [copy] = calendarNow().events
+    expect(copy).toMatchObject({ title: 'Outreach', signUps: true, fromApp: true })
+    expect(copy.id).not.toBe(outreach.id)
+    const copied = jobsTable.rows().filter((j) => j.event_id === copy.id)
     expect(copied.map((j) => [j.name, j.shift, j.spots])).toEqual([['Concessions (AM)', '8 AM – 12:30 PM', 2], ['Moving tables', '', null]])
-    expect(signUpsTable.rows().filter((s) => s.event_id === copy.value.id)).toEqual([])
+    expect(signUpsTable.rows().filter((s) => s.event_id === copy.id)).toEqual([])
     // Without sign-ups in the app, the copy gets no roles.
-    const plain = await duplicateEvent(outreach, { ...nextYear, signUps: 'No sign-ups' })
-    if (!plain.ok) throw new Error(plain.error)
-    expect(jobsTable.rows().filter((j) => j.event_id === plain.value.id)).toEqual([])
+    expect(await addEventWithRoles({ ...nextYear, signUps: 'No sign-ups' })).toMatchObject({ ok: true })
+    expect(calendarNow().events).toHaveLength(2)
+    expect(jobsTable.rows()).toHaveLength(4)
+  })
+
+  it('adds an event with the roles filled in, in order, skipping empty rows', async () => {
+    setDemoRole('leader')
+    const role = (name: string, spots = '', shift = '') => ({ name, shift, spots })
+    const form: EventForm = { ...blankEventForm(), title: 'FLL', day: '2099-01-30', signUps: 'In the app', roles: [role('Setup', '2'), role(''), role(' Concessions ', '', '8 AM')] }
+    expect(await addEventWithRoles(form)).toMatchObject({ ok: true })
+    expect(jobsTable.rows().map((j) => [j.event_id, j.name, j.shift, j.spots])).toEqual([[calendarNow().events[0].id, 'Setup', '', 2], [calendarNow().events[0].id, 'Concessions', '8 AM', null]])
+  })
+
+  it('adds nothing when a role has a problem, or the event is over', async () => {
+    setDemoRole('leader')
+    const form: EventForm = { ...blankEventForm(), title: 'FLL', day: '2099-01-30', signUps: 'In the app' }
+    const cases: [string, Partial<EventForm>, RegExp][] = [
+      ['no name', { roles: [{ name: '', shift: '', spots: '2' }] }, /name/],
+      ['bad spots', { roles: [{ name: 'Setup', shift: '', spots: '0' }] }, /whole number/],
+      ['the same name twice', { roles: [{ name: 'Setup', shift: '', spots: '' }, { name: 'setup ', shift: '', spots: '' }] }, /already has/],
+      ['a past day', { day: '2020-01-30', roles: [{ name: 'Setup', shift: '', spots: '' }] }, /has passed/],
+    ]
+    for (const [label, more, error] of cases) expect(await addEventWithRoles({ ...form, ...more }), label).toMatchObject({ ok: false, error: expect.stringMatching(error) })
+    expect(calendarNow().events).toEqual([])
+    expect(jobsTable.rows()).toEqual([])
   })
 
   it('shows Add event, Change, Remove and Edit list only to student leaders and mentors', async () => {

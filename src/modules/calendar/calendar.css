@@ -1,10 +1,10 @@
 /* Calendar: the month at the top of the page (MonthView.tsx, #227).
    Seven columns share the width, so it fits any screen without scrolling
-   sideways, and long titles end in "…". On a phone or tablet each day shows a
+   sideways, and long titles end in "…". On a phone each day shows a
    dot per event instead of titles. Only the app's colour variables (src/core/styles.css). */
 
-/* Previous, Today and Next: big enough to tap. */
-.calendar-nav .btn { min-height: 44px; }
+/* Previous, Today and Next, and every button on an event: the same size, and big enough to tap. */
+.calendar-nav .btn, .calendar-row .btn { min-height: 44px; }
 
 /* The note above the grid, with a line under it like the panel's heading. */
 .calendar-note { margin: 0; border-bottom: 1px solid var(--line); }
@@ -95,11 +95,15 @@ button.calendar-date:focus-visible::after { outline: 2px solid var(--orange); ou
 .calendar-more::before { display: none; }
 .calendar-dots { display: none; }
 
-/* A phone (the same width styles.css uses), or any touch screen like a tablet:
-   dots instead of titles, and the whole square is the day's button. The titles
-   are too small to tap (under 44px), and a tap that missed one would go to the
-   day's button underneath, which can be a different day in the list. */
-@media (max-width: 560px), (pointer: coarse) {
+/* Any touch screen: the whole square is the day's button, and the titles are
+   only to read. They're too small to tap (under 44px), so a tap on one goes
+   to the day under it. */
+@media (pointer: coarse) {
+  .calendar-events { pointer-events: none; }
+}
+
+/* A phone, or a touch screen too narrow for titles: dots instead. */
+@media (max-width: 560px), (pointer: coarse) and (max-width: 700px) {
   .calendar-day { min-height: 52px; padding: 3px 2px; text-align: center; }
   .calendar-events { display: none; }
   .calendar-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; margin-top: 3px; }

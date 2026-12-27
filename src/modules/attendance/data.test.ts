@@ -334,13 +334,13 @@ describe('which dates are counted', () => {
       expect(page, role).toContain('Count points over')
       expect(page, role).toContain('2026 build season')
       // Saving periods is on Team attendance, which only mentors and admins can open.
-      expect(page, role).not.toContain('>Periods<')
+      expect(page, role).not.toContain('>Edit periods<')
     }
     const { default: TeamAttendancePage } = await import('./TeamAttendancePage')
     expect(teamAttendance.roles).toEqual(['mentor', 'admin'])
     const team = renderToString(createElement(TeamAttendancePage))
     expect(team).toContain('Count points over')
-    expect(team).toContain('>Periods<')
+    expect(team).toContain('>Edit periods<')
   })
 })
 

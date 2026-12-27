@@ -31,7 +31,8 @@ menu.
 - **Other tasks**: the tasks in no project, in a column for each subteam
   (General, Mechanical, Electrical, Software, Drive team), side by side
   on a wide screen and stacked on a phone. Each task shows its status, who it's for ("Nobody yet" if nobody),
-  its due date, and who added it.
+  its due date, and who added it. A task in a project shows its subteam too,
+  as a coloured tag next to its status.
 - **Whole subteam**: a task can be given to a whole subteam from the
   Roster, like Software, as well as (or instead of) to people. Everyone on
   that subteam, including people who join it later, sees it in **My tasks**

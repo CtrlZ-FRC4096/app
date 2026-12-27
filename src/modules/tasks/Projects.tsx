@@ -99,7 +99,7 @@ function ProjectCard(props: {
       </div>
       {tasks.length > 0 ? (
         <ul className="tasks-list tasks-project-tasks">
-          {tasks.map((task) => <TaskCard key={task.id} task={task} onEdit={props.onEditTask} />)}
+          {tasks.map((task) => <TaskCard key={task.id} task={task} showSubteam onEdit={props.onEditTask} />)}
         </ul>
       ) : total > 0 && !props.filtering ? (
         <p className="note tasks-empty">All its tasks are done. Turn on Show done to see them.</p>
