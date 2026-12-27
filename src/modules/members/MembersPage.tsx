@@ -4,8 +4,8 @@ import { initials, useMembers, type Member } from '../../core/members'
 import { isLive } from '../../core/supabase'
 import { toast } from '../../core/toast'
 import { shortDate } from '../../core/format'
-import { Callout, PageHead, Panel, Pill } from '../../core/ui'
-import { changeRole, checkServerFunctions, search, setAccess, type FunctionCheck } from './data'
+import { Callout, PageHead, Panel, Pick, Pill } from '../../core/ui'
+import { changeRole, checkServerFunctions, search, setAccess, SORTS, sortMembers, type FunctionCheck, type Sort } from './data'
 // Purchasers are Purchasing's: read and change them through its data.ts (#144).
 import { canBeBuyer, canChooseBuyers, setBuyer, useBuyers } from '../purchasing/data'
 // The scouting strategy team is Scouting's: read and change it through its data.ts (#167).
@@ -15,7 +15,8 @@ export default function MembersPage() {
   const { id: myId, role: myRole } = useSession()
   const members = useMembers()
   const [text, setText] = useState('')
-  const found = search(members, text)
+  const [sort, setSort] = useState<Sort>('Name')
+  const found = sortMembers(search(members, text), sort)
   const active = found.filter((m) => m.active)
   const off = found.filter((m) => !m.active)
   const canChange = isAdmin(myRole)
@@ -58,6 +59,10 @@ export default function MembersPage() {
         Find someone
         <input id="member-search" className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name" />
       </label>
+      <div className="field">
+        Sort by name, or by when they joined
+        <Pick label="Sort" options={[...SORTS]} value={sort} onChange={setSort} />
+      </div>
       <Panel title="On the team" aside={<span className="note">{active.length} shown</span>}>
         {text.trim() && found.length === 0 ? (
           <div className="panel-body">

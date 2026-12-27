@@ -189,7 +189,7 @@ nightly pull and deploys. Never paste the secrets anywhere else.
    with a CSV download for each. Every sheet shows each person's points,
    hours and days here side by side, and sorts by its own: Points by
    points, Hours by hours. Click a column's heading to sort by it instead.
-3. **Periods**: the dates points are counted over, like "2027 build season,
+3. **Edit periods** (next to "Count points over"): the dates points are counted over, like "2027 build season,
    Jan 9 to Apr 17" (leave the last day empty while it's still going).
    Everyone starts a period with 3 points and only its meetings count.
    Only mentors and admins save periods, like "Fall 2026" or "2027 build

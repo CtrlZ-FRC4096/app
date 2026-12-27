@@ -10,8 +10,8 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 /**
  * The month at the top of the Calendar page (#227): a square for each day,
  * Sunday to Saturday, with its events. Tapping a day or an event calls
- * onPickDay with the day in the list below that shows it. On a phone or
- * tablet the squares show dots instead of titles (calendar.css). monthGrid() in data.ts
+ * onPickDay with the day in the list below that shows it. On a phone
+ * the squares show dots instead of titles (calendar.css). monthGrid() in data.ts
  * works out what goes in each square; this only draws them.
  */
 export function MonthView(props: { events: CalendarEvent[]; loadedAt: string | null; onPickDay: (day: string) => void }) {

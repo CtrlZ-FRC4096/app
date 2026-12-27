@@ -80,6 +80,7 @@ export function TaskForm(props: { task: Task | null; startSubteam: string; start
         <div className="field">
           Subteam
           <Pick label="Subteam" options={[...SUBTEAMS]} value={subteam} onChange={setSubteam} />
+          <span className="note">What kind of work it is. To give it to everyone on a subteam, pick a Whole subteam below too.</span>
         </div>
         <div className="field">
           <label htmlFor="tasks-due">Due date (optional)</label>

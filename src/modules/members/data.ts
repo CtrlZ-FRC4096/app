@@ -50,6 +50,19 @@ export function search(members: Member[], text: string): Member[] {
   return wanted ? members.filter((m) => m.name.toLowerCase().includes(wanted)) : members
 }
 
+/** The ways to sort the list. These are also the words on the buttons. */
+export const SORTS = ['Name', 'Newest first', 'Oldest first'] as const
+export type Sort = (typeof SORTS)[number]
+
+/** Members by name, or by when they joined (first signed in). People who joined at the same moment go by name. */
+export function sortMembers(members: Member[], sort: Sort): Member[] {
+  const byName = (a: Member, b: Member) => a.name.localeCompare(b.name)
+  const joined = (m: Member) => Date.parse(m.created_at)
+  if (sort === 'Name') return [...members].sort(byName)
+  const way = sort === 'Newest first' ? -1 : 1
+  return [...members].sort((a, b) => way * (joined(a) - joined(b)) || byName(a, b))
+}
+
 // ---------------------------------------------------------------------------
 // Checking the server functions (supabase/functions/) after setting them up.
 

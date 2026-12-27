@@ -15,9 +15,9 @@ import { ago, dayLabel } from './time'
 
 const SETUP = 'https://github.com/CtrlZ-FRC4096/app/blob/main/src/modules/attendance/README.md#pulling-from-slack-automatically'
 
-const TABS = ['All', 'Check-ins', 'RSVPs', 'Required Mondays', 'Periods', 'Import'] as const
+const TABS = ['All', 'Check-ins', 'RSVPs', 'Required Mondays', 'Import'] as const
 type Tab = (typeof TABS)[number]
-const SHEET: Record<Exclude<Tab, 'All' | 'Required Mondays' | 'Periods' | 'Import'>, Sheet> = { 'Check-ins': 'checks', RSVPs: 'rsvps' }
+const SHEET: Record<Exclude<Tab, 'All' | 'Required Mondays' | 'Import'>, Sheet> = { 'Check-ins': 'checks', RSVPs: 'rsvps' }
 
 const fileName = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
@@ -28,6 +28,7 @@ const fileName = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 export default function TeamAttendancePage() {
   const mondays = useRoute().rest[0] === MONDAYS_PATH
   const range = useCountRange()
+  const [editingPeriods, setEditingPeriods] = useState(false)
 
   return (
     <>
@@ -35,8 +36,20 @@ export default function TeamAttendancePage() {
         Who came, for how long, and the points from both. Choose a name to fix a mistake.
       </PageHead>
       <HereNowPanel />
-      <RangePicker range={range} />
+      <RangePicker range={range}>
+        <button type="button" className="btn" aria-expanded={editingPeriods} onClick={() => setEditingPeriods(!editingPeriods)}>
+          {editingPeriods ? 'Done with periods' : 'Edit periods'}
+        </button>
+      </RangePicker>
       <RangeNote range={range} />
+      {editingPeriods && (
+        <PeriodsPanel
+          onShow={(period) => {
+            range.set({ kind: 'period', id: period.id })
+            setEditingPeriods(false)
+          }}
+        />
+      )}
       {/* A new key when the link is opened, so it switches to Required Mondays even if the page was already open. */}
       <TeamAttendance key={mondays ? 'mondays' : 'all'} range={range} mondays={mondays} />
       <RequestsPanel />
@@ -45,7 +58,7 @@ export default function TeamAttendancePage() {
   )
 }
 
-/** Mentors and admins: everyone's sheets, fixing mistakes, points periods and importing. */
+/** Mentors and admins: everyone's sheets, fixing mistakes and importing. */
 function TeamAttendance({ range, mondays }: { range: ReturnType<typeof useCountRange>; mondays: boolean }) {
   const [tab, setTab] = useState<Tab>(mondays ? 'Required Mondays' : 'All')
   const [displaySheet, setDisplaySheet] = useState<Sheet>('points')
@@ -70,7 +83,7 @@ function TeamAttendance({ range, mondays }: { range: ReturnType<typeof useCountR
   // points or hours choice when sorting by Name or Days here.
   function choose(next: Tab) {
     setTab(next)
-    if (next !== 'All' && next !== 'Required Mondays' && next !== 'Periods' && next !== 'Import') setSortBy(SHEET_SORT[SHEET[next]])
+    if (next !== 'All' && next !== 'Required Mondays' && next !== 'Import') setSortBy(SHEET_SORT[SHEET[next]])
   }
 
   function download(sheet: Sheet) {
@@ -95,20 +108,13 @@ function TeamAttendance({ range, mondays }: { range: ReturnType<typeof useCountR
         ) : (
           <>Not pulling from Slack automatically yet: import an export, or <a href={SETUP} target="_blank" rel="noopener">set up the daily pull</a></>
         )}
-        {periods.length === 0 && '. Save a build season under Periods so every mentor counts the same dates.'}
+        {periods.length === 0 && '. Save a build season with Edit periods, above, so every mentor counts the same dates.'}
       </p>
 
       <Pick label="View" options={[...TABS]} value={tab} onChange={choose} />
 
       {tab === 'Import' ? (
         <ImportPanel />
-      ) : tab === 'Periods' ? (
-        <PeriodsPanel
-          onShow={(period) => {
-            range.set({ kind: 'period', id: period.id })
-            choose('All')
-          }}
-        />
       ) : (
         <>
           <div className="toolbar">

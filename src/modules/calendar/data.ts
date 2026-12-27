@@ -176,7 +176,7 @@ function listedOn(event: CalendarEvent, today: string): string {
 }
 
 /** Whether an event is over. */
-export function hasEnded(event: CalendarEvent, now: Date = new Date()): boolean {
+export function hasEnded(event: Pick<CalendarEvent, 'allDay' | 'end'>, now: Date = new Date()): boolean {
   return event.allDay ? event.end < chicagoDay(now) : Date.parse(event.end) <= now.getTime()
 }
 
@@ -546,15 +546,32 @@ export interface EventForm {
    * Always at least one row, so the form has a box to fill in.
    */
   links: SignUpLink[]
+  /**
+   * For a new event with 'In the app': its roles, like Concessions with 2
+   * spots. Always at least one row; empty ones are skipped. A saved event's
+   * roles are changed on the event instead (Add role and Edit list).
+   */
+  roles: RoleFields[]
 }
 
 /** An empty row for a sign-up link. */
 export const blankLink = (): SignUpLink => ({ name: '', link: '' })
 
+/** A role as typed in a form. */
+export interface RoleFields {
+  name: string
+  shift: string
+  /** How many people it needs, or blank for no limit. */
+  spots: string
+}
+
+/** An empty row for a role. */
+export const blankRole = (): RoleFields => ({ name: '', shift: '', spots: '' })
+
 /** An empty form, for an event today from 6 to 8 PM. */
 export function blankEventForm(now: Date = new Date()): EventForm {
   const today = chicagoDay(now)
-  return { title: '', allDay: false, day: today, lastDay: today, startClock: '18:00', endClock: '20:00', location: '', description: '', signUps: 'No sign-ups', links: [blankLink()] }
+  return { title: '', allDay: false, day: today, lastDay: today, startClock: '18:00', endClock: '20:00', location: '', description: '', signUps: 'No sign-ups', links: [blankLink()], roles: [blankRole()] }
 }
 
 /** The form for changing an event: its sign-up lines become the link rows, in order. */
@@ -575,7 +592,14 @@ export function formFromEvent(event: CalendarEvent): EventForm {
     description: descriptionLines(event.description ?? '').filter((line) => !signUpOnLine(line)).join('\n').replace(/\n{3,}/g, '\n\n').trim(),
     signUps: event.signUps ? 'In the app' : links.length > 0 ? 'With a link' : 'No sign-ups',
     links: links.length > 0 ? links : [blankLink()],
+    roles: [blankRole()],
   }
+}
+
+/** The form for "Duplicate": the event's own, with its roles and their times and spots, but not who signed up. */
+export function duplicateForm(event: CalendarEvent): EventForm {
+  const roles = jobsFor(jobsTable.rows(), event).map((job) => ({ name: job.name, shift: job.shift, spots: job.spots === null ? '' : String(job.spots) }))
+  return { ...formFromEvent(event), roles: roles.length > 0 ? roles : [blankRole()] }
 }
 
 /** The "Sign up:" lines for the form's links, or what to fix. Empty rows are skipped. */
@@ -636,21 +660,30 @@ export async function addEvent(form: EventForm): Promise<Result<CalendarEvent>> 
 }
 
 /**
- * "Duplicate": add a new event from the form, which starts as a copy of
- * `original`. When the copy takes sign-ups in the app, it gets the
- * original's roles too, with their times and spots, but not who signed up.
- * Student leaders, mentors and admins.
+ * Add a new event with the roles in the form, for Add event and Duplicate.
+ * Gives what to tell the person. The roles are checked before anything is
+ * saved, and only count when the event takes sign-ups in the app. If one
+ * still doesn't save, the event is there, so this says so instead of
+ * failing: trying again would add the event twice.
  */
-export async function duplicateEvent(original: CalendarEvent, form: EventForm): Promise<Result<CalendarEvent>> {
+export async function addEventWithRoles(form: EventForm): Promise<Result<string>> {
+  const roles = form.signUps === 'In the app' ? form.roles.filter((role) => role.name.trim() || role.shift.trim() || role.spots.trim()) : []
+  const names: string[] = []
+  for (const role of roles) {
+    const problem = checkRole(role, names)
+    if (!problem.ok) return problem
+    names.push(role.name)
+  }
+  const input = eventFromForm(form)
+  if (!input.ok) return input
+  if (roles.length > 0 && hasEnded(input.value)) return fail("That day has passed, so it can't take sign-ups. Pick a day that's still to come.")
   const added = await addEvent(form)
   if (!added.ok) return added
-  const roles = jobsFor(jobsTable.rows(), original)
-  if (!added.value.signUps) return added
   for (const role of roles) {
-    const copied = await addJob(added.value, { name: role.name, shift: role.shift, spots: role.spots === null ? '' : String(role.spots) })
-    if (!copied.ok) return fail(`The copy is on the calendar, but not all its roles are: ${copied.error} Add the rest with Add role.`)
+    const saved = await addJob(added.value, role)
+    if (!saved.ok) return ok(`The event is on the calendar, but not all its roles are: ${saved.error} Add the rest with Add role.`)
   }
-  return added
+  return ok("Added. It's on the team calendar for everyone.")
 }
 
 /** Change an event the app added. Student leaders, mentors and admins. */
@@ -848,6 +881,19 @@ export function jobText(job: Pick<Job, 'name' | 'shift'>): string {
   return job.shift ? `${job.name}, ${job.shift}` : job.name
 }
 
+/** A role's fields, tidied, or what to fix. `taken` is the names the event's other roles have. */
+function checkRole(role: Omit<RoleFields, 'spots'> & { spots?: string }, taken: string[]): Result<Pick<Job, 'name' | 'shift' | 'spots'>> {
+  const name = role.name.trim()
+  const shift = role.shift.trim()
+  if (!name) return fail('Give the role a name, like Concessions.')
+  if (name.length > JOB_LIMITS.name) return fail(`Make the role's name ${JOB_LIMITS.name} letters or fewer.`)
+  if (shift.length > JOB_LIMITS.shift) return fail(`Make the time ${JOB_LIMITS.shift} letters or fewer.`)
+  const spots = readSpots(role.spots ?? '')
+  if (!spots.ok) return spots
+  if (taken.some((other) => other.trim().toLowerCase() === name.toLowerCase())) return fail(`This event already has a role called ${name}.`)
+  return ok({ name, shift, spots: spots.value })
+}
+
 /** For student leaders, mentors and admins: add a job to an event that takes sign-ups in the app. */
 export async function addJob(event: CalendarEvent, job: { name: string; shift: string; spots?: string }): Promise<Result<Job>> {
   const me = currentUser()
@@ -855,15 +901,9 @@ export async function addJob(event: CalendarEvent, job: { name: string; shift: s
   if (!canManageSignUps(me)) return fail('Only student leaders and mentors can add roles. Ask one of them.')
   if (!event.signUps) return fail('Take sign-ups on this event first, then add roles.')
   if (hasEnded(event)) return fail("This event is over, so it can't get new roles.")
-  const name = job.name.trim()
-  const shift = job.shift.trim()
-  if (!name) return fail('Give the role a name, like Concessions.')
-  if (name.length > JOB_LIMITS.name) return fail(`Make the role's name ${JOB_LIMITS.name} letters or fewer.`)
-  if (shift.length > JOB_LIMITS.shift) return fail(`Make the time ${JOB_LIMITS.shift} letters or fewer.`)
-  const spots = readSpots(job.spots ?? '')
-  if (!spots.ok) return spots
-  if (jobsFor(jobsTable.rows(), event).some((j) => j.name.toLowerCase() === name.toLowerCase())) return fail(`This event already has a role called ${name}.`)
-  return jobsTable.insert({ event_id: event.id, name, shift, spots: spots.value } as Fields<Job>)
+  const role = checkRole(job, jobsFor(jobsTable.rows(), event).map((j) => j.name))
+  if (!role.ok) return role
+  return jobsTable.insert({ event_id: event.id, ...role.value } as Fields<Job>)
 }
 
 /** For student leaders, mentors and admins: change how many people a job needs. Blank is no limit. */

@@ -1,12 +1,13 @@
+import type { ReactNode } from 'react'
 import { BASE_POINTS } from './points'
 import { rangeText } from './periods'
 import { periodsTable, useCountRange } from './data'
 
-/** The dates points are counted over: a period mentors saved, all time, or dates someone picks. Anyone can switch. */
-export function RangePicker({ range }: { range: ReturnType<typeof useCountRange> }) {
+/** The dates points are counted over: a period mentors saved, all time, or dates someone picks. Anyone can switch. `children` go at the end of the row, like Edit periods. */
+export function RangePicker({ range, children }: { range: ReturnType<typeof useCountRange>; children?: ReactNode }) {
   const periods = periodsTable.useRows()
   return (
-    <div className="toolbar">
+    <div className="toolbar" style={{ alignItems: 'end' }}>
       <label className="field" htmlFor="att-period">
         Count points over
         <select
@@ -32,6 +33,7 @@ export function RangePicker({ range }: { range: ReturnType<typeof useCountRange>
         To
         <input id="att-to" className="input" type="date" value={range.to ?? ''} min={range.from} onChange={(e) => range.set({ kind: 'custom', from: range.from ?? '', to: e.target.value })} />
       </label>
+      {children}
     </div>
   )
 }

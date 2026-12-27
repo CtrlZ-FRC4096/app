@@ -18,6 +18,8 @@ mentors and admins choose the purchasers.
   this page reads and changes them through `src/modules/purchasing/data.ts`
   (`useBuyers()`, `setBuyer()`, `canChooseBuyers()`, `canBeBuyer()`), and the
   database rules are in `supabase/migrations/..._purchasing_orders.sql`.
+- **Sort** lists people by name, or by when they joined, newest or oldest
+  first (`sortMembers()`).
 - **Find someone** narrows the list by name. If nobody matches, it says so,
   with a button to clear the search.
 - **Mentors choose the scouting strategy team** (#167) with the **Strategy
