@@ -1,18 +1,9 @@
 import { createPortal } from 'react-dom'
 import { makeQr, qrPath } from '../modules/scouting/qr'
-import { sheetsOf } from './labels'
+import { printLabels, sharesLabels } from './labelPdf'
+import { sheetsOf, titleSize, type PrintLabel } from './labels'
+import { toast } from './toast'
 import './labels.css'
-
-/** What to print on one label. */
-export interface PrintLabel {
-  key: string
-  /** The big text: a bin's name or a battery's number. */
-  title: string
-  /** The small line under it. */
-  note: string
-  /** The full web address its QR code opens. */
-  link: string
-}
 
 /** What to put in the printer, and how to print, for the page with the Print button. */
 export function LabelPaperNote() {
@@ -20,8 +11,18 @@ export function LabelPaperNote() {
     <p className="note" style={{ margin: 0 }}>
       Fits <strong>Avery 5163</strong> label sheets (also 8163 for inkjet printers, or any 2" × 4" sheet with 10 labels). Print on letter paper at 100% or "Actual size", not "Fit to page".
       Try plain paper first, and hold it against a label sheet to check that it lines up.
+      {sharesLabels() && ' On this device, Print opens the Share menu: scroll down and tap Print there.'}
     </p>
   )
+}
+
+/** The Print button for labels. On an iPhone or iPad it opens the Share menu with a PDF (labelPdf.ts). */
+export function PrintLabelsButton(props: { labels: PrintLabel[]; className: string }) {
+  async function print() {
+    const problem = await printLabels(props.labels)
+    if (problem) toast(problem)
+  }
+  return <button type="button" className={props.className} disabled={props.labels.length === 0} onClick={() => void print()}>Print</button>
 }
 
 /**
@@ -42,12 +43,6 @@ export function LabelSheets(props: { labels: PrintLabel[] }) {
     </div>,
     document.body,
   )
-}
-
-/** The size class for a title, so long ones fit. */
-function titleSize(title: string): string | undefined {
-  if (title.length > 16) return 'long'
-  return title.length > 7 ? 'medium' : undefined
 }
 
 function Label({ label }: { label: PrintLabel }) {
