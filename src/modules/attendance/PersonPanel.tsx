@@ -117,7 +117,7 @@ export function PersonPanel(props: { row: Report<AttendancePerson>['rows'][numbe
                       </span>
                     </td>
                     <td className="num">{record?.hours === null || record?.hours === undefined ? '' : record.hours.toFixed(2)}</td>
-                    <td className="num">{record?.points ?? ''}</td>
+                    <td className="num">{!record || record.waiting ? '' : record.points}</td>
                   </tr>
                 )
               })}

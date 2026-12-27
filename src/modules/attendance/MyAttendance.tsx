@@ -74,7 +74,7 @@ export function MyAttendance(props: {
               {days.map((d) => (
                 <tr key={d.day}>
                   <td style={{ whiteSpace: 'nowrap' }}>{dayLabel(d.day)}</td>
-                  <td className={'num ' + (d.points < 0 ? 'cell-bad' : d.points >= 2 ? 'cell-good' : '')}>{d.points}</td>
+                  <td className={'num ' + (d.points < 0 ? 'cell-bad' : d.points >= 2 ? 'cell-good' : '')}>{d.waiting ? <span className="muted">Not yet</span> : d.points}</td>
                   <td className="num">{d.hours === null ? '' : d.hours.toFixed(2)}</td>
                   <td>{d.rsvp === 'yes' ? "I'll come" : d.rsvp === 'no' ? "Can't come" : <span className="muted">No answer</span>}</td>
                   <td>

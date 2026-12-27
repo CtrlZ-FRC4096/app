@@ -237,9 +237,10 @@ export function useAttendance() {
 export function useReport(range: { from?: string; to?: string }, showHidden = false): Report<AttendancePerson> {
   const { people, checks, rsvps } = useAttendance()
   const { from, to } = range
+  const day = today()
   return useMemo(
-    () => buildReport(showHidden ? people : people.filter((p) => !p.hidden), checks, rsvps, { from, to }),
-    [people, checks, rsvps, from, to, showHidden],
+    () => buildReport(showHidden ? people : people.filter((p) => !p.hidden), checks, rsvps, { from, to }, day),
+    [people, checks, rsvps, from, to, day, showHidden],
   )
 }
 
@@ -282,11 +283,12 @@ export function useMyAttendance(range: { from?: string; to?: string }): { person
   const members = membersTable.useRows()
   const person = findMyPerson(people, members, id)
   const { from, to } = range
+  const day = today()
   const row = useMemo(() => {
     if (!person) return null
     const mine = { checks: checks.filter((c) => c.person_id === person.id), rsvps: rsvps.filter((r) => r.person_id === person.id) }
-    return buildReport([person], mine.checks, mine.rsvps, { from, to }).rows[0] ?? null
-  }, [person, checks, rsvps, from, to])
+    return buildReport([person], mine.checks, mine.rsvps, { from, to }, day).rows[0] ?? null
+  }, [person, checks, rsvps, from, to, day])
   return { person, row }
 }
 
@@ -1014,7 +1016,7 @@ export function cellText(record: DayRecord | undefined, sheet: Sheet): string {
   if (!record) return ''
   switch (sheet) {
     case 'points':
-      return String(record.points)
+      return record.waiting ? '' : String(record.points)
     case 'hours':
       return record.hours === null ? (record.stillIn ? '?' : '') : record.hours.toFixed(2)
     case 'checks':
