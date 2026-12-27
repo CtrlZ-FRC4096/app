@@ -51,6 +51,9 @@ export into an Excel workbook). It works the same way:
   | No | 1 | 1 | 2 |
   | No answer | 0 | 1 | 2 |
 
+  Today doesn't count until someone has clocked out, or the day ends: saying
+  Yes in the morning doesn't take a point off before the meeting.
+
 Days and times are in Central time, whatever the computer's time zone.
 
 ## Clocking in from the app

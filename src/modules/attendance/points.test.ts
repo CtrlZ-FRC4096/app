@@ -83,6 +83,26 @@ describe('buildReport', () => {
     expect(report.rows[1].hours).toBe(0)
   })
 
+  it("doesn't count today until someone has clocked out, or the day is over", () => {
+    const day = '2026-01-12'
+    const poll = [{ person_id: 'a', day, coming: true }, { person_id: 'b', day, coming: false }]
+    const tap = (direction: 'in' | 'out', clock: string) => ({ person_id: 'a', direction, at: teamInstant(day, clock), ignored: false })
+    const there = [tap('in', '18:00')]
+    const done = [...there, tap('out', '20:30')]
+    const cases: [string, typeof there, string, number, number][] = [
+      ['before the meeting', [], day, 0, 0],
+      ['clocked in', there, day, 0, 0],
+      ['clocked out', done, day, 3, 0],
+      ['back in again', [...done, tap('in', '20:45')], day, 0, 0],
+      ['the next day, having missed it', [], '2026-01-13', -1, 1],
+      ['the next day, having come', done, '2026-01-13', 3, 1],
+    ]
+    for (const [when, taps, today, alex, blake] of cases) {
+      const points = Object.fromEntries(buildReport(people, taps, poll, {}, today).rows.map((r) => [r.person.id, r.points]))
+      expect(points, when).toEqual({ a: BASE_POINTS + alex, b: BASE_POINTS + blake })
+    }
+  })
+
   it('limits the report to a range of days', () => {
     const report = buildReport(people, checks, rsvps, { from: '2026-01-09' })
     expect(report.days).toEqual(['2026-01-09'])

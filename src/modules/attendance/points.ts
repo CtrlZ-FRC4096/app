@@ -77,6 +77,8 @@ export interface DayRecord {
   sessions: Session[]
   hours: number | null
   points: number
+  /** Today, until they've clocked out or the day ends: no points yet either way, since the meeting may not be over. */
+  waiting: boolean
   /** Checked in but never out. Their time doesn't count until a mentor adds the check-out. */
   stillIn: boolean
 }
@@ -115,12 +117,17 @@ interface ReportRsvp {
  * The whole report: every person's day-by-day RSVP, sessions, hours and
  * points. A meeting day is any day with a check-in or a poll answer.
  * `from` and `to` (days, inclusive) limit it to part of the season.
+ *
+ * `today` doesn't count until someone has clocked out, or the day ends:
+ * the poll goes out in the morning, and someone who said yes hasn't missed
+ * the meeting before it's happened.
  */
 export function buildReport<P extends ReportPerson>(
   people: P[],
   checks: ReportCheck[],
   rsvps: ReportRsvp[],
   range: { from?: string; to?: string } = {},
+  today = teamDay(new Date()),
 ): Report<P> {
   const inRange = (day: string) => (!range.from || day >= range.from) && (!range.to || day <= range.to)
   const checksByKey = new Map<string, ReportCheck[]>()
@@ -158,13 +165,15 @@ export function buildReport<P extends ReportPerson>(
         const rsvp: Rsvp = answer === undefined ? null : answer ? 'yes' : 'no'
         const list = sessions(checksByKey.get(key) ?? [])
         const dayHours = hoursOf(list)
-        const dayPts = dayPoints(rsvp, dayHours)
+        const stillIn = list.some((s) => s.out === null)
+        const waiting = day >= today && (dayHours === null || stillIn)
+        const dayPts = waiting ? 0 : dayPoints(rsvp, dayHours)
         points += dayPts
         if (dayHours !== null) {
           hours += dayHours
           daysPresent += 1
         }
-        record.set(day, { day, rsvp, sessions: list, hours: dayHours, points: dayPts, stillIn: list.some((s) => s.out === null) })
+        record.set(day, { day, rsvp, sessions: list, hours: dayHours, points: dayPts, waiting, stillIn })
       }
       return { person, days: record, points, hours, daysPresent }
     })

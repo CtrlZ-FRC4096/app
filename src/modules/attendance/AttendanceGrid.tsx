@@ -81,6 +81,6 @@ function tone(record: Parameters<typeof cellText>[0], sheet: Sheet): string {
   if (!record) return ''
   if (record.stillIn && sheet !== 'rsvps') return 'cell-warn'
   if (sheet === 'points') return record.points < 0 ? 'cell-bad' : record.points >= 2 ? 'cell-good' : ''
-  if (sheet === 'rsvps') return record.rsvp === 'yes' && record.hours === null ? 'cell-bad' : ''
+  if (sheet === 'rsvps') return record.rsvp === 'yes' && record.hours === null && !record.waiting ? 'cell-bad' : ''
   return ''
 }
