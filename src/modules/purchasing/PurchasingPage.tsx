@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { useMemberNames, useMembers, type Member } from '../../core/members'
 import { navigate, useRoute } from '../../core/router'
 import { isMentor, useSession } from '../../core/session'
@@ -30,6 +30,7 @@ import {
   isLate,
   isOnItsWay,
   itemLink,
+  markItemSeen,
   matchParts,
   planFor,
   receiveItem,
@@ -49,6 +50,7 @@ import {
   summaryText,
   useBuyers,
   useCanOrder,
+  useHasUnread,
   useReceipts,
   useItems,
   waitingByVendor,
@@ -56,7 +58,7 @@ import {
   type PurchaseItem,
   type View,
 } from './data'
-import { Receipts } from './Receipts'
+import { OpenReceiptButtons, Receipts } from './Receipts'
 import { VendorOrder } from './VendorOrder'
 
 // Fields and their boxes may shrink to the screen's width. Without this, a
@@ -256,6 +258,28 @@ function useInventoryRequest(rest: string[]): Asking | null {
 }
 
 /**
+ * Wrap an item's name in this. Once it's on the screen (not just further
+ * down the list), your notifications about that item are marked read.
+ */
+function Seen(props: { itemId: string; children: ReactNode }) {
+  const { itemId } = props
+  const ref = useRef<HTMLSpanElement>(null)
+  const unread = useHasUnread(itemId)
+  useEffect(() => {
+    if (!unread || !ref.current) return
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      observer.disconnect()
+      // If it can't be saved, it just stays new: nobody pressed anything, so there's no message.
+      void markItemSeen(itemId)
+    }, { threshold: 0.5 })
+    observer.observe(ref.current)
+    return () => observer.disconnect()
+  }, [itemId, unread])
+  return <span ref={ref}>{props.children}</span>
+}
+
+/**
  * One item in a list. Tapping it opens it for changing, except on its
  * buttons, which sit apart so they're easy to hit on a phone.
  */
@@ -302,7 +326,9 @@ function ItemRow(props: { item: PurchaseItem; showStatus: boolean; onOpen: () =>
   return (
     <div style={{ flexWrap: 'wrap', cursor: 'pointer' }} onClick={open}>
       <span style={{ flex: '1 1 16rem', minWidth: 0, overflowWrap: 'anywhere' }}>
-        <button type="button" className="name-btn" onClick={props.onOpen}><strong>{item.name}</strong></button>
+        <Seen itemId={item.id}>
+          <button type="button" className="name-btn" onClick={props.onOpen}><strong>{item.name}</strong></button>
+        </Seen>
         {' '}× {item.quantity}
         {props.showStatus && <>{' '}<Pill tone={status.tone}>{status.label}</Pill></>}
         {isLate(item) && <>{' '}<Pill tone="warn">Late</Pill></>}
@@ -321,6 +347,7 @@ function ItemRow(props: { item: PurchaseItem; showStatus: boolean; onOpen: () =>
         <button type="button" className="btn btn-sm" onClick={() => void share()}>Share</button>
         {item.tracking && <button type="button" className="btn btn-sm" onClick={() => void copyTracking()}>Copy tracking</button>}
         <TrackLink number={item.tracking} />
+        <OpenReceiptButtons itemId={item.id} />
         {item.link && (
           <a className="btn btn-sm" href={item.link} target="_blank" rel="noopener noreferrer">Open link</a>
         )}
@@ -452,7 +479,7 @@ function ItemForm(props: { item: PurchaseItem | null; start?: NewItem; bomPartId
     <form className="panel-body" style={{ maxWidth: '70ch', minWidth: 0 }} onSubmit={save}>
       {/* Always whoever filled in the form: it can't be picked or changed. */}
       <p className="note" style={{ margin: 0 }}>
-        {item ? `Requested by ${nameOf(item.requested_by)} · ${shortDate(item.created_at)}` : `Requested by ${me.name}`}
+        {item ? <Seen itemId={item.id}>Requested by {nameOf(item.requested_by)} · {shortDate(item.created_at)}</Seen> : `Requested by ${me.name}`}
         {props.bomPartId && ' · from the BOM: fill in what\'s missing, like the link and the priority'}
         {props.fromInventory && ' · from Inventory: check the number needed and the priority'}
       </p>

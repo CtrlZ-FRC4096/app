@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import type { Member } from '../../core/members'
+import { notificationsTable } from '../../core/notifications'
 import { parseRoute } from '../../core/router'
 import { changesTable as inventoryChanges, itemsTable as inventoryTable, type Item as InventoryItem } from '../inventory/data'
 import {
@@ -37,6 +38,7 @@ import {
   FROM_PURCHASING,
   type InventoryPlan,
   cartCsv,
+  markItemSeen,
   markOrdered,
   orderCsv,
   orderTotalText,
@@ -426,6 +428,26 @@ describe('itemLink', () => {
       expect(link, from).toBe(`https://app.team4096.org/#/purchasing/item/${item.id}`)
       expect(parseRoute(new URL(link).hash)).toEqual({ id: 'purchasing', rest: ['item', item.id] })
     }
+  })
+})
+
+describe('markItemSeen', () => {
+  it('marks your notifications about that item read, and no others', async () => {
+    notificationsTable.reset()
+    const [seen, other] = itemsTable.rows()
+    const add = async (title: string, member_id: string, url: string) => {
+      await notificationsTable.insert({ member_id, title, body: '', url, read_at: null, topic: null, pushed_at: null })
+    }
+    await add('ordered', DEMO_PEOPLE.alex, `./#/purchasing/item/${seen.id}`)
+    await add('arrived', DEMO_PEOPLE.alex, `./#/purchasing/item/${seen.id}`)
+    await add('another item', DEMO_PEOPLE.alex, `./#/purchasing/item/${other.id}`)
+    await add('another page', DEMO_PEOPLE.alex, './#/purchasing')
+    await add("someone else's", DEMO_PEOPLE.pat, `./#/purchasing/item/${seen.id}`)
+
+    expect((await markItemSeen(seen.id)).ok).toBe(true)
+    const read = notificationsTable.rows().filter((n) => n.read_at !== null && n.url?.includes('purchasing')).map((n) => n.title)
+    expect(read.sort()).toEqual(['arrived', 'ordered'])
+    notificationsTable.reset()
   })
 })
 

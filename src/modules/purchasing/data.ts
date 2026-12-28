@@ -27,6 +27,7 @@ import { createTable, fail, newestFirst, ok, type Fields, type Result, type Row 
 import { DEMO_PEOPLE } from '../../core/demo'
 import { currentUser, isLeader, isMentor, useSession, type User } from '../../core/session'
 import type { Member } from '../../core/members'
+import { forPerson, markRead, notificationHref, notificationsTable, useNotifications, type AppNotification } from '../../core/notifications'
 import type { Role } from '../../core/roles'
 import { isLive, supabase } from '../../core/supabase'
 import { href } from '../../core/router'
@@ -416,6 +417,27 @@ export function carrierFor(number: string): Carrier | null {
  */
 export function itemLink(item: Pick<PurchaseItem, 'id'>, base: string = location.href): string {
   return new URL(href('purchasing', 'item', item.id), base).href
+}
+
+/** The new (unread) notifications about an item: the ones that open it. */
+export function unreadAbout(notifications: AppNotification[], itemId: string): AppNotification[] {
+  return notifications.filter((n) => n.read_at === null && notificationHref(n.url) === href('purchasing', 'item', itemId))
+}
+
+/** Whether you have a new notification about an item. */
+export function useHasUnread(itemId: string): boolean {
+  return unreadAbout(useNotifications(), itemId).length > 0
+}
+
+/** You've seen an item on the page, so mark your notifications about it read. */
+export async function markItemSeen(itemId: string): Promise<Result> {
+  const me = currentUser()
+  if (!me) return fail('Sign in first.')
+  for (const notification of unreadAbout(forPerson(notificationsTable.rows(), me.id), itemId)) {
+    const result = await markRead(notification)
+    if (!result.ok) return result
+  }
+  return ok(null)
 }
 
 /**

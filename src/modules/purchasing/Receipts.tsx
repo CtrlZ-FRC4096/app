@@ -22,6 +22,40 @@ import {
 const TAP_SIZE = 44
 const PREVIEW = { maxWidth: '100%', maxHeight: '60vh', objectFit: 'contain', justifySelf: 'center' } as const
 
+/** Open a receipt in a new tab. */
+async function openReceipt(receipt: Receipt) {
+  // The tab has to open during the tap, or phones block it. The address
+  // comes after, once the link is made.
+  const tab = window.open('', '_blank')
+  const result = await receiptLink(receipt)
+  if (!result.ok) {
+    tab?.close()
+    toast(result.error)
+    return
+  }
+  if (!tab) {
+    toast('Your browser blocked the new tab. Allow pop-ups for this site and try again.')
+    return
+  }
+  tab.opener = null
+  tab.location.href = result.value
+}
+
+/**
+ * Buttons that open an item's receipts straight from the list. Nothing for
+ * people who can't open receipts, or an item without one.
+ */
+export function OpenReceiptButtons(props: { itemId: string }) {
+  const canOpen = useCanOrder()
+  const receipts = useReceipts(props.itemId)
+  if (!canOpen) return null
+  return receipts.map((receipt, i) => (
+    <button key={receipt.id} type="button" className="btn btn-sm" onClick={() => void openReceipt(receipt)}>
+      {receipts.length > 1 ? `Open receipt ${i + 1}` : 'Open receipt'}
+    </button>
+  ))
+}
+
 /** An item's receipts. File preparation and upload happen through data.ts, in the private existing bucket. */
 export function Receipts(props: { item: PurchaseItem; showAdd: boolean }) {
   const nameOf = useMemberNames()
@@ -94,24 +128,6 @@ export function Receipts(props: { item: PurchaseItem; showAdd: boolean }) {
     }
   }
 
-  async function open(receipt: Receipt) {
-    // The tab has to open during the tap, or phones block it. The address
-    // comes after, once the link is made.
-    const tab = window.open('', '_blank')
-    const result = await receiptLink(receipt)
-    if (!result.ok) {
-      tab?.close()
-      toast(result.error)
-      return
-    }
-    if (!tab) {
-      toast('Your browser blocked the new tab. Allow pop-ups for this site and try again.')
-      return
-    }
-    tab.opener = null
-    tab.location.href = result.value
-  }
-
   async function remove(receipt: Receipt) {
     if (deletingId !== receipt.id) {
       setDeletingId(receipt.id)
@@ -139,7 +155,7 @@ export function Receipts(props: { item: PurchaseItem; showAdd: boolean }) {
               <span className="note">Added by {nameOf(receipt.created_by)} · {shortDate(receipt.created_at)}</span>
             </span>
             <span className="toolbar">
-              <button type="button" className="btn btn-sm" onClick={() => void open(receipt)}>Open</button>
+              <button type="button" className="btn btn-sm" onClick={() => void openReceipt(receipt)}>Open</button>
               <button type="button" className="btn btn-sm" onClick={() => void remove(receipt)}>
                 {deletingId === receipt.id ? 'Press again to delete' : 'Delete'}
               </button>
