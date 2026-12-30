@@ -475,6 +475,10 @@ describe('the home page summary', () => {
     expect(shown.at(-1)?.text).toBe('2 more on the Pit checklist')
   })
 
+  it('opens the item you tap on the home page', () => {
+    expect(assignedPitItems([item('1', ['a'])], [], qm3, 'a')[0].path).toEqual(['item', '1'])
+  })
+
   it('works on the home page with no schedule saved', () => {
     const Tile = () => createElement('p', null, usePitSummary().text)
     expect(renderToString(createElement(Tile))).toBe('<p>6 of 6 left for practice</p>')

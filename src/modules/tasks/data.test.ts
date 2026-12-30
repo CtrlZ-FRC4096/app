@@ -260,9 +260,10 @@ describe('the home page', () => {
 
   it('needs your attention for your own late tasks, as one line', () => {
     const late = (title: string) => task({ title, assignee_ids: [alex], due_date: '2026-11-15' })
-    const cases = [[late('Sweep')], [late('Sweep'), late('Mop')], [task({ assignee_ids: [alex], due_date: DAY })]]
+    const sweep = late('Sweep')
+    const cases = [[sweep], [late('Sweep'), late('Mop')], [task({ assignee_ids: [alex], due_date: DAY })]]
     expect(cases.map((tasks) => taskNotices(tasks, alex, DAY))).toEqual([
-      [{ tone: 'warn', text: 'Late: Sweep' }],
+      [{ tone: 'warn', text: 'Late: Sweep', path: ['task', sweep.id] }],
       [{ tone: 'warn', text: '2 of your tasks are late' }],
       [],
     ])
@@ -282,6 +283,7 @@ describe('the home page', () => {
       { text: 'Mop', tone: 'plain', note: 'In progress · Due today' },
       { text: 'Dust', tone: 'plain', note: undefined },
     ])
+    expect(assignedTasks(few, alex, DAY).every((item) => item.path?.[0] === 'task' && item.path[1] === item.id)).toBe(true)
     const many = Array.from({ length: HOME_TASKS + 2 }, () => mine({}))
     const items = assignedTasks(many, alex, DAY)
     expect(items).toHaveLength(HOME_TASKS + 1)

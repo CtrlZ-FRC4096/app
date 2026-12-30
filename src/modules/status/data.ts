@@ -629,7 +629,7 @@ export function assignedPitItems(items: PitItem[], checks: PitCheck[], match: Pi
   const checked = checkedIds(checks, match.key)
   const left = myItems(items, personId).filter((item) => !checked.has(item.id))
   const note = `For ${shortName(match)}`
-  const shown: AssignedItem[] = left.slice(0, HOME_ITEMS).map((item) => ({ id: item.id, tone: 'plain', text: item.text, note }))
+  const shown: AssignedItem[] = left.slice(0, HOME_ITEMS).map((item) => ({ id: item.id, tone: 'plain', text: item.text, path: ['item', item.id], note }))
   const more = left.length - HOME_ITEMS
   if (more > 0) shown.push({ id: 'more', tone: 'plain', text: `${more} more on the Pit checklist` })
   return shown

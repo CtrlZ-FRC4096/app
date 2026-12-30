@@ -707,7 +707,7 @@ export function useTaskSummary(role: Role): Notice {
 export function taskNotices(tasks: Task[], personId: string, day: string = today(), subteamIds: ReadonlySet<string> = NO_SUBTEAMS): Notice[] {
   const late = myTasks(tasks, personId, subteamIds).filter((task) => isLate(task, day))
   if (late.length === 0) return []
-  if (late.length === 1) return [{ tone: 'warn', text: `Late: ${late[0].title}` }]
+  if (late.length === 1) return [{ tone: 'warn', text: `Late: ${late[0].title}`, path: ['task', late[0].id] }]
   return [{ tone: 'warn', text: `${late.length} of your tasks are late` }]
 }
 
@@ -729,7 +729,7 @@ export function assignedTasks(tasks: Task[], personId: string, day: string = tod
     const late = isLate(task, day)
     const note = [late && 'Late', task.status === 'in_progress' && STATUS_NAMES.in_progress, dueText(task.due_date, day)]
       .filter(Boolean).join(' · ')
-    return { id: task.id, tone: late ? 'warn' : 'plain', text: task.title, ...(note && { note }) }
+    return { id: task.id, tone: late ? 'warn' : 'plain', text: task.title, path: ['task', task.id], ...(note && { note }) }
   })
   const more = mine.length - HOME_TASKS
   if (more > 0) items.push({ id: 'more', tone: 'plain', text: `${more} more on the Task board` })
