@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   HOME_ITEMS, MAX_ITEM_LENGTH, PRACTICE_KEY, PRACTICE_MATCH, addPitItem, assignPitItem, belongsToSubgroup, canCheck, checkedIds, checksTable, defaultMatch, itemsTable,
   matchProgress, movePitItem, movePitItemTo, myItems, ourMatches, pitSummary, positionBetween, progressByPerson, progressText,
-  assignedPeople, suggestedFor, canManagePit, clearPitChecklist, takenOffText, removePitItem, renameProgramming, renamePitItem, reorderPitItem, setPitItemCompleted, setPitItemSubgroup, setSubgroupMembers, subgroupMembersStore, uncheckAllPitItems, uncheckedByPerson,
+  assignedPeople, suggestedFor, canManagePit, clearPitChecklist, takenOffText, removePitItem, renamePitItem, reorderPitItem, setPitItemCompleted, setPitItemSubgroup, setSubgroupMembers, subgroupsTable, uncheckAllPitItems, uncheckedByPerson,
   assignPitItems, assignedPitItems, assignedText, notInText, usePitSummary, type AssignPlan, type PitCheck, type PitItem,
   COMING_UP, DISPLAY_STALE_MS, QUEUE_AT, clockTime, countdownText, keepPitDisplayFresh, keepScreenAwake, pitDisplay, ratingText, readyText, type PitDisplayInput,
 } from './data'
@@ -24,10 +24,16 @@ const QM3 = `${EVENT_KEY}_qm3`
 const texts = () => itemsTable.rows().map((item) => item.text)
 const byText = (text: string) => itemsTable.rows().find((item) => item.text === text)!
 
+/** Start with only these subgroups set up, whatever the example data has. */
+async function onlySubgroups(groups: Record<string, string[]>) {
+  await subgroupsTable.removeMany(subgroupsTable.rows().map((row) => row.id))
+  await subgroupsTable.insertMany(Object.entries(groups).map(([subgroup, member_ids]) => ({ subgroup, member_ids })))
+}
+
 beforeEach(() => {
   setDemoRole('student')
   membersTable.reset()
-  subgroupMembersStore.reset()
+  subgroupsTable.reset()
   itemsTable.reset()
   checksTable.reset()
   scheduleStore.reset()
@@ -40,9 +46,9 @@ describe('choosing people for items', () => {
     expect(assignedPeople([])).toEqual([])
   })
 
-  it('suggests people already on items, and the other subgroups’ members, when the whole team can be chosen', () => {
-    // Software in the example data is Jordan and Morgan; Mechanical isn't set up on this device.
-    subgroupMembersStore.set({ Software: [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan] })
+  it('suggests people already on items, and the other subgroups’ members, when the whole team can be chosen', async () => {
+    // Software in the example data is Jordan and Morgan; Mechanical isn't set up.
+    await onlySubgroups({ Software: [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan] })
     const onItems = [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat, DEMO_PEOPLE.jordan]
     const cases: [string[], string[] | undefined][] = [
       [['Software'], undefined],
@@ -90,15 +96,6 @@ describe('choosing people for items', () => {
     ]
     for (const [plan, people, text] of cases) expect(assignedText(plan, people, members)).toBe(text)
   })
-
-  it('keeps a device’s saved Programming people as Software’s, after the rename', () => {
-    const cases: [Record<string, string[]>, Record<string, string[]>][] = [
-      [{ Programming: ['a'], Mechanical: ['b'] }, { Mechanical: ['b'], Software: ['a'] }],
-      [{ Programming: ['a'], Software: ['c'] }, { Software: ['c'] }],
-      [{ Mechanical: ['b'] }, { Mechanical: ['b'] }],
-    ]
-    for (const [saved, after] of cases) expect(renameProgramming(saved)).toEqual(after)
-  })
 })
 
 describe('changing items: student leaders, mentors and admins only', () => {
@@ -126,7 +123,7 @@ describe('changing items: student leaders, mentors and admins only', () => {
       for (const [what, change] of Object.entries(changes)) {
         itemsTable.reset()
         checksTable.reset()
-        subgroupMembersStore.reset()
+        subgroupsTable.reset()
         setDemoRole(role)
         const before = { items: itemsTable.rows(), checks: checksTable.rows() }
         const result = await change()
@@ -200,9 +197,9 @@ describe('changing items: student leaders, mentors and admins only', () => {
   it('checks only the people being added, so someone already on an item never stops a change', async () => {
     setDemoRole('leader')
     const code = byText('Code deployed')
-    // Jordan and Sam are on Code deployed, but on this device Software is
-    // only Morgan now, and Sam's access has been switched off.
-    subgroupMembersStore.set((groups) => ({ ...groups, Software: [DEMO_PEOPLE.morgan] }))
+    // Jordan and Sam are on Code deployed, but Software is only
+    // Morgan now, and Sam's access has been switched off.
+    await onlySubgroups({ Software: [DEMO_PEOPLE.morgan] })
     const cases: [string, string[], boolean][] = [
       ['add Morgan', [DEMO_PEOPLE.jordan, DEMO_PEOPLE.sam, DEMO_PEOPLE.morgan], true],
       ['take Sam off', [DEMO_PEOPLE.jordan], true],
@@ -485,12 +482,12 @@ describe('the home page summary', () => {
   })
 })
 
-describe('subgroup members (on this device)', () => {
-  it('lists everyone for General and for a subgroup nobody has set up', () => {
+describe('subgroup members', () => {
+  it('lists everyone for General and for a subgroup nobody has set up', async () => {
     expect(belongsToSubgroup('anyone', 'General')).toBe(true)
-    subgroupMembersStore.set({})
+    await onlySubgroups({})
     expect(belongsToSubgroup('anyone', 'Mechanical')).toBe(true)
-    subgroupMembersStore.set({ Mechanical: [] })
+    await onlySubgroups({ Mechanical: [] })
     expect(belongsToSubgroup('anyone', 'Mechanical')).toBe(false)
   })
 
@@ -504,9 +501,9 @@ describe('subgroup members (on this device)', () => {
     expect(byText('Batteries charged and numbered').assignee_ids).toEqual([])
   })
 
-  it('takes off only people taken out of this device’s list, never when a subgroup is first set up', async () => {
+  it('takes off only people taken out of the list, never when a subgroup is first set up', async () => {
     setDemoRole('mentor')
-    subgroupMembersStore.set({}) // A new device: no subgroup set up. Code deployed is Jordan's.
+    await onlySubgroups({}) // No subgroup set up yet. Code deployed is Jordan's.
     const code = () => byText('Code deployed').assignee_ids
     expect((await setSubgroupMembers('Software', [DEMO_PEOPLE.morgan])).ok).toBe(true)
     expect((await setSubgroupMembers('Software', [DEMO_PEOPLE.morgan, DEMO_PEOPLE.pat])).ok).toBe(true)
@@ -514,6 +511,16 @@ describe('subgroup members (on this device)', () => {
     expect((await assignPitItem(byText('Code deployed').id, [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan])).ok).toBe(true)
     expect((await setSubgroupMembers('Software', [DEMO_PEOPLE.pat])).ok).toBe(true)
     expect(code()).toEqual([DEMO_PEOPLE.jordan])
+    // One row for the subgroup, changed each time, not a new one.
+    expect(subgroupsTable.rows()).toMatchObject([{ subgroup: 'Software', member_ids: [DEMO_PEOPLE.pat] }])
+  })
+
+  it('takes nobody off items when the list couldn’t be saved', async () => {
+    setDemoRole('mentor')
+    const update = vi.spyOn(subgroupsTable, 'update').mockResolvedValue({ ok: false, error: 'No connection.' })
+    expect(await setSubgroupMembers('Electrical', [DEMO_PEOPLE.pat])).toEqual({ ok: false, error: 'No connection.' })
+    update.mockRestore()
+    expect(byText('Batteries charged and numbered').assignee_ids).toEqual([DEMO_PEOPLE.alex])
   })
 })
 

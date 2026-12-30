@@ -165,6 +165,44 @@ describe('pit checklist checks', () => {
   })
 })
 
+describe('pit checklist subgroups', () => {
+  const setUp = (person: string | null, subgroup = 'Electrical') =>
+    db.as<{ id: string; created_by: string }>(person, 'insert into public.pit_checklist_subgroups (subgroup, member_ids) values ($1, $2) returning *', [subgroup, [student]])
+
+  it('lets a student leader, mentor or admin set one up, and the others see and change it', async () => {
+    const [row] = await setUp(leader)
+    expect(row.created_by).toBe(leader)
+    await setUp(mentor, 'Mechanical')
+    await setUp(admin, 'Software')
+    for (const person of [leader, mentor, admin]) {
+      expect(await db.as(person, 'update public.pit_checklist_subgroups set member_ids = $2 where id = $1 returning member_ids', [row.id, [other]])).toEqual([{ member_ids: [other] }])
+      expect(await db.as(person, 'select id from public.pit_checklist_subgroups')).toHaveLength(3)
+    }
+  })
+
+  it("doesn't let a student see, set up or change one, even one they're in", async () => {
+    const [row] = await setUp(leader)
+    expect(await db.as(student, 'select * from public.pit_checklist_subgroups')).toEqual([])
+    await expect(setUp(student, 'Mechanical')).rejects.toThrow(PERMISSION_DENIED)
+    expect(await db.as(student, "update public.pit_checklist_subgroups set member_ids = '{}' where id = $1 returning id", [row.id])).toEqual([])
+  })
+
+  it("doesn't let anyone signed out, or a leader whose access is off, see or set one up", async () => {
+    await setUp(mentor)
+    await expect(db.as(null, 'select * from public.pit_checklist_subgroups')).rejects.toThrow(PERMISSION_DENIED)
+    await expect(setUp(null, 'Mechanical')).rejects.toThrow(PERMISSION_DENIED)
+    await db.switchOff(leader)
+    expect(await db.as(leader, 'select * from public.pit_checklist_subgroups')).toEqual([])
+    await expect(setUp(leader, 'Mechanical')).rejects.toThrow(PERMISSION_DENIED)
+  })
+
+  it('keeps one list for each subgroup, and none for General', async () => {
+    await setUp(leader)
+    await expect(setUp(mentor)).rejects.toThrow('unique constraint')
+    await expect(setUp(leader, 'General')).rejects.toThrow('check constraint')
+  })
+})
+
 describe('signed out or switched off', () => {
   it("can't read or change anything when not signed in", async () => {
     const item = await addItem([student])

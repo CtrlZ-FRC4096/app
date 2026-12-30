@@ -6,8 +6,8 @@ import { PIT_SUBGROUPS, setSubgroupMembers, useSubgroupMembers, type PitSubgroup
 /**
  * Who's in each subgroup, for student leaders, mentors and admins: one row
  * per subgroup with its people as name tags. Tap a row to change them in
- * the same People picker the items use. Saved on this device (see the
- * README). General isn't here: it's always everyone.
+ * the same People picker the items use. Saved in the team database,
+ * so it's the same on every device. General isn't here: it's always everyone.
  */
 export function SubgroupsPanel(props: { onSaved: (message: string) => void }) {
   const members = useMembers()
@@ -18,7 +18,7 @@ export function SubgroupsPanel(props: { onSaved: (message: string) => void }) {
   return (
     <Panel title="Subgroups">
       <p className="panel-body note" style={{ margin: 0 }}>
-        Who can be given each subgroup's items. Saved on this device only. General items can go to anyone.
+        Who can be given each subgroup's items. Everyone who runs the checklist shares these lists. General items can go to anyone.
       </p>
       <ul className="pit-subgroups">
         {PIT_SUBGROUPS.filter((group) => group !== 'General').map((group) => {
