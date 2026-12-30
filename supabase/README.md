@@ -464,8 +464,10 @@ and `SLACK_BOT_TOKEN`, and only reads the database.
 
 ## Looking after it
 
-- **Someone leaves the team:** Members > **Switch off**. They lose access
-  straight away, even if they're still in Slack.
+- **Someone leaves the team:** deactivate their Slack account, and the app
+  switches them off that night (see [the Members README](../src/modules/members/README.md)).
+  To do it straight away, or if they're staying in Slack: Members > **Switch
+  off**.
 - **Staying awake:** the free plan pauses a project after a week without
   use. The "Keep the database awake" workflow prevents that by asking it a
   small question twice a week. GitHub stops scheduled workflows in a repo
