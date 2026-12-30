@@ -126,7 +126,7 @@ export function today(now: Date = new Date()): string {
 }
 
 /** The day `days` after `day` (before, if it's negative), like 2026-11-21. */
-function dayFrom(day: string, days: number): string {
+export function dayFrom(day: string, days: number): string {
   // Noon, so changing to or from daylight saving time can't move the day.
   const date = new Date(`${day}T12:00:00`)
   date.setDate(date.getDate() + days)

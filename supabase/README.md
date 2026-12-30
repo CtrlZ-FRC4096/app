@@ -205,6 +205,7 @@ the functions can read.
 | `slack` | Slack messages from the team's bot: to yourself (anyone), or to people and a channel (mentors). Used through `src/core/slack.ts` |
 | `calendar` | The team's Google Calendar: everyone sees its events; student leaders, mentors and admins add events, change or remove the ones the app added, and turn sign-ups in the app on or off for any event. Used through `src/core/calendar.ts` |
 | `push` | Phone notifications (Web Push): the public key browsers need to turn them on, and a test to your own devices. Uses the `web-push` package (a mentor approved it). Used through `src/core/push.ts`. |
+| `signup-events` | The team calendar's events in the next two days that take sign-ups in the app, for the afternoon's Slack reminders, which run in GitHub without the Google key. JWT checking is off; it checks `ATTENDANCE_POLL_SECRET` before reading anything, takes no input and changes nothing. |
 | `scouting-reminders` | Scouting match reminders (#286): run every minute by the database (pg_cron). Reads assignments not yet reminded, gets each event's schedule from The Blue Alliance with its latest predicted times, and sends each scout one notification about 10 minutes before their match through `send_scouting_reminder()`. JWT checking is off; it checks `PUSH_WEBHOOK_SECRET` before reading anything and takes no input. Rules in `reminders.ts`. Set up in step 6, part 5, below. |
 | `push-notification` | Sends a saved purchase notification (or scouting match reminder) to its member's devices. It accepts a notification ID only, checks a shared secret before reading that row, and uses the Edge Function's `SUPABASE_SERVICE_ROLE_KEY` only to access that notification and its requester's devices. The database keeps the same notification in the app's bell (`src/core/notifications.ts`). |
 
@@ -451,7 +452,10 @@ runs every afternoon and sends the reminders listed in
 `src/modules/reminders.ts`. How to write one is in `src/core/reminders.ts`,
 with an example in `src/modules/example/reminders.ts`. It runs in GitHub
 rather than Supabase, with the `database` environment's `SUPABASE_DB_URL`
-and `SLACK_BOT_TOKEN`, and only reads the database.
+and `SLACK_BOT_TOKEN`, and only reads the database. The Calendar's reminder
+also needs `ATTENDANCE_POLL_SECRET` there (the attendance poll uses the same
+one), to ask the `signup-events` server function for events. Without it, only
+that reminder doesn't go out.
 
 - **Try it:** **Actions > Send Slack reminders > Run workflow**, with your
   Slack user ID in **test_to** (in Slack: your profile > **⋮** > **Copy

@@ -64,6 +64,9 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          # For the team calendar, from the signup-events server function.
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          ATTENDANCE_POLL_SECRET: ${{ secrets.ATTENDANCE_POLL_SECRET }}
           # Scheduled runs send. Runs started by hand only count, unless "send" is ticked.
           REMINDERS_SEND: ${{ github.event_name == 'schedule' || inputs.send }}
           # Passed as a variable, never pasted into the script.

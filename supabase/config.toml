@@ -10,6 +10,11 @@ project_id = "ctrlz-app"
 [functions.attendance-poll]
 verify_jwt = false
 
+# The Slack reminders ask for tomorrow's sign-up events from GitHub, not signed
+# in, so the function checks ATTENDANCE_POLL_SECRET before reading anything.
+[functions.signup-events]
+verify_jwt = false
+
 # The purchase push is called by the database (pg_net), which isn't signed
 # in either, so it checks PUSH_WEBHOOK_SECRET before reading anything.
 [functions.push-notification]

@@ -70,6 +70,14 @@ describe('planReminders', () => {
     ])
   })
 
+  it("holds back only the reminders that need the calendar when it can't be loaded", () => {
+    const calendar = reminder({ name: 'Events', calendar: true, messages: ({ calendar_events }) => (calendar_events as { title: string }[]).map((e) => ({ to: 'U0TEST0001', text: e.title })) })
+    const event = { id: 'a', title: 'Outreach', start: '2026-11-03', end: '2026-11-03', allDay: true, location: null, description: null, url: null, fromApp: true, addedBy: null, signUps: true }
+    const counts = (events: typeof event[] | null) => planReminders([calendar, reminder({})], tables, monday, events).map((r) => [r.messages.length, r.problems.length])
+    expect(counts(null)).toEqual([[0, 1], [2, 0]])
+    expect(counts([event])).toEqual([[1, 0], [2, 0]])
+  })
+
   it('sends nothing when a reminder makes far too many messages', () => {
     const flood = reminder({ messages: () => Array.from({ length: MAX_MESSAGES_PER_REMINDER + 1 }, () => ({ to: 'U0TEST0001', text: 'Hi' })) })
     const [run] = planReminders([flood], tables, monday)

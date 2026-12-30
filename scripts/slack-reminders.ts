@@ -12,7 +12,9 @@
  * Needs, from the "database" environment:
  *   SUPABASE_DB_URL   the database connection string (secret)
  *   SLACK_BOT_TOKEN   the Slack bot token, xoxb-... (secret)
+ *   ATTENDANCE_POLL_SECRET  lets it ask the signup-events server function for the calendar (secret)
  * And from the workflow:
+ *   SUPABASE_URL      the team database's address, for that server function
  *   REMINDERS_SEND    "true" to send; anything else only counts the messages
  *   SLACK_TEST_TO     optional: a Slack user (U…) or channel (C…) ID to send one test message to, instead of the reminders
  *
@@ -23,6 +25,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createSlack } from '../supabase/functions/_shared/slack.ts'
+import type { CalendarEvent } from '../src/core/calendar'
 import { planReminders, tablesFor, tablesQuery, todayInChicago, type Tables } from '../src/core/reminders'
 import { REMINDERS } from '../src/modules/reminders'
 
@@ -46,6 +49,26 @@ function psql(script: string): string {
   }
 }
 
+/** The calendar's events that take sign-ups, from the signup-events server function, or null if they can't be loaded. */
+async function signUpEvents(): Promise<CalendarEvent[] | null> {
+  const url = env('SUPABASE_URL')
+  const secret = env('ATTENDANCE_POLL_SECRET')
+  if (!url || !secret) return null
+  try {
+    const response = await fetch(`${url.replace(/\/$/, '')}/functions/v1/signup-events`, {
+      method: 'POST',
+      headers: { 'x-attendance-poll-secret': secret },
+      signal: AbortSignal.timeout(30_000),
+    })
+    const body = (await response.json()) as { events?: CalendarEvent[]; error?: string }
+    if (response.ok && Array.isArray(body.events)) return body.events
+    console.log(`::warning::Couldn't load the team calendar (${response.status}): ${body.error ?? 'no reason given'}`)
+  } catch {
+    console.log("::warning::Couldn't reach the signup-events server function.")
+  }
+  return null
+}
+
 async function main() {
   if (!token || !dbUrl) {
     console.log('::notice::Slack reminders are not set up yet (SLACK_BOT_TOKEN, SUPABASE_DB_URL). See supabase/README.md.')
@@ -67,8 +90,9 @@ async function main() {
   }
 
   const tables = JSON.parse(psql(tablesQuery(tablesFor(due)))) as Tables
+  const events = due.some((reminder) => reminder.calendar) ? await signUpEvents() : null
   let problems = 0
-  for (const run of planReminders(due, tables, today)) {
+  for (const run of planReminders(due, tables, today, events)) {
     const failed: string[] = [...run.problems]
     let sent = 0
     if (send) {
