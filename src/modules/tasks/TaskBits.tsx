@@ -4,7 +4,7 @@ import { useState } from 'react'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
 import { Pill } from '../../core/ui'
-import { STATUS_NAMES, dueText, isLate, moveAlong, moveBack, type Task } from './data'
+import { STATUS_NAMES, dueText, isLate, moveAlong, moveBack, undoDone, type Task } from './data'
 
 const STATUS_TONES = { todo: 'plain', in_progress: 'info', done: 'ok' } as const
 
@@ -28,7 +28,8 @@ export function TaskStatusLine(props: { task: Task }) {
 /**
  * The button that moves a task one step: "Start" at To do, "Mark done" when
  * it's in progress, and "Not done yet" (back to In progress) once it's done,
- * to undo a mis-tap.
+ * to undo a mis-tap. Marking a task done hides it, so that message has an
+ * Undo button too.
  */
 export function MoveButton(props: { task: Task; big?: boolean }) {
   const { task } = props
@@ -40,7 +41,12 @@ export function MoveButton(props: { task: Task; big?: boolean }) {
     setSaving(true)
     const result: Result<Task> = done ? await moveBack(task.id) : await moveAlong(task.id)
     setSaving(false)
-    toast(result.ok ? `${STATUS_NAMES[result.value.status]}: ${task.title}` : result.error)
+    say(result, result.ok && result.value.status === 'done')
+  }
+
+  function say(result: Result<Task>, canUndo: boolean) {
+    const text = result.ok ? `${STATUS_NAMES[result.value.status]}: ${task.title}` : result.error
+    toast(text, canUndo ? { label: 'Undo', onPress: () => void undoDone(task.id).then((undone) => say(undone, false)) } : undefined)
   }
 
   return (

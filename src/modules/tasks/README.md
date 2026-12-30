@@ -10,6 +10,9 @@ menu.
 - **My tasks**, at the top: your own unfinished tasks, soonest due first
   (late ones come first), each with a big button to move it along: **Start**,
   then **Mark done**. With none, it says "Nothing assigned to you".
+- **Undo** is on the message that pops up when you mark a task done, here or
+  on the board. It stays up for 8 seconds, and puts the task back to In
+  progress. After that, use Show done and **Not done yet** (below).
 - **Projects**: bigger jobs, like "Intake v2", each a card with its tasks.
   Its bar shows how many of its tasks are done ("4 of 7 tasks done"),
   counting all of them whatever the filters show. A project has a name,

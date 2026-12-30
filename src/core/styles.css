@@ -336,6 +336,10 @@ button.person-chip-remove:hover:not(:disabled) { border-color: var(--crit); }
 .crash { border: 1px solid var(--crit); background: var(--crit-bg); color: var(--ink); border-radius: var(--radius-lg); padding: 16px; display: grid; gap: 10px; }
 .crash pre { margin: 0; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: var(--radius); font-size: 14px; box-shadow: var(--shadow-lg); z-index: 30; max-width: calc(100% - 32px); }
+/* A message with a button, like Undo: the words, then the button at the end. */
+.toast-with-action { display: flex; align-items: center; gap: 12px; width: max-content; padding: 6px 6px 6px 16px; }
+.toast-with-action > span { min-width: 0; overflow-wrap: anywhere; }
+.toast button { flex: none; min-height: 44px; padding: 6px 16px; border: 1px solid currentColor; border-radius: var(--radius); background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
 /*
  * A message rises into view and sinks away. It moves with translate, not
  * transform, so the translateX(-50%) that centres it stays put. ToastHost

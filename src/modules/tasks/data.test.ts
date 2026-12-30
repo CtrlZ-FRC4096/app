@@ -9,7 +9,7 @@ import { ELECTRICAL, MECHANICAL, SOFTWARE, subteamMembersTable, subteamsTable } 
 import { peopleTable } from '../attendance/data'
 import {
   HOME_TASKS, SUBTEAMS, addTask, canMoveAlong, subteamIdsOf, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
-  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectTimeline, projectsTable, removeProject, startText, taskSummary, tasksTable, type Project, type ProjectFields, type Task, type TaskFields,
+  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectTimeline, projectsTable, removeProject, startText, taskSummary, tasksTable, undoDone, type Project, type ProjectFields, type Task, type TaskFields,
 } from './data'
 
 const { alex, jordan, casey, pat, sam } = DEMO_PEOPLE
@@ -119,6 +119,16 @@ describe('moving tasks along', () => {
     }
     expect(seen).toEqual([['in_progress', null], ['todo', null]])
     expect(await moveBack(id)).toMatchObject({ ok: false, error: expect.stringMatching(/hasn't been started/) })
+  })
+
+  it('undoes marking a task done, once: a second Undo leaves it In progress', async () => {
+    const { id } = named('Put the new drill bits away')
+    await moveAlong(id)
+    await moveAlong(id)
+    const undone = await undoDone(id)
+    expect(undone.ok && [undone.value.status, undone.value.done_at]).toEqual(['in_progress', null])
+    expect(await undoDone(id)).toMatchObject({ ok: false, error: expect.stringMatching(/nothing to undo/) })
+    expect(tasksTable.rows().find((t) => t.id === id)?.status).toBe('in_progress')
   })
 
   it("lets a student leader, mentor or admin move a task they aren't on along, and back", async () => {
