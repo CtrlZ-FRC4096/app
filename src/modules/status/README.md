@@ -150,7 +150,7 @@ popup (a mode of `ItemPopup.tsx`), with no ⋯ menu in the way:
   Enter adds the first name listed.
 - Under it are the people who can be added: the item's subgroup members.
   Tap a name to add it. Nothing is a checkbox.
-- For **General** items, and a subgroup not set up on this device, where
+- For **General** items, and a subgroup nobody has set up yet, where
   anyone can be chosen, it lists the people already on other items, and
   everyone else only once a name is typed (`suggestedFor()` in `data.ts`,
   and `pickablePeople()` in `src/core/members.ts`). The Add form does the
@@ -179,14 +179,14 @@ the message after says why, like "Skipped Code deployed: Pat Chen isn't in
 Software." Skipped items stay ticked, so you can give them to someone
 else. General items take anyone. Here and in the People popup, only the
 people being added are checked: someone already on an item never stops a
-change, even if their access was switched off or this device's subgroup
+change, even if their access was switched off or the subgroup's
 list doesn't have them.
 
 **Subgroups**, a panel at the bottom of the page (`SubgroupsPanel.tsx`),
 has a row for each subgroup with its people as name tags. Tap a row to
 change them in the same picker. Taking someone out of a subgroup also takes
 them off that subgroup's items, for everyone. Setting a subgroup up for the
-first time on a device, or adding someone, takes nobody off. General isn't
+first time, or adding someone, takes nobody off. General isn't
 listed: it's always everyone.
 
 **Clear list**, under the checklist, opens a small popup with two choices.
@@ -213,6 +213,8 @@ straight away (`supabase/migrations/..._pit_checklist.sql`):
 - `pit_checklist_checks`: one row per item checked for a match:
   `item_id`, `match_key` (like `2026ilch_qm12`, or `practice`), and who
   checked it and when (`created_by`, `created_at`).
+- `pit_checklist_subgroups`: one row per subgroup that has been set up, with
+  `member_ids` (who's in it).
 
 The database's rules, tested in `supabase/tests/pit-checklist.test.ts`:
 
@@ -223,15 +225,18 @@ The database's rules, tested in `supabase/tests/pit-checklist.test.ts`:
   rules the first migration made).
 - A student can only check or uncheck items assigned to them. The database
   refuses anything else.
+- Student leaders, mentors and admins see and change who's in each subgroup
+  (`..._pit_checklist_subgroups.sql`). Students don't see the lists.
 
-**Who's in each subgroup** is still saved in each browser, not the
-database: a student leader or mentor sets it on their own device, in the
-Subgroups panel. A subgroup nobody has set up on that device lists
-everyone. These lists decide who the People popups show and which items
-Assign people skips. They also change items for everyone: taking someone
-out of a subgroup takes them off that subgroup's items in the team
-database. Only people taken out of this device's list come off, so setting
-a subgroup up for the first time, or adding someone, takes nobody off.
+**Who's in each subgroup** is set once, in the Subgroups panel, and is the
+same on every device. A subgroup nobody has set up yet (no row) lists
+everyone; one with everyone taken out (an empty row) lists nobody. These
+lists are for the pit, and aren't the Roster's subteams: only mentors can
+see and change those, and they have no Drive team.
+
+Each browser used to keep its own lists. Those aren't moved over, because
+two devices could disagree: a student leader or mentor sets each subgroup
+once more.
 
 **Items from the old local preview** (saved in a browser before this
 change) aren't moved over. They stay in that browser's storage, unused.
@@ -256,7 +261,6 @@ passes no predictions to `matchesWithPredictions()`, so none can show.
 
 - Tiles showing each other module's summary (low stock, short BOM lines,
   and so on), built from each module's `useSummary` hook.
-- Saving subgroup members in the team database, so they're set once.
 - Should the checklist show which battery is in the robot (the Batteries
   module)?
 - The pit display: Nexus's live queue status (`useNexusStatus()`) where the

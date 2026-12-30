@@ -1,10 +1,8 @@
-import { createStore, useStore } from '../../core/store'
 import { createTable, fail, ok, type Result, type Row } from '../../core/table'
 import { plural } from '../../core/format'
 import { currentUser, isLeader } from '../../core/session'
 import { membersTable } from '../../core/members'
 import { DEMO_PEOPLE } from '../../core/demo'
-import { isLive } from '../../core/supabase'
 import { TEAM_TIME_ZONE } from '../../core/calendar'
 import type { Notice } from '../../core/registry'
 import type { Role } from '../../core/roles'
@@ -20,6 +18,7 @@ import { EVENT_KEY } from '../scouting/season'
 // ..._pit_checklist.sql), so everyone sees the same items and checks:
 //   pit_checklist_items   the items, with who each is assigned to
 //   pit_checklist_checks  one row per item checked for a match
+//   pit_checklist_subgroups  who's in each subgroup, like Mechanical
 // Student leaders, mentors and admins add, rename, assign, reorder and
 // remove items, clear the list, and check anything
 // (..._pit_checklist_student_leaders.sql). Students check only the items
@@ -29,37 +28,46 @@ import { EVENT_KEY } from '../scouting/season'
 export const PIT_SUBGROUPS = ['General', 'Mechanical', 'Electrical', 'Software', 'Drive team'] as const
 export type PitSubgroup = typeof PIT_SUBGROUPS[number]
 
-// Who's in each subgroup, on this device. It decides who the People popups
-// list and which items Assign people skips, and taking someone out of a
-// subgroup also takes them off its items for everyone (setSubgroupMembers()).
-// Still saved in each browser, not the team database: a student leader or
-// mentor sets it on their own device. A subgroup nobody has set up yet lists
-// everyone. The made-up members only make sense in demo mode.
-const DEMO_SUBGROUP_MEMBERS: Record<string, string[]> = {
-  Mechanical: [DEMO_PEOPLE.alex, DEMO_PEOPLE.jordan],
-  Electrical: [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat],
-  Software: [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan],
-  'Drive team': [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat],
+/**
+ * One row of the pit_checklist_subgroups table: who's in a subgroup. It
+ * decides who the People popups list and which items Assign people skips,
+ * and taking someone out of a subgroup also takes them off its items
+ * (setSubgroupMembers()). A subgroup with no row hasn't been set up yet, and
+ * lists everyone. General never has a row: it's always everyone.
+ */
+export interface PitSubgroupRow extends Row {
+  /** One of PIT_SUBGROUPS, except General. */
+  subgroup: string
+  /** Members' ids. */
+  member_ids: string[]
+  created_by: string | null
 }
 
-export const subgroupMembersStore = createStore<Record<string, string[]>>('status:subgroup-members', 1, () => (isLive ? {} : DEMO_SUBGROUP_MEMBERS))
+const exampleSubgroup = (id: string, subgroup: PitSubgroup, member_ids: string[]): PitSubgroupRow => ({
+  id, subgroup, member_ids, created_at: '2026-11-01T17:00:00Z', created_by: DEMO_PEOPLE.pat,
+})
 
-/** Programming was renamed Software: a device that saved Programming's people keeps them, as Software's. */
-export function renameProgramming(groups: Record<string, string[]>): Record<string, string[]> {
-  if (!('Programming' in groups)) return groups
-  const { Programming, ...rest } = groups
-  return 'Software' in rest ? rest : { ...rest, Software: Programming }
-}
+export const subgroupsTable = createTable<PitSubgroupRow>('pit_checklist_subgroups', {
+  demo: [
+    exampleSubgroup('00000000-0000-4000-8000-0000000c2001', 'Mechanical', [DEMO_PEOPLE.alex, DEMO_PEOPLE.jordan]),
+    exampleSubgroup('00000000-0000-4000-8000-0000000c2002', 'Electrical', [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat]),
+    exampleSubgroup('00000000-0000-4000-8000-0000000c2003', 'Software', [DEMO_PEOPLE.jordan, DEMO_PEOPLE.morgan]),
+    exampleSubgroup('00000000-0000-4000-8000-0000000c2004', 'Drive team', [DEMO_PEOPLE.alex, DEMO_PEOPLE.pat]),
+  ],
+})
 
-if ('Programming' in subgroupMembersStore.get()) subgroupMembersStore.set(renameProgramming)
+/** Who's in each subgroup, by its name. A subgroup nobody has set up yet isn't there. */
+type SubgroupMembers = Partial<Record<string, string[]>>
 
-export function useSubgroupMembers() {
-  return useStore(subgroupMembersStore)
+const bySubgroup = (rows: PitSubgroupRow[]): SubgroupMembers => Object.fromEntries(rows.map((row) => [row.subgroup, row.member_ids]))
+
+export function useSubgroupMembers(): SubgroupMembers {
+  return bySubgroup(subgroupsTable.useRows())
 }
 
 /** Whether someone can be assigned items in a subgroup. General, and a subgroup nobody has set up yet, take everyone. */
 export function belongsToSubgroup(id: string, subgroup: string): boolean {
-  const members = subgroupMembersStore.get()[subgroup]
+  const members = bySubgroup(subgroupsTable.rows())[subgroup]
   return subgroup === 'General' || members === undefined || members.includes(id)
 }
 
@@ -70,13 +78,13 @@ export function assignedPeople(items: Pick<PitItem, 'assignee_ids'>[]): string[]
 
 /**
  * Who a People popup lists before a name is typed, for items in these
- * subgroups. When the whole team can be chosen (General, or a subgroup with
- * no list on this device), that's the people already on items, plus the
+ * subgroups. When the whole team can be chosen (General, or a subgroup
+ * nobody has set up yet), that's the people already on items, plus the
  * members of the other subgroups given. Otherwise undefined: list everyone
  * who can be chosen, as a subgroup's own members are few.
  */
 export function suggestedFor(subgroups: string[], items: Pick<PitItem, 'assignee_ids'>[]): string[] | undefined {
-  const groups = subgroupMembersStore.get()
+  const groups = bySubgroup(subgroupsTable.rows())
   if (!subgroups.some((group) => group === 'General' || groups[group] === undefined)) return undefined
   return [...new Set([...assignedPeople(items), ...subgroups.flatMap((group) => groups[group] ?? [])])]
 }
@@ -208,7 +216,7 @@ export async function assignPitItem(id: string, assigneeIds: string[]): Promise<
   const item = findItem(id)
   if (!item) return fail(MISSING)
   // Only the people being added are checked. Someone already on the item
-  // stays, even if their access was switched off or this device's subgroup
+  // stays, even if their access was switched off or the subgroup's
   // list doesn't have them, so they never stop anyone else being changed.
   const wrong = checkAssignees(newPeople(item, assigneeIds), item.subgroup, true)
   if (wrong) return fail(wrong)
@@ -222,7 +230,7 @@ export async function assignPitItem(id: string, assigneeIds: string[]): Promise<
 /** A ticked item that Assign people leaves as it is, and who chosen isn't in its subgroup. */
 export interface SkippedItem {
   item: PitItem
-  /** The chosen people who aren't in the item's subgroup, on this device. */
+  /** The chosen people who aren't in the item's subgroup. */
   notIn: string[]
 }
 
@@ -397,10 +405,10 @@ export async function movePitItem(id: string, direction: -1 | 1): Promise<Result
 }
 
 /**
- * Choose who's in a subgroup, on this device. People taken out of this
- * device's list also come off that subgroup's items, for everyone. Setting
- * a subgroup up for the first time, or adding someone, takes nobody off:
- * with no list before, it isn't known who was meant to be taken out.
+ * Choose who's in a subgroup, for everyone. People taken out also come off
+ * that subgroup's items. Setting a subgroup up for the first time, or
+ * adding someone, takes nobody off: with no list before, it isn't known who
+ * was meant to be taken out.
  * Student leaders, mentors and admins only.
  */
 export async function setSubgroupMembers(subgroup: PitSubgroup, ids: string[]): Promise<Result> {
@@ -408,9 +416,11 @@ export async function setSubgroupMembers(subgroup: PitSubgroup, ids: string[]): 
   if (problem) return fail(problem)
   if (!PIT_SUBGROUPS.includes(subgroup) || subgroup === 'General') return fail('General includes all active team members.')
   if (ids.some((id) => !membersTable.rows().some((member) => member.id === id && member.active))) return fail('Choose active team members.')
-  const before = subgroupMembersStore.get()[subgroup]
-  const removed = before ? before.filter((id) => !ids.includes(id)) : []
-  subgroupMembersStore.set((groups) => ({ ...groups, [subgroup]: [...new Set(ids)] }))
+  const row = subgroupsTable.rows().find((r) => r.subgroup === subgroup)
+  const removed = row ? row.member_ids.filter((id) => !ids.includes(id)) : []
+  const member_ids = [...new Set(ids)]
+  const saved = row ? await subgroupsTable.update(row.id, { member_ids }) : await subgroupsTable.insert({ subgroup, member_ids })
+  if (!saved.ok) return saved
   for (const item of itemsTable.rows().filter((item) => item.subgroup === subgroup)) {
     const kept = item.assignee_ids.filter((id) => !removed.includes(id))
     if (kept.length === item.assignee_ids.length) continue

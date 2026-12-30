@@ -91,7 +91,7 @@ export function ItemPopup({ item, mode, onClose, onSaved }: {
  * The People popup for one item: who's on it, and adding or taking off
  * people with one tap each. Changes save straight away and never uncheck
  * the item. It lists the item's subgroup; where that's the whole team
- * (General, or a subgroup not set up on this device), the people already on
+ * (General, or a subgroup nobody has set up yet), the people already on
  * other items until a name is typed (suggestedFor()).
  */
 function ItemPeople(props: { item: PitItem; onSaved: (message: string) => void; onError: (error: string) => void; onClose: () => void }) {
