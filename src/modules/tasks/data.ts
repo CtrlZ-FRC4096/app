@@ -631,6 +631,16 @@ export async function moveBack(id: string): Promise<Result<Task>> {
   return setStatus(id, previous)
 }
 
+/**
+ * Undo marking a task done: back to In progress, the step before Done. If
+ * someone else has moved it back already, it stays where they put it.
+ */
+export async function undoDone(id: string): Promise<Result<Task>> {
+  const task = findTask(id)
+  if (task && task.status !== 'done') return fail(`“${task.title}” isn't marked done any more, so there's nothing to undo.`)
+  return moveBack(id)
+}
+
 // ---------------------------------------------------------------------------
 // Changing projects. Student leaders, mentors and admins only.
 

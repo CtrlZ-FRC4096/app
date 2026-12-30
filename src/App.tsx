@@ -7,7 +7,7 @@ import { initials } from './core/members'
 import { groupModules, useNothingHidden, type ModuleDefinition } from './core/registry'
 import { href, useRoute } from './core/router'
 import { resetAllStores } from './core/store'
-import { toast, useToast } from './core/toast'
+import { hideToast, toast, useToast } from './core/toast'
 import { ErrorBoundary, QuietBoundary } from './core/ErrorBoundary'
 import { loadPage } from './core/updates'
 import { Home } from './core/pages/Home'
@@ -419,9 +419,11 @@ function ToastHost() {
   const [shown, setShown] = useState(current)
   if (current && current !== shown) setShown(current)
   return (
-    <div className="toast" role="status" aria-live="polite" hidden={!current}>
+    <div className={'toast' + (shown?.action ? ' toast-with-action' : '')} role="status" aria-live="polite" hidden={!current}>
       {/* A new key for each message: it fades in, and a screen reader reads it even when the words repeat. */}
       {shown && <span key={shown.id}>{shown.text}</span>}
+      {/* Off while the message fades away, so a second tap can't press it again. */}
+      {shown?.action && <button type="button" disabled={!current} onClick={() => { hideToast(); shown.action?.onPress() }}>{shown.action.label}</button>}
     </div>
   )
 }
