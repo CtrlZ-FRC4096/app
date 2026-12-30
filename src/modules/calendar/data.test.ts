@@ -415,7 +415,8 @@ describe('sign-ups in demo mode', () => {
 
   it('keeps past events out of the list until someone asks for them, with who went', async () => {
     const at = (days: number) => new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
-    const page = await pageWith([event('qualifier', { title: 'FLL Qualifier', start: at(-30), end: at(-29.9) }), event('soon', { start: at(2), end: at(2.1) })])
+    // 45 days ago, so the month at the top never shows it: it can start up to 36 days back.
+    const page = await pageWith([event('qualifier', { title: 'FLL Qualifier', start: at(-45), end: at(-44.9) }), event('soon', { start: at(2), end: at(2.1) })])
     expect(page).toContain('Build session')
     expect(page).not.toContain('FLL Qualifier')
     expect(page).toContain('Show past events (1 day)')
