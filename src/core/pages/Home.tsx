@@ -134,7 +134,7 @@ function Summary({ module, role }: { module: ModuleDefinition; role: Role }) {
 function Attention({ module, role }: { module: ModuleDefinition; role: Role }) {
   const notices = module.useAttention!(role)
   return notices.map((notice) => (
-    <a key={notice.text} href={href(module.id)}>
+    <a key={notice.text} href={href(module.id, ...(notice.path ?? []))}>
       <Pill tone={notice.tone}>{module.name}</Pill>
       <span className="attention-text">{notice.text}</span>
       <span className="note open">Open →</span>
@@ -145,7 +145,7 @@ function Attention({ module, role }: { module: ModuleDefinition; role: Role }) {
 function Assigned({ module, role }: { module: ModuleDefinition; role: Role }) {
   const items = module.useAssigned!(role)
   return items.map((item) => (
-    <a key={item.id} href={href(module.id)}>
+    <a key={item.id} href={href(module.id, ...(item.path ?? []))}>
       <Pill tone={item.tone}>{module.name}</Pill>
       <span className="attention-text">
         {item.text}

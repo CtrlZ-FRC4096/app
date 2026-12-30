@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useMemberNames } from '../../core/members'
+import { href, useRoute } from '../../core/router'
 import { useSession } from '../../core/session'
 import { InView, PageHead, Panel, Pick } from '../../core/ui'
 import { ALL, SUBTEAMS, canManageTasks, findTasks, otherTasks, projectSections, useProjects, useTasks, type Project, type Task } from './data'
-import { Board } from './Board'
+import { Board, TaskCard } from './Board'
 import { MyTasks } from './MyTasks'
 import { ProjectForm } from './ProjectForm'
 import { Projects } from './Projects'
@@ -22,6 +23,9 @@ export default function TasksPage() {
   const tasks = useTasks()
   const projects = useProjects()
   const nameOf = useMemberNames()
+  // A link to one task, #/tasks/task/<id>, shows that task at the top of the page.
+  const [linkKind, linkedId] = useRoute().rest
+  const linked = tasks.find((task) => task.id === linkedId)
   const [subteam, setSubteam] = useState<string>(ALL)
   const [search, setSearch] = useState('')
   const [showDone, setShowDone] = useState(false)
@@ -55,6 +59,16 @@ export default function TasksPage() {
       <PageHead title="Task board">
         Projects and jobs for each subteam that aren't on the BOM or the pit checklist. Move yours along as you go.
       </PageHead>
+
+      {linkKind === 'task' && (
+        <Panel title="The task you opened" aside={<a className="btn tasks-tap" href={href('tasks')}>Close</a>}>
+          {linked ? (
+            <ul className="tasks-list"><TaskCard key={linked.id} task={linked} showSubteam onEdit={openTask} /></ul>
+          ) : (
+            <p className="note tasks-empty">That task is no longer on the Task board. Someone may have deleted it.</p>
+          )}
+        </Panel>
+      )}
 
       <MyTasks />
 

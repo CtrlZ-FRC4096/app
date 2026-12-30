@@ -8,6 +8,10 @@
  * Then it hands Slack's member list to private.sync_attendance_members, so
  * everyone in the channel has a row, named as they are in Slack.
  *
+ * It also tells private.sync_slack_access whose Slack account is
+ * deactivated, which switches off their access to the app
+ * (src/modules/members/slack-access.ts).
+ *
  * Needs, from the "database" environment and repo variables:
  *   SUPABASE_DB_URL        the database connection string (secret)
  *   SLACK_BOT_TOKEN        the Slack bot token, xoxb-... (secret)
@@ -22,6 +26,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseUsers } from '../src/modules/attendance/slack-export'
+import { accessLog, slackAccess, type AccessResult } from '../src/modules/members/slack-access'
 import { pickedDay, pullFrom, shortHistory, slackMembers, syncPayload } from '../src/modules/attendance/sync'
 
 const env = (name: string) => process.env[name]?.trim() ?? ''
@@ -70,13 +75,25 @@ async function everyPage(method: string, params: Record<string, string>, field: 
   return all
 }
 
-/** Run SQL as the database owner and return psql's plain output. */
-function psql(script: string): string {
+/** Run SQL as the database owner and return psql's plain output. `quiet` keeps psql's errors, which can quote a row, out of the public log. */
+function psql(script: string, quiet = false): string {
   const dir = mkdtempSync(join(tmpdir(), 'attendance-'))
   try {
     const file = join(dir, 'run.sql')
     writeFileSync(file, script)
-    return execFileSync('psql', [dbUrl, '--no-psqlrc', '--tuples-only', '--no-align', '--set', 'ON_ERROR_STOP=1', '--file', file], { encoding: 'utf8' }).trim()
+    return execFileSync('psql', [dbUrl, '--no-psqlrc', '--tuples-only', '--no-align', '--set', 'ON_ERROR_STOP=1', '--file', file], { encoding: 'utf8', stdio: ['pipe', 'pipe', quiet ? 'ignore' : 'inherit'] }).trim()
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+/** Run a query quietly with some JSON, as :'data'. psql reads it from a file, so its size doesn't matter, and quotes it safely. */
+function psqlWith(data: unknown, query: string): string {
+  const dir = mkdtempSync(join(tmpdir(), 'attendance-'))
+  try {
+    const file = join(dir, 'data.json')
+    writeFileSync(file, JSON.stringify(data))
+    return psql(`\\set data \`cat '${file}'\`\n${query}\n`, true)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -96,6 +113,18 @@ async function main() {
   console.log(`Reading the channel from ${oldest.toISOString()}${asked ? ' (the day picked when running it)' : ''}`)
 
   const users = parseUsers(await everyPage('users.list', {}, 'members'))
+
+  // Anyone who left Slack loses their access to the app. If this goes wrong,
+  // the attendance pull still runs, and the run is marked as failed.
+  try {
+    const result = JSON.parse(psqlWith(slackAccess(users), "select private.sync_slack_access(:'data'::jsonb);")) as AccessResult
+    for (const line of accessLog(result)) console.log(line)
+  } catch {
+    // Not the error itself: it could name someone, and this log is public.
+    console.log("::error::Couldn't check who has left Slack, so nobody's access changed.")
+    process.exitCode = 1
+  }
+
   const messages = await everyPage('conversations.history', { channel, oldest: String(oldest.getTime() / 1000), inclusive: 'true' }, 'messages')
   const payload = syncPayload(users, messages)
   console.log(`${messages.length} messages: ${payload.rsvps.length} poll answers (Jibble isn't read anymore)`)

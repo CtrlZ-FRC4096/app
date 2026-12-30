@@ -8,9 +8,10 @@ import {
   addPost,
   checkPost,
   countKind,
-  keepKind,
+  keepPosts,
   postsTable,
   removePost,
+  setDone,
   summaryText,
   type Kind,
   type Post,
@@ -21,11 +22,14 @@ beforeEach(() => {
 })
 
 /** Made-up posts for the counting tests. */
-function somePosts(kind: Kind, count: number): Post[] {
+function somePosts(kind: Kind, count: number, done = false): Post[] {
   return Array.from({ length: count }, (_, index) => ({
     id: `${kind}-${index}`,
     kind,
     text: 'Something to look at',
+    done,
+    done_at: done ? '2026-10-29T00:00:00Z' : null,
+    done_by: null,
     created_at: '2026-10-28T00:00:00Z',
     created_by: null,
   }))
@@ -73,21 +77,33 @@ describe('removePost', () => {
   })
 })
 
-describe('keepKind', () => {
-  it('shows everything when the filter is All', () => {
-    expect(keepKind(postsTable.rows(), 'All')).toHaveLength(3)
+describe('setDone', () => {
+  it('notes when and who, and clears both when marked not done', async () => {
+    const [first] = postsTable.rows()
+    expect(await setDone(first.id, true)).toMatchObject({ ok: true, value: { done: true, done_at: expect.any(String), done_by: expect.any(String) } })
+    expect(await setDone(first.id, false)).toMatchObject({ ok: true, value: { done: false, done_at: null, done_by: null } })
   })
+})
 
-  it('shows one kind on its own', () => {
-    expect(keepKind(postsTable.rows(), 'Problem').map((post) => post.kind)).toEqual(['Problem'])
-    expect(keepKind(postsTable.rows(), 'Idea')).toHaveLength(2)
+describe('keepPosts', () => {
+  const doneProblem = somePosts('Problem', 1, true)[0]
+  const [idea] = somePosts('Idea', 1)
+  const problem = { ...doneProblem, id: 'open-problem', done: false, done_at: null }
+  const posts = [doneProblem, idea, problem]
+
+  it('shows what the chosen button says, with the done ones last', () => {
+    expect(keepPosts(posts, 'All')).toEqual([idea, problem, doneProblem])
+    expect(keepPosts(posts, 'Problem')).toEqual([problem, doneProblem])
+    expect(keepPosts(posts, 'Idea')).toEqual([idea])
+    expect(keepPosts(posts, 'Done')).toEqual([doneProblem])
   })
 })
 
 describe('countKind', () => {
-  it('counts only the kind asked for', () => {
-    expect(countKind(postsTable.rows(), 'Idea')).toBe(2)
-    expect(countKind(postsTable.rows(), 'Problem')).toBe(1)
+  it('counts only the kind asked for, and not the done ones', () => {
+    const posts = [...somePosts('Idea', 2), ...somePosts('Problem', 1), ...somePosts('Problem', 4, true)]
+    expect(countKind(posts, 'Idea')).toBe(2)
+    expect(countKind(posts, 'Problem')).toBe(1)
   })
 })
 
@@ -101,7 +117,8 @@ describe('summaryText', () => {
     expect(summaryText(somePosts('Problem', 3))).toBe('3 problems')
   })
 
-  it('says so when nothing has been sent', () => {
+  it('tells nothing sent from everything done', () => {
     expect(summaryText([])).toBe('Nothing sent yet')
+    expect(summaryText(somePosts('Problem', 2, true))).toBe('All done')
   })
 })

@@ -18,6 +18,7 @@
  *
  * Messages to people whose access is switched off are dropped for you.
  */
+import type { CalendarEvent } from './calendar'
 import type { Member } from './members'
 import { checkSlackMessage, type SlackMessage } from './slack'
 
@@ -42,6 +43,12 @@ export interface Reminder {
   days: Day[]
   /** The tables it reads, like ['bom_parts']. It gets every row of each, plus members. */
   tables: string[]
+  /**
+   * Set to true to also get the team calendar's events that take sign-ups in
+   * the app, for the next two days, as calendar_events. If they can't be loaded, this reminder
+   * doesn't go out, and the others still do.
+   */
+  calendar?: boolean
   /** Today's messages, from those rows. Return [] when there's nothing to say. */
   messages: (tables: Tables, today: Today) => SlackMessage[]
 }
@@ -97,15 +104,19 @@ export interface ReminderRun {
   problems: string[]
 }
 
-/** Each reminder due today, with the messages to send and anything wrong with them. */
-export function planReminders(reminders: Reminder[], tables: Tables, today: Today): ReminderRun[] {
+/**
+ * Each reminder due today, with the messages to send and anything wrong with
+ * them. `events` is null when the calendar couldn't be loaded.
+ */
+export function planReminders(reminders: Reminder[], tables: Tables, today: Today, events: CalendarEvent[] | null = null): ReminderRun[] {
   const switchedOff = new Set(tables.members.filter((m) => !m.active).map((m) => m.slack_user_id))
   return reminders
     .filter((reminder) => reminder.days.includes(today.day))
     .map((reminder) => {
+      if (reminder.calendar && !events) return { name: reminder.name, messages: [], problems: ["It needs the team calendar, which couldn't be loaded, so none were sent."] }
       let made: SlackMessage[]
       try {
-        made = reminder.messages(tables, today)
+        made = reminder.messages(events ? { ...tables, calendar_events: events } : tables, today)
       } catch (error) {
         return { name: reminder.name, messages: [], problems: [`It crashed: ${error instanceof Error ? error.message : String(error)}`] }
       }

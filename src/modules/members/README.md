@@ -10,6 +10,22 @@ mentors and admins choose the purchasers.
 - **Admins change roles** (student, student leader, mentor, admin) and
   **switch off access** for people who have left the team. Switched-off people can't see anything,
   straight away.
+- **People who leave Slack are switched off automatically**, the night after
+  their Slack account is deactivated. The nightly "Pull attendance from
+  Slack" workflow does it (`slack-access.ts` here, `scripts/attendance-sync.ts`,
+  and `private.sync_slack_access` in `supabase/migrations/..._members_left_slack.sql`),
+  and admins get a notification in the app with the names. To avoid locking
+  out people who are still on the team:
+  - only a deactivated Slack account counts, never someone just missing from
+    Slack's answer, and if Slack doesn't answer nothing changes;
+  - if more than a quarter of the team (and more than 3 people) seem to leave
+    at once, nobody is switched off and admins are asked to look;
+  - if the account is active again, their access comes back the next night;
+  - what an admin does by hand always wins: switch someone back on, and the
+    check leaves them on;
+  - the last admin is never switched off.
+
+  Leaving the attendance channel doesn't count, only leaving the workspace.
 - **Mentors and admins choose the purchasers** (#144) with the **Purchaser**
   tick on each person's row. Purchasers place and change orders in
   Purchasing, along with mentors and admins. It's an extra permission, not a

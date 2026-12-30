@@ -2,13 +2,14 @@
  * 3D printing module data: the print board, a queue for the team's one 3D
  * printer.
  *
- * A job is a BOM part to print: how many, and the filament and settings to
- * use. It goes Ready to print → Printing → Printed. When a print comes off
+ * A job is something to print: how many, and the filament and settings to
+ * use. It's either a part in the BOM, or something that isn't, like a jig or
+ * a pit tool, which has its own name, file link and due date. It goes Ready to print → Printing → Printed. When a print comes off
  * the printer, someone says how many came out good and how many failed. Good
  * ones count through the part's 3D printer stage in the BOM; if more are
  * still needed, the job goes back to Ready to print.
  *
- * Only parts with a 3D printer stage in the BOM can be added. That stage's
+ * A BOM part needs a 3D printer stage before it can be added. That stage's
  * due date also decides the order of the queue, so there's one date to set.
  *
  * The table is made by supabase/migrations/..._printing_jobs.sql, which also
@@ -20,13 +21,20 @@ import { isLeader, type Role } from '../../core/roles'
 import { currentUser } from '../../core/session'
 import { isLive } from '../../core/supabase'
 import { createTable, fail, type Fields, type Result, type Row } from '../../core/table'
-import { countMade, partsTable, stepsTable, systemsTable, type BomSystem, type Part, type Step } from '../bom/data'
+import { countMade, isOverdue, partsTable, stepsTable, systemsTable, today as todaysDate, type BomSystem, type Part, type Step } from '../bom/data'
 
 export type PrintStatus = 'ready' | 'printing' | 'printed'
 
 /** One row of printing_jobs. */
 export interface PrintJob extends Row {
-  part_id: string
+  /** The part in the BOM, or null for something that isn't in it. */
+  part_id: string | null
+  /** What it is, when it isn't in the BOM, like "Drill jig". Null for a BOM part, like the next two. */
+  name: string | null
+  /** Where its file is. Always an https:// link. */
+  link: string | null
+  /** When it's needed, like "2026-11-20". */
+  due_date: string | null
   /** How many good ones are wanted. */
   quantity: number
   /** How many good ones are made so far. */
@@ -49,25 +57,36 @@ export interface PrintJob extends Row {
 // The example Pivot spacer in the BOM, which has a 3D printer stage.
 const PIVOT_SPACER = '00000000-0000-4000-8000-0000000b1003'
 
+const IN_BOM = { name: null, link: null, due_date: null }
+
 const EXAMPLE_JOBS: PrintJob[] = [
   {
-    id: '00000000-0000-4000-8000-0000000d0001', part_id: PIVOT_SPACER, quantity: 4, printed: 4, failed: 1, status: 'printed',
+    id: '00000000-0000-4000-8000-0000000d0001', part_id: PIVOT_SPACER, ...IN_BOM, quantity: 4, printed: 4, failed: 1, status: 'printed',
     filament: 'PETG, black', settings: '4 walls, 40% infill, no supports', problem: 'Came off the bed. A brim fixed it.',
     status_at: '2026-10-29T23:20:00Z', status_by: DEMO_PEOPLE.jordan, created_at: '2026-10-28T22:00:00Z', created_by: DEMO_PEOPLE.casey,
   },
   {
-    id: '00000000-0000-4000-8000-0000000d0002', part_id: PIVOT_SPACER, quantity: 2, printed: 0, failed: 0, status: 'ready',
+    id: '00000000-0000-4000-8000-0000000d0002', part_id: PIVOT_SPACER, ...IN_BOM, quantity: 2, printed: 0, failed: 0, status: 'ready',
     filament: 'PETG, black', settings: '4 walls, 40% infill, brim. Spares for competition.', problem: null,
     status_at: '2026-10-30T22:10:00Z', status_by: DEMO_PEOPLE.alex, created_at: '2026-10-30T22:10:00Z', created_by: DEMO_PEOPLE.alex,
   },
+  {
+    id: '00000000-0000-4000-8000-0000000d0003', part_id: null, name: 'Drill jig for tube ends', link: 'https://example.com/files/drill-jig', due_date: null,
+    quantity: 1, printed: 0, failed: 0, status: 'ready',
+    filament: 'PLA, any color', settings: '3 walls, 20% infill', problem: null,
+    status_at: '2026-10-31T15:00:00Z', status_by: DEMO_PEOPLE.casey, created_at: '2026-10-31T15:00:00Z', created_by: DEMO_PEOPLE.casey,
+  },
 ]
 
-export const jobsTable = createTable<PrintJob>('printing_jobs', { demo: EXAMPLE_JOBS })
+// Version 2: jobs that aren't in the BOM, with a name, file link and due date.
+export const jobsTable = createTable<PrintJob>('printing_jobs', { demo: EXAMPLE_JOBS, version: 2 })
 
 /** The filaments suggested while typing. Anything else can be typed too. */
 export const FILAMENTS = ['PLA', 'PETG', 'ABS', 'ASA', 'TPU', 'Nylon', 'Polycarbonate']
 
 // The database has the same limits.
+export const NAME_LIMIT = 100
+export const LINK_LIMIT = 2000
 export const FILAMENT_LIMIT = 100
 export const SETTINGS_LIMIT = 500
 export const PROBLEM_LIMIT = 300
@@ -80,7 +99,7 @@ export const leftToPrint = (job: PrintJob) => job.quantity - job.printed
 // ---------------------------------------------------------------------------
 // The board.
 
-/** A job with its part, that part's system, and its 3D printer stage in the BOM. */
+/** A job, and for a BOM part: the part, its system, and its 3D printer stage. */
 export interface BoardJob {
   job: PrintJob
   part?: Part
@@ -88,10 +107,22 @@ export interface BoardJob {
   step?: Step
 }
 
+/** What to call a job: the BOM part's name, or its own. */
+export const jobName = ({ job, part }: BoardJob) => job.name ?? part?.name ?? 'A deleted part'
+
+/** When a job is needed: the due date on the part's 3D printer stage in the BOM, or its own. */
+export const jobDue = ({ job, step }: BoardJob) => (job.part_id ? (step?.due_date ?? null) : job.due_date)
+
+/** Late: its due date has passed and it isn't done. Due today isn't late yet. */
+export function isLate(item: BoardJob, day: string = todaysDate()): boolean {
+  if (item.job.part_id) return !!item.step && isOverdue(item.step, day)
+  return item.job.status !== 'printed' && item.job.due_date !== null && item.job.due_date < day
+}
+
 export interface PrintBoard {
   /** On the printer now. More than one, when several parts are printed together. */
   printing: BoardJob[]
-  /** Waiting, in the order to print them: soonest due in the BOM first, then whichever was added first. */
+  /** Waiting, in the order to print them: soonest due first, then whichever was added first. */
   queue: BoardJob[]
   /** Printed in the last two weeks, newest first. */
   lately: BoardJob[]
@@ -108,7 +139,7 @@ export function printBoard(jobs: PrintJob[], parts: Part[], systems: BomSystem[]
     return { job, part, system: systems.find((s) => s.id === part?.system_id), step: steps.find((s) => s.part_id === job.part_id && isPrinterStep(s)) }
   })
   // No due date goes after every date.
-  const due = (b: BoardJob) => b.step?.due_date ?? '9999'
+  const due = (b: BoardJob) => jobDue(b) ?? '9999'
   return {
     printing: all.filter((b) => b.job.status === 'printing').sort((a, b) => a.job.status_at.localeCompare(b.job.status_at)),
     queue: all.filter((b) => b.job.status === 'ready').sort((a, b) => due(a).localeCompare(due(b)) || a.job.created_at.localeCompare(b.job.created_at)),
@@ -124,7 +155,7 @@ export function usePrintBoard(): PrintBoard {
 
 /** For the BOM page: the parts with a job that isn't finished. */
 export function usePrintQueueParts(): Set<string> {
-  return new Set(jobsTable.useRows().filter((j) => j.status !== 'printed').map((j) => j.part_id))
+  return new Set(jobsTable.useRows().filter((j) => j.status !== 'printed').flatMap((j) => j.part_id ?? []))
 }
 
 /** Can this part be printed? A custom part that's still in Onshape, with a 3D printer stage. */
@@ -172,7 +203,46 @@ export function checkForm(form: JobForm): string | null {
   return null
 }
 
-/** Put a part in the queue. */
+/** What someone types in for something that isn't in the BOM. */
+export interface OtherForm extends JobForm {
+  name: string
+  link: string
+  /** Like "2026-11-20", or '' for none. */
+  due_date: string
+}
+
+/** Why a form for something that isn't in the BOM can't be saved, or null if it can. */
+export function checkOtherForm(form: OtherForm): string | null {
+  const name = form.name.trim()
+  const link = form.link.trim()
+  if (!name) return 'Say what it is, like "Drill jig for tube ends".'
+  if (name.length > NAME_LIMIT) return `Keep the name under ${NAME_LIMIT} characters. Put the rest in Settings.`
+  if (link && !/^https:\/\/\S+$/.test(link)) return 'The link to the file should start with https://. Copy it from the address bar.'
+  if (link.length > LINK_LIMIT) return `Keep the link under ${LINK_LIMIT} characters.`
+  return checkForm(form)
+}
+
+/** The columns every job has, from its form. */
+const jobFields = (form: JobForm) => ({ quantity: form.quantity, filament: form.filament.trim(), settings: text(form.settings) })
+
+/** The columns only something that isn't in the BOM has, from its form. */
+const otherFields = (form: OtherForm) => ({ name: form.name.trim(), link: text(form.link), due_date: form.due_date || null })
+
+type NewJob = Pick<PrintJob, 'part_id' | 'name' | 'link' | 'due_date' | 'quantity' | 'filament' | 'settings'>
+
+function insertJob(fields: NewJob): Promise<Result<PrintJob>> {
+  // Example data: fill in what the database does.
+  const filledIn = { printed: 0, failed: 0, status: 'ready', problem: null, status_at: new Date().toISOString(), status_by: currentUser()?.id ?? null }
+  return jobsTable.insert((isLive ? fields : { ...fields, ...filledIn }) as Fields<PrintJob>)
+}
+
+/** Put something that isn't in the BOM in the queue, like a jig or a pit tool. */
+export async function addOtherJob(form: OtherForm): Promise<Result<PrintJob>> {
+  const problem = checkOtherForm(form)
+  return problem ? fail(problem) : insertJob({ part_id: null, ...otherFields(form), ...jobFields(form) })
+}
+
+/** Put a BOM part in the queue. */
 export async function addJob(part: Part, form: JobForm): Promise<Result<PrintJob>> {
   if (jobsTable.rows().some((j) => j.part_id === part.id && j.status !== 'printed')) {
     return fail(`${part.name} is already on the print board. To print more, change how many there.`)
@@ -180,10 +250,7 @@ export async function addJob(part: Part, form: JobForm): Promise<Result<PrintJob
   if (!isPrintable(part, stepsTable.rows())) return fail(`${part.name} has no 3D printer stage. Add one in the BOM first: Process 1 or 2, with 3D printer as the machine.`)
   const problem = checkForm(form)
   if (problem) return fail(problem)
-  const fields = { part_id: part.id, quantity: form.quantity, filament: form.filament.trim(), settings: text(form.settings) }
-  // Example data: fill in what the database does.
-  const filledIn = { printed: 0, failed: 0, status: 'ready', problem: null, status_at: new Date().toISOString(), status_by: currentUser()?.id ?? null }
-  return jobsTable.insert((isLive ? fields : { ...fields, ...filledIn }) as Fields<PrintJob>)
+  return insertJob({ part_id: part.id, name: null, link: null, due_date: null, ...jobFields(form) })
 }
 
 /** The job as it is now, in case someone else changed it while the page was open. */
@@ -195,14 +262,18 @@ function update(job: PrintJob, changes: Partial<Fields<PrintJob>>): Promise<Resu
   return jobsTable.update(job.id, isLive || !moved ? changes : { ...changes, status_at: new Date().toISOString(), status_by: currentUser()?.id ?? null })
 }
 
-/** Change how many, the filament or the settings of a job that isn't finished. */
-export async function changeJob(job: PrintJob, form: JobForm): Promise<Result<PrintJob>> {
+/**
+ * Change how many, the filament or the settings of a job that isn't finished.
+ * For something that isn't in the BOM, its name, file link and due date too.
+ */
+export async function changeJob(job: PrintJob, form: JobForm | OtherForm): Promise<Result<PrintJob>> {
   const now = latest(job)
-  if (now.status === 'printed') return fail('That job is already printed. Add the part again to print more.')
-  const problem = checkForm(form)
+  if (now.status === 'printed') return fail('That job is already printed. Add it again to print more.')
+  const other = now.part_id === null && 'name' in form ? form : null
+  const problem = other ? checkOtherForm(other) : checkForm(form)
   if (problem) return fail(problem)
   if (form.quantity <= now.printed) return fail(`${now.printed} are already printed, so how many needs to be more than that. If no more are needed, take the job off the board.`)
-  return update(now, { quantity: form.quantity, filament: form.filament.trim(), settings: text(form.settings) })
+  return update(now, { ...jobFields(form), ...(other && otherFields(other)) })
 }
 
 /** Can this person take the job off the board? Leaders and mentors can, and whoever added it. The database checks too. */
@@ -251,7 +322,7 @@ export function checkOutcome(job: PrintJob, outcome: PrintOutcome): string | nul
 
 /**
  * A print is off the printer. Good ones count through the part's 3D printer
- * stage in the BOM. The job is Printed once there are enough good ones;
+ * stage in the BOM, if it is one. The job is Printed once there are enough good ones;
  * until then it goes back in the queue for the rest.
  */
 export async function finishPrint(job: PrintJob, outcome: PrintOutcome): Promise<Result<PrintJob>> {
@@ -267,7 +338,7 @@ export async function finishPrint(job: PrintJob, outcome: PrintOutcome): Promise
     // Kept until something else goes wrong, so the next person sees it.
     ...(outcome.failed > 0 && text(outcome.problem) ? { problem: text(outcome.problem) } : {}),
   })
-  if (!result.ok || outcome.good === 0) return result
+  if (!result.ok || outcome.good === 0 || now.part_id === null) return result
   const made = jobsTable.rows().filter((j) => j.part_id === now.part_id).reduce((sum, j) => sum + j.printed, 0)
   const counted = await countMade(now.part_id, '3d_printer', made)
   return counted.ok ? result : fail(`Saved here, but its 3D printer stage in the BOM didn't change. Move it along on the BOM page. ${counted.error}`)
@@ -277,7 +348,7 @@ export async function finishPrint(job: PrintJob, outcome: PrintOutcome): Promise
 export async function undoPrinted(job: PrintJob): Promise<Result<PrintJob>> {
   const now = latest(job)
   if (now.status !== 'printed') return fail("That one isn't marked printed.")
-  if (jobsTable.rows().some((j) => j.part_id === now.part_id && j.status !== 'printed')) return fail('That part is already in the queue again. Change how many there instead.')
+  if (now.part_id !== null && jobsTable.rows().some((j) => j.part_id === now.part_id && j.status !== 'printed')) return fail('That part is already in the queue again. Change how many there instead.')
   return update(now, { status: 'ready', printed: 0 })
 }
 

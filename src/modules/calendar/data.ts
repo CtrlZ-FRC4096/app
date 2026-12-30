@@ -146,12 +146,12 @@ export function chicagoDay(date: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: TEAM_TIME_ZONE }).format(date)
 }
 
-const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
+export const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10)
 const startTime = (event: CalendarEvent) => Date.parse(event.allDay ? `${event.start}T00:00:00-06:00` : event.start)
 /** Sunday is 0 and Saturday 6, for a day like 2026-11-03, whatever the phone's time zone. */
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).getUTCDay()
 /** The day an event starts on, in Chicago. */
-const firstDay = (event: CalendarEvent) => (event.allDay ? event.start : chicagoDay(new Date(event.start)))
+export const firstDay = (event: CalendarEvent) => (event.allDay ? event.start : chicagoDay(new Date(event.start)))
 
 /**
  * The last day an event is on, in Chicago. An all-day event's end is already

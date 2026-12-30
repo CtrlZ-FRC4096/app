@@ -9,16 +9,18 @@ import {
   KINDS,
   MAX_POST_LENGTH,
   addPost,
-  keepKind,
+  keepPosts,
   removePost,
+  setDone,
   summaryText,
   usePosts,
   type Filter,
   type Kind,
+  type Post,
 } from './data'
 
 // The page reads data with a hook (usePosts) and changes it with functions
-// from data.ts (addPost, removePost). It never saves anything itself.
+// from data.ts (addPost, setDone, removePost). It never saves anything itself.
 export default function FeedbackPage() {
   const { role } = useSession()
   const posts = usePosts()
@@ -27,7 +29,7 @@ export default function FeedbackPage() {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [filter, setFilter] = useState<Filter>('All')
-  const shown = keepKind(posts, filter)
+  const shown = keepPosts(posts, filter)
 
   async function send(event: FormEvent) {
     event.preventDefault()
@@ -40,6 +42,12 @@ export default function FeedbackPage() {
     }
     setText('')
     toast('Sent. Thanks!')
+  }
+
+  async function mark(post: Post) {
+    const result = await setDone(post.id, !post.done)
+    if (!result.ok) toast(result.error)
+    else toast(post.done ? 'Marked not done.' : 'Marked done.')
   }
 
   async function remove(id: string) {
@@ -83,21 +91,32 @@ export default function FeedbackPage() {
         </div>
         {shown.length === 0 ? (
           <p className="panel-body muted">
-            {posts.length === 0 ? 'Nothing sent yet. Send the first one above.' : `Nothing filed as a ${filter.toLowerCase()} yet.`}
+            {posts.length === 0 ? 'Nothing sent yet. Send the first one above.' : filter === 'Done' ? 'Nothing marked done yet.' : `Nothing filed as ${filter === 'Idea' ? 'an idea' : 'a problem'} yet.`}
           </p>
         ) : (
           <div className="row-list">
             {shown.map((post) => (
-              <div key={post.id}>
+              // Wraps, so on a phone the buttons go under the text instead of squashing it.
+              <div key={post.id} style={{ flexWrap: 'wrap' }}>
                 <Pill tone={post.kind === 'Problem' ? 'warn' : 'info'}>{post.kind}</Pill>
-                <span>
+                {post.done && <Pill tone="ok">Done</Pill>}
+                <span style={{ flex: '1 1 200px', minWidth: 0, overflowWrap: 'anywhere' }}>
                   {post.text}
                   <br />
                   <span className="note">{nameOf(post.created_by)} · {shortDate(post.created_at)}</span>
+                  {post.done_at && (
+                    <>
+                      <br />
+                      <span className="note">Marked done{post.done_by && ` by ${nameOf(post.done_by)}`} · {shortDate(post.done_at)}</span>
+                    </>
+                  )}
                 </span>
-                {/* Only mentors and admins see Delete. The database's rules enforce this too. */}
+                {/* Only mentors and admins see these. The database's rules enforce this too. */}
                 {isMentor(role) && (
-                  <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => void remove(post.id)}>Delete</button>
+                  <span className="toolbar" style={{ marginLeft: 'auto' }}>
+                    <button type="button" className="btn" onClick={() => void mark(post)}>{post.done ? 'Not done' : 'Mark done'}</button>
+                    <button type="button" className="btn" onClick={() => void remove(post.id)}>Delete</button>
+                  </span>
                 )}
               </div>
             ))}

@@ -5,10 +5,10 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  MAX_ITEM_LENGTH, PRACTICE_KEY, PRACTICE_MATCH, addPitItem, assignPitItem, belongsToSubgroup, canCheck, checkedIds, checksTable, defaultMatch, itemsTable,
+  HOME_ITEMS, MAX_ITEM_LENGTH, PRACTICE_KEY, PRACTICE_MATCH, addPitItem, assignPitItem, belongsToSubgroup, canCheck, checkedIds, checksTable, defaultMatch, itemsTable,
   matchProgress, movePitItem, movePitItemTo, myItems, ourMatches, pitSummary, positionBetween, progressByPerson, progressText,
   assignedPeople, suggestedFor, canManagePit, clearPitChecklist, takenOffText, removePitItem, renamePitItem, reorderPitItem, setPitItemCompleted, setPitItemSubgroup, setSubgroupMembers, subgroupsTable, uncheckAllPitItems, uncheckedByPerson,
-  assignPitItems, assignedText, notInText, usePitSummary, type AssignPlan, type PitCheck, type PitItem,
+  assignPitItems, assignedPitItems, assignedText, notInText, usePitSummary, type AssignPlan, type PitCheck, type PitItem,
   COMING_UP, DISPLAY_STALE_MS, QUEUE_AT, clockTime, countdownText, keepPitDisplayFresh, keepScreenAwake, pitDisplay, ratingText, readyText, type PitDisplayInput,
 } from './data'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
@@ -456,6 +456,24 @@ describe('the home page summary', () => {
     expect(pitSummary(items, [check('1'), check('2')], qm3)).toEqual({ tone: 'ok', text: 'Ready for Qual 12' })
     expect(pitSummary(items, [], PRACTICE_MATCH)).toEqual({ tone: 'warn', text: '2 of 2 left for practice' })
     expect(pitSummary([], [], qm3)).toEqual({ tone: 'plain', text: 'No pit checklist items yet' })
+  })
+
+  it('lists your items still to check for the next match, then how many more', () => {
+    const items = [item('1', ['a']), item('2', ['a', 'j']), item('3', ['j']), item('4', ['a'])]
+    expect(assignedPitItems(items, [check('1'), check('2', 'm2')], qm3, 'a').map(({ id, text, note }) => ({ id, text, note }))).toEqual([
+      { id: '2', text: '2', note: 'For Qual 12' },
+      { id: '4', text: '4', note: 'For Qual 12' },
+    ])
+    expect(assignedPitItems(items, [], PRACTICE_MATCH, 'j')[0].note).toBe('For practice')
+    expect(assignedPitItems(items, [], qm3, 'nobody')).toEqual([])
+    const many = Array.from({ length: HOME_ITEMS + 2 }, (_, n) => item(`many-${n}`, ['a']))
+    const shown = assignedPitItems(many, [], qm3, 'a')
+    expect(shown).toHaveLength(HOME_ITEMS + 1)
+    expect(shown.at(-1)?.text).toBe('2 more on the Pit checklist')
+  })
+
+  it('opens the item you tap on the home page', () => {
+    expect(assignedPitItems([item('1', ['a'])], [], qm3, 'a')[0].path).toEqual(['item', '1'])
   })
 
   it('works on the home page with no schedule saved', () => {

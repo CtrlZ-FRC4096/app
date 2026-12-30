@@ -57,8 +57,12 @@ menu.
   attention** lists your own late tasks.
 - **Assigned to you**, on the home page, lists your unfinished tasks,
   soonest due first, like "Sweep the shop · Late · Due Nov 15". It shows the
-  first five (`HOME_TASKS`), then "2 more on the Task board". Each opens the
-  Task board (`assignedTasks()` in `data.ts`, set as `useAssigned`).
+  first five (`HOME_TASKS`), then "2 more on the Task board". Each opens
+  that task, and the last line opens the Task board (`assignedTasks()` in
+  `data.ts`, set as `useAssigned`).
+- **A link to one task**, `#/tasks/task/<id>`, opens the board with that task
+  in its own panel at the top, whoever it's for and even if it's done.
+  **Close** goes back to the plain board.
 
 ## Who can do what
 
@@ -159,6 +163,16 @@ tested in `supabase/tests/task-notifications.test.ts`. Phones get them
 through the same push function as purchase updates (`tasks.assigned` in
 `PUSH_TOPICS`, `supabase/functions/push/push.ts`), for up to three days.
 
+## Slack reminder
+
+Every afternoon, about 3 PM, the team's Slack bot messages each person whose
+tasks are due tomorrow, by name or through their whole subteam: one message
+listing them all. Done tasks are left out, and late ones aren't repeated
+every day. People can switch it off under **Task board → Tasks due
+tomorrow** on the Notifications page. It's `taskDueReminder` in
+`reminders.ts`, tested in `reminders.test.ts`, and switched on in
+`src/modules/reminders.ts`.
+
 ## Demo mode
 
 Made-up tasks for the made-up people in `DEMO_PEOPLE`, with due dates
@@ -168,6 +182,6 @@ as Student leader to add, edit and delete.
 
 ## Later, not built yet
 
-- A reminder the day before a task or project is due.
+- A reminder the day before a project is due (tasks have one).
 - More subteams (Business, Outreach, CAD, …): decide with a mentor.
 - Letting students take a task nobody has yet.
