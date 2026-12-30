@@ -3,7 +3,7 @@
 // supabase/tests/inventory-items.test.ts.
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
 import { parseRoute } from '../../core/router'
 import { makeQr } from '../scouting/qr'
@@ -335,5 +335,32 @@ describe('taking and adding stock', () => {
     await new Promise((resolve) => setTimeout(resolve, 5))
     await changeStock(pdh(), 3, 'second')
     expect(runHook(() => useStockHistory(pdh())).map((c) => c.note)).toEqual(['second', 'first'])
+  })
+})
+
+describe('changing stock on the team site', () => {
+  // A pretend team database that has 9 on the shelf after the change.
+  const rpc = vi.fn()
+  beforeEach(() => {
+    vi.resetModules()
+    rpc.mockReset().mockImplementation(async () => ({ data: { ...part(9, 1) }, error: null }))
+    vi.doMock('../../core/supabase', () => ({ isLive: true, signInError: null, supabase: { rpc, auth: { onAuthStateChange: () => {} } } }))
+  })
+  afterEach(() => {
+    vi.doUnmock('../../core/supabase')
+    vi.resetModules()
+  })
+
+  it('sends how many were taken, never a new count, and gives back the count the database says', async () => {
+    const live = await import('./data')
+    // This device thinks there are 2, but the database decides: someone may have just added more.
+    expect(await live.changeStock(part(2, 1), -3, ' For the intake ')).toMatchObject({ ok: true, value: { quantity: 9 } })
+    expect(rpc.mock.calls).toEqual([['change_inventory_stock', { part_id: part(2, 1).id, amount: -3, change_note: 'For the intake' }]])
+  })
+
+  it("shows the database's reason when it refuses", async () => {
+    const live = await import('./data')
+    rpc.mockResolvedValue({ data: null, error: { code: 'P0001', message: "Only 1 on the shelf, so you can't take 3." } })
+    expect(await live.changeStock(part(5, 1), -3, '')).toEqual({ ok: false, error: "Only 1 on the shelf, so you can't take 3." })
   })
 })
