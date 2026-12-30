@@ -1,5 +1,5 @@
-// Permission rules for the Feedback module's table: who can send, read and
-// delete ideas and problems.
+// Permission rules for the Feedback module's table: who can send, read,
+// mark done and delete ideas and problems.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'
 
@@ -23,6 +23,10 @@ const send = (person: string, kind: string, text: string) =>
 
 const remove = (person: string, id: string) =>
   db.as<{ id: string }>(person, 'delete from public.feedback_posts where id = $1 returning id', [id])
+
+type Done = { done: boolean; done_at: string | null; done_by: string | null }
+const setDone = (person: string, id: string, done: boolean) =>
+  db.as<Done>(person, 'update public.feedback_posts set done = $1 where id = $2 returning done, done_at, done_by', [done, id])
 
 describe('feedback posts', () => {
   it('lets anyone on the team send a post, signed with their own id', async () => {
@@ -77,6 +81,38 @@ describe('feedback posts', () => {
   it('can be deleted by an admin', async () => {
     const [post] = await send(student, 'Problem', 'The scouting page forgets my last match')
     expect(await remove(admin, post.id)).toEqual([{ id: post.id }])
+  })
+
+  it('can be marked done, and not done again, by mentors and admins, noting who', async () => {
+    const [post] = await send(student, 'Problem', 'The pit checklist boxes are too small')
+    for (const person of [mentor, admin]) {
+      const [marked] = await setDone(person, post.id, true)
+      expect(marked).toMatchObject({ done: true, done_by: person })
+      expect(marked.done_at).not.toBeNull()
+      expect(await setDone(person, post.id, false)).toEqual([{ done: false, done_at: null, done_by: null }])
+    }
+  })
+
+  it("can't be marked done by a student, even on their own post or while sending it", async () => {
+    const [post] = await send(student, 'Idea', 'Label the drawers')
+    expect(await setDone(student, post.id, true)).toEqual([])
+    await expect(
+      db.as(student, "insert into public.feedback_posts (kind, text, done, done_at) values ('Idea', 'Hi', true, now())"),
+    ).rejects.toThrow(PERMISSION_DENIED)
+  })
+
+  it("doesn't let a mentor say someone else marked it done", async () => {
+    const [post] = await send(student, 'Idea', 'Label the drawers')
+    await expect(
+      db.as(mentor, 'update public.feedback_posts set done = true, done_by = $1 where id = $2', [admin, post.id]),
+    ).rejects.toThrow(PERMISSION_DENIED)
+  })
+
+  it('stays done if whoever marked it is removed from the team', async () => {
+    const [post] = await send(student, 'Idea', 'Label the drawers')
+    await setDone(mentor, post.id, true)
+    await db.sql('delete from public.members where id = $1', [mentor])
+    expect(await db.as<Done>(student, 'select done, done_by from public.feedback_posts')).toEqual([{ done: true, done_by: null }])
   })
 
   it("can't be edited after sending, even by a mentor", async () => {
