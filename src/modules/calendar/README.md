@@ -223,9 +223,18 @@ writing, so it's almost always the calendar's setup:
 
 Setting up the keys is under "Server functions" in `supabase/README.md`.
 
+## Slack reminder
+
+The afternoon before an event, about 3 PM, the team's Slack bot messages
+everyone signed up for it in the app: when and where it is, the roles they
+took, and how to take their name off. Only events that take sign-ups in the
+app, not ones with a sign-up link. People can switch it off under **Calendar
+→ Events I'm signed up for** on the Notifications page. It's `eventReminder`
+in `reminders.ts`, tested in `reminders.test.ts`, and switched on in
+`src/modules/reminders.ts`. The events come from the `signup-events` server
+function, so a moved or cancelled event is right.
+
 ## Ideas for next
 
 - **Limits,** like 6 van seats or a sign-up deadline. These need new
   columns or a settings table, and a mentor's approval.
-- **A Slack reminder** the day before an event, to the people signed up,
-  with `src/core/reminders.ts`.
