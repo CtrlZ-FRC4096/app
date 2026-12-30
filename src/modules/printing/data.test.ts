@@ -3,10 +3,10 @@
 // supabase/tests/printing-jobs.test.ts.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { DEMO_PEOPLE, setDemoRole } from '../../core/demo'
-import { partsTable, stepsTable, systemsTable, type Step } from '../bom/data'
+import { partsTable, stepsTable, systemsTable, today, type Step } from '../bom/data'
 import {
-  addJob, canRemove, cancelPrint, changeJob, checkForm, finishPrint, jobsTable, partsToAdd, printBoard, printSummary, removeJob, startForm, startPrint, undoPrinted,
-  type PrintJob,
+  addJob, addOtherJob, canRemove, cancelPrint, changeJob, checkForm, checkOtherForm, finishPrint, isLate, jobName, jobsTable, partsToAdd, printBoard, printSummary, removeJob, startForm, startPrint, undoPrinted,
+  type BoardJob, type PrintJob,
 } from './data'
 
 beforeEach(() => {
@@ -30,12 +30,12 @@ describe('the board', () => {
   it('lists the queue soonest due first, what is printing, and what was printed in the last two weeks', async () => {
     await queueShaft('2026-11-20')
     const board = () => printBoard(jobsTable.rows(), partsTable.rows(), systemsTable.rows(), stepsTable.rows(), new Date('2026-11-01T12:00:00Z'))
-    const names = (list: { part?: { name: string } }[]) => list.map((b) => b.part?.name)
+    const names = (list: BoardJob[]) => list.map(jobName)
     // The shaft was added last, but it has a due date.
-    expect(names(board().queue)).toEqual(['Roller shaft', 'Pivot spacer'])
+    expect(names(board().queue)).toEqual(['Roller shaft', 'Pivot spacer', 'Drill jig for tube ends'])
     expect(names(board().lately)).toEqual(['Pivot spacer'])
     await startPrint(jobOf('Roller shaft'))
-    expect([names(board().printing), names(board().queue)]).toEqual([['Roller shaft'], ['Pivot spacer']])
+    expect([names(board().printing), names(board().queue)]).toEqual([['Roller shaft'], ['Pivot spacer', 'Drill jig for tube ends']])
     expect(printBoard(jobsTable.rows(), [], [], [], new Date('2026-12-30T12:00:00Z')).lately).toEqual([])
   })
 
@@ -83,6 +83,55 @@ describe('adding a part', () => {
       if (error) expect(problem).toMatch(error)
       else expect(problem).toBeNull()
     }
+  })
+})
+
+describe("something that isn't in the BOM", () => {
+  const JIG = { name: ' Bearing press ', link: ' https://example.com/press ', due_date: '2026-11-10', quantity: 2, filament: 'PETG', settings: '' }
+  const press = () => jobsTable.rows().find((j) => j.name?.startsWith('Bearing press'))!
+
+  it('goes in the queue by its own due date, and is late the day after it', async () => {
+    await queueShaft('2026-11-20')
+    expect(await addOtherJob(JIG)).toMatchObject({ ok: true, value: { part_id: null, name: 'Bearing press', link: 'https://example.com/press', due_date: '2026-11-10' } })
+    const { queue } = printBoard(jobsTable.rows(), partsTable.rows(), systemsTable.rows(), stepsTable.rows())
+    expect(queue.map(jobName)).toEqual(['Bearing press', 'Roller shaft', 'Pivot spacer', 'Drill jig for tube ends'])
+    expect([isLate(queue[0], '2026-11-10'), isLate(queue[0], '2026-11-11'), isLate(queue[3], '2026-11-11')]).toEqual([false, true, false])
+  })
+
+  it('needs a name, and an https link if it has one', () => {
+    const cases: [Partial<typeof JIG>, RegExp | null][] = [
+      [{}, null],
+      [{ link: '', due_date: '' }, null],
+      [{ name: ' ' }, /what it is/],
+      [{ name: 'x'.repeat(101) }, /name under/],
+      [{ link: 'http://example.com' }, /https/],
+      [{ link: 'javascript:alert(1)' }, /https/],
+      [{ link: `https://example.com/${'x'.repeat(2000)}` }, /link under/],
+      [{ filament: '' }, /which filament/],
+    ]
+    for (const [changes, error] of cases) {
+      const problem = checkOtherForm({ ...JIG, ...changes })
+      if (error) expect(problem).toMatch(error)
+      else expect(problem).toBeNull()
+    }
+  })
+
+  it('is printed without changing the BOM, and can be undone while another is in the queue', async () => {
+    await addOtherJob(JIG)
+    const before = stepsTable.rows()
+    await startPrint(press())
+    expect(await finishPrint(press(), { good: 2, failed: 0, problem: '' })).toMatchObject({ ok: true, value: { status: 'printed' } })
+    expect(stepsTable.rows()).toEqual(before)
+    // The example drill jig is still in the queue.
+    expect(await undoPrinted(press())).toMatchObject({ ok: true, value: { status: 'ready', printed: 0 } })
+  })
+
+  it('can have its name, link and due date changed, but a BOM part keeps the ones in the BOM', async () => {
+    await addOtherJob(JIG)
+    const changes = { ...JIG, name: 'Bearing press v2', link: '', due_date: today() }
+    expect(await changeJob(press(), changes)).toMatchObject({ ok: true, value: { name: 'Bearing press v2', link: null, due_date: today() } })
+    expect(await changeJob(press(), { ...changes, name: '' })).toMatchObject({ ok: false, error: expect.stringMatching(/what it is/) })
+    expect(await changeJob(jobOf('Pivot spacer'), changes)).toMatchObject({ ok: true, value: { name: null, link: null, due_date: null } })
   })
 })
 

@@ -73,6 +73,20 @@ describe('print jobs', () => {
     await expect(addJob(student, 0)).rejects.toThrow('check constraint')
   })
 
+  it("can be for something that isn't in the BOM, with a name instead of a part, and never both or neither", async () => {
+    const add = (columns: string, values: string) =>
+      db.as<Job & { name: string }>(student, `insert into public.printing_jobs (quantity, filament, ${columns}) values (1, 'PLA', ${values}) returning *`)
+    const [jig] = await add('name, link, due_date', "'Drill jig', 'https://example.com/jig', '2026-11-20'")
+    expect(jig).toMatchObject({ part_id: null, name: 'Drill jig', created_by: student })
+    const [renamed] = await db.as<{ name: string }>(other, "update public.printing_jobs set name = 'Tube jig', link = null, due_date = null where id = $1 returning name", [jig.id])
+    expect(renamed.name).toBe('Tube jig')
+    const refused: [string, string][] = [
+      ['name', 'null'], ['name', "' '"], ['part_id, name', `'${partId}', 'Drill jig'`], ['part_id, due_date', `'${partId}', '2026-11-20'`],
+      ['name, link', "'Drill jig', 'javascript:alert(1)'"], ['name, link', "'Drill jig', 'http://example.com'"],
+    ]
+    for (const [columns, values] of refused) await expect(add(columns, values), `${columns}: ${values}`).rejects.toThrow('check constraint')
+  })
+
   it("can't be read or changed by someone who isn't signed in, or whose access is off", async () => {
     const [job] = await addJob(student)
     await expect(db.as(null, 'select * from public.printing_jobs')).rejects.toThrow(PERMISSION_DENIED)

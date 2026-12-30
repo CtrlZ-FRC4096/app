@@ -5,12 +5,12 @@ import { navigate, useRoute } from '../../core/router'
 import { useSession } from '../../core/session'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
-import { InView, PageHead, Panel, Pill, Stepper } from '../../core/ui'
-import { dueText, isOverdue, stepsTable, systemHref, type Part } from '../bom/data'
+import { InView, PageHead, Panel, Pick, Pill, Stepper } from '../../core/ui'
+import { dueText, stepsTable, systemHref, type Part } from '../bom/data'
 import { PartDownloads } from '../bom/Downloads'
 import {
-  FILAMENTS, FILAMENT_LIMIT, PROBLEM_LIMIT, SETTINGS_LIMIT, addJob, canRemove, cancelPrint, changeJob, finishPrint, jobsTable, leftToPrint, removeJob, startForm,
-  startPrint, undoPrinted, usePartsToAdd, usePrintBoard, type BoardJob, type JobForm,
+  FILAMENTS, FILAMENT_LIMIT, LINK_LIMIT, NAME_LIMIT, PROBLEM_LIMIT, SETTINGS_LIMIT, addJob, addOtherJob, canRemove, cancelPrint, changeJob, finishPrint, isLate,
+  jobDue, jobName, jobsTable, leftToPrint, removeJob, startForm, startPrint, undoPrinted, usePartsToAdd, usePrintBoard, type BoardJob, type JobForm, type OtherForm,
 } from './data'
 
 /** Show what went wrong, or `done` if it worked. True if it worked. */
@@ -38,7 +38,7 @@ export default function PrintingPage() {
 
   return (
     <>
-      <PageHead title="3D printing">What's on the printer, what to print next, and the filament and settings for each part. Anyone on the team can run it.</PageHead>
+      <PageHead title="3D printing">What's on the printer, what to print next, and the filament and settings for each one. Anyone on the team can run it.</PageHead>
 
       <HowTo />
 
@@ -48,7 +48,7 @@ export default function PrintingPage() {
         </InView>
       ) : (
         <div className="toolbar">
-          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add a part to print</button>
+          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>Add something to print</button>
         </div>
       )}
 
@@ -77,14 +77,14 @@ export default function PrintingPage() {
               <div key={b.job.id} style={{ flexWrap: 'wrap' }}>
                 <Pill tone="ok">Printed</Pill>
                 <span style={{ minWidth: 0, flex: '1 1 220px', overflowWrap: 'anywhere' }}>
-                  <strong>{b.part?.name ?? 'A deleted part'}</strong> ×{b.job.quantity}
+                  <strong>{jobName(b)}</strong> ×{b.job.quantity}
                   <span className="note"> · {b.job.filament} · by {nameOf(b.job.status_by)}, {shortDate(b.job.status_at)}</span>
                   <Failures item={b} />
                 </span>
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={async () => report(await undoPrinted(b.job), "Back in the queue. The count in the BOM stays: fix it there if they weren't printed.")}
+                  onClick={async () => report(await undoPrinted(b.job), b.job.part_id ? "Back in the queue. The count in the BOM stays: fix it there if they weren't printed." : 'Back in the queue.')}
                 >
                   Not printed
                 </button>
@@ -104,12 +104,12 @@ function HowTo() {
       <details>
         <summary style={{ minHeight: 44, padding: '12px 16px', cursor: 'pointer', fontWeight: 600 }}>How to run a print</summary>
         <ol style={{ margin: 0, padding: '0 16px 16px 36px', display: 'grid', gap: 8 }}>
-          <li>Take the first part under <strong>Print next</strong>. Download its STL and open it in the slicer.</li>
+          <li>Take the first one under <strong>Print next</strong>. Download its STL, or open its file link, and open the file in the slicer.</li>
           <li>Use the filament and settings written on the job. If you change something, change it on the job too.</li>
           <li>Check that the bed is clear and the right filament is loaded, with enough left on the spool.</li>
           <li>Start the print, then press <strong>Start printing</strong> here so everyone knows the printer is busy and who to ask.</li>
           <li>Stay for the first layer. If it isn't sticking, stop the print and try again.</li>
-          <li>When it's done, press <strong>It's finished</strong> and count how many came out good. The BOM updates by itself.</li>
+          <li>When it's done, press <strong>It's finished</strong> and count how many came out good. For a part in the BOM, the BOM updates by itself.</li>
           <li>If any failed, say what went wrong, so the next person can avoid it.</li>
         </ol>
       </details>
@@ -129,13 +129,14 @@ function Failures(props: { item: BoardJob }) {
   )
 }
 
-/** A part waiting or on the printer: how to print it, its file, and buttons to move it along. */
+/** Something waiting or on the printer: how to print it, its file, and buttons to move it along. */
 function JobRow(props: { item: BoardJob }) {
   const { job, part, system, step } = props.item
   const user = useSession()
   const nameOf = useMemberNames()
   const [open, setOpen] = useState<'change' | 'finish' | null>(null)
-  const name = part?.name ?? 'A deleted part'
+  const name = jobName(props.item)
+  const due = jobDue(props.item)
   const close = () => setOpen(null)
 
   if (open === 'change') return <ChangeForm item={props.item} canRemove={canRemove(job, user)} onDone={close} />
@@ -145,12 +146,13 @@ function JobRow(props: { item: BoardJob }) {
       <span style={{ minWidth: 0, flex: '1 1 260px', overflowWrap: 'anywhere' }}>
         <strong>{name}</strong> ×{leftToPrint(job)}
         {job.printed > 0 && <span className="note"> · {job.printed} of {job.quantity} done</span>}
-        {step && isOverdue(step) && <> <Pill tone="warn">Late</Pill></>}
+        {isLate(props.item) && <> <Pill tone="warn">Late</Pill></>}
         <br />
         <span className="note">
           {part && <span className="mono">{part.part_number}</span>}
+          {!job.part_id && 'Not in the BOM'}
           {system && <> · <a href={systemHref(system.id)}>{system.name}</a></>}
-          {step?.due_date && ` · due ${dueText(step.due_date)}`}
+          {due && ` · due ${dueText(due)}`}
         </span>
         <br />
         {job.filament}
@@ -161,6 +163,15 @@ function JobRow(props: { item: BoardJob }) {
           {job.status === 'printing' ? `Started by ${nameOf(job.status_by)}, ${shortDate(job.status_at)}` : `Added by ${nameOf(job.created_by)}, ${shortDate(job.created_at)}`}
         </span>
         {part && step && <><br /><PartDownloads part={part} steps={[step]} /></>}
+        {!job.part_id && (
+          <span className="toolbar" style={{ marginTop: 6 }}>
+            {job.link ? (
+              <a className="btn btn-sm" href={job.link} target="_blank" rel="noreferrer">Open the file</a>
+            ) : (
+              <span className="note">No link to its file. Ask whoever added it, then put the link in with Change.</span>
+            )}
+          </span>
+        )}
       </span>
       <span className="toolbar" style={{ marginLeft: 'auto' }}>
         {job.status === 'ready' ? (
@@ -179,7 +190,8 @@ function JobRow(props: { item: BoardJob }) {
 
 /** How a print came out: how many good, how many failed, and what went wrong. */
 function FinishForm(props: { item: BoardJob; onDone: () => void }) {
-  const { job, part } = props.item
+  const { job } = props.item
+  const name = jobName(props.item)
   const left = leftToPrint(job)
   const [good, setGood] = useState(left)
   const [failed, setFailed] = useState(0)
@@ -192,12 +204,12 @@ function FinishForm(props: { item: BoardJob; onDone: () => void }) {
     setSaving(true)
     const result = await finishPrint(job, { good, failed, problem })
     setSaving(false)
-    if (report(result, rest > 0 ? `Saved. ${rest} still to print, back in the queue.` : 'Printed, and counted in the BOM.')) props.onDone()
+    if (report(result, rest > 0 ? `Saved. ${rest} still to print, back in the queue.` : job.part_id && good > 0 ? 'Printed, and counted in the BOM.' : 'Printed.')) props.onDone()
   }
 
   return (
-    <form onSubmit={save} style={{ display: 'grid', gap: 10 }} aria-label={`How ${part?.name ?? 'the print'} came out`}>
-      <strong>How did {part?.name ?? 'it'} come out?</strong>
+    <form onSubmit={save} style={{ display: 'grid', gap: 10 }} aria-label={`How ${name} came out`}>
+      <strong>How did {name} come out?</strong>
       <span className="note">{left} left to print. Any not made go back in the queue.</span>
       <div className="field">
         Came out good
@@ -244,10 +256,34 @@ function JobFields(props: { id: string; form: JobForm; onChange: (form: JobForm)
   )
 }
 
+/** The boxes for something that isn't in the BOM: what it is, its file and when it's needed. */
+function OtherFields(props: { id: string; form: OtherForm; onChange: (form: OtherForm) => void }) {
+  const { id, form } = props
+  const set = (changes: Partial<OtherForm>) => props.onChange({ ...form, ...changes })
+  return (
+    <>
+      <label className="field" htmlFor={`${id}-name`}>
+        What is it?
+        <input id={`${id}-name`} className="input" value={form.name} maxLength={NAME_LIMIT} onChange={(e) => set({ name: e.target.value })} placeholder="Drill jig for tube ends" />
+      </label>
+      <label className="field" htmlFor={`${id}-link`}>
+        Link to its file (optional)
+        <input id={`${id}-link`} className="input" type="url" value={form.link} maxLength={LINK_LIMIT} onChange={(e) => set({ link: e.target.value })} placeholder="https:// link to Onshape, Google Drive or Printables" />
+      </label>
+      <label className="field" htmlFor={`${id}-due`}>
+        Needed by (optional)
+        <input id={`${id}-due`} className="input" type="date" value={form.due_date} onChange={(e) => set({ due_date: e.target.value })} />
+      </label>
+    </>
+  )
+}
+
 function ChangeForm(props: { item: BoardJob; canRemove: boolean; onDone: () => void }) {
-  const { job, part } = props.item
-  const name = part?.name ?? 'this part'
-  const [form, setForm] = useState<JobForm>({ quantity: job.quantity, filament: job.filament, settings: job.settings ?? '' })
+  const { job } = props.item
+  const name = jobName(props.item)
+  const [form, setForm] = useState<OtherForm>({
+    name: job.name ?? '', link: job.link ?? '', due_date: job.due_date ?? '', quantity: job.quantity, filament: job.filament, settings: job.settings ?? '',
+  })
   const [saving, setSaving] = useState(false)
 
   async function save(event: FormEvent) {
@@ -264,9 +300,10 @@ function ChangeForm(props: { item: BoardJob; canRemove: boolean; onDone: () => v
   }
 
   return (
-    <form onSubmit={save} style={{ display: 'grid', gap: 10 }} aria-label={`Change ${name}`}>
+    <form onSubmit={save} noValidate style={{ display: 'grid', gap: 10 }} aria-label={`Change ${name}`}>
       <strong>Change {name}</strong>
-      <JobFields id={`print-${job.id}`} form={form} onChange={setForm} />
+      {!job.part_id && <OtherFields id={`print-${job.id}`} form={form} onChange={setForm} />}
+      <JobFields id={`print-${job.id}`} form={form} onChange={(changes) => setForm({ ...form, ...changes })} />
       <div className="toolbar">
         <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
         <button type="button" className="btn" onClick={props.onDone}>Cancel</button>
@@ -276,8 +313,50 @@ function ChangeForm(props: { item: BoardJob; canRemove: boolean; onDone: () => v
   )
 }
 
-/** Add a part to the queue. `startWith` is the part picked in the BOM, or '' to pick one here. */
+const IN_BOM = 'A part in the BOM'
+const NOT_IN_BOM = 'Something else'
+
+/** Add to the queue. `startWith` is the part picked in the BOM, or '' to choose here. */
 function AddForm(props: { startWith: string; onDone: () => void }) {
+  const [kind, setKind] = useState(IN_BOM)
+  return (
+    <Panel title="Add something to print">
+      <div className="panel-body" style={{ display: 'grid', gap: 10 }}>
+        <Pick label="What to print" options={[IN_BOM, NOT_IN_BOM]} value={kind} onChange={setKind} />
+        {kind === IN_BOM ? <AddPart {...props} /> : <AddOther onDone={props.onDone} />}
+      </div>
+    </Panel>
+  )
+}
+
+/** Add something that isn't in the BOM, like a jig or a pit tool. */
+function AddOther(props: { onDone: () => void }) {
+  const [form, setForm] = useState<OtherForm>({ name: '', link: '', due_date: '', quantity: 1, filament: '', settings: '' })
+  const [saving, setSaving] = useState(false)
+
+  async function add(event: FormEvent) {
+    event.preventDefault()
+    setSaving(true)
+    const result = await addOtherJob(form)
+    setSaving(false)
+    if (report(result, `${form.name.trim()} ×${form.quantity} is in the queue.`)) props.onDone()
+  }
+
+  return (
+    <form onSubmit={add} noValidate style={{ display: 'grid', gap: 10 }}>
+      <p className="note">For things that aren't robot parts, like jigs and pit tools. Robot parts go in the BOM first, so they get counted.</p>
+      <OtherFields id="print-other" form={form} onChange={setForm} />
+      <JobFields id="print-other" form={form} onChange={(changes) => setForm({ ...form, ...changes })} />
+      <div className="toolbar">
+        <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : 'Add to the queue'}</button>
+        <button type="button" className="btn" onClick={props.onDone}>Cancel</button>
+      </div>
+    </form>
+  )
+}
+
+/** Add a BOM part. */
+function AddPart(props: { startWith: string; onDone: () => void }) {
   const parts = usePartsToAdd()
   const steps = stepsTable.useRows()
   const jobs = jobsTable.useRows()
@@ -305,29 +384,27 @@ function AddForm(props: { startWith: string; onDone: () => void }) {
   }
 
   return (
-    <Panel title="Add a part to print">
-      <form className="panel-body" onSubmit={add} style={{ display: 'grid', gap: 10 }}>
-        <p className="note">Parts show here once they have a 3D printer stage in the BOM: Process 1 or 2, with 3D printer as the machine. Parts already on the board don't.</p>
-        {parts.length === 0 ? (
-          <p className="muted">No parts to add right now.</p>
-        ) : (
-          <>
-            <label className="field" htmlFor="print-part">
-              Part
-              <select id="print-part" className="input" value={part ? partId : ''} onChange={(e) => pickPart(e.target.value)}>
-                <option value="">Pick a part</option>
-                {parts.map((p) => <option key={p.id} value={p.id}>{p.part_number} {p.name}</option>)}
-              </select>
-            </label>
-            {part && <p className="note">{part.material ? `Material in the BOM: ${part.material}.` : 'No material in the BOM yet.'} The robot needs {part.quantity}.</p>}
-            <JobFields id="print-add" form={form} onChange={setForm} />
-          </>
-        )}
-        <div className="toolbar">
-          {parts.length > 0 && <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : 'Add to the queue'}</button>}
-          <button type="button" className="btn" onClick={props.onDone}>Cancel</button>
-        </div>
-      </form>
-    </Panel>
+    <form onSubmit={add} style={{ display: 'grid', gap: 10 }}>
+      <p className="note">Parts show here once they have a 3D printer stage in the BOM: Process 1 or 2, with 3D printer as the machine. Parts already on the board don't.</p>
+      {parts.length === 0 ? (
+        <p className="muted">No parts to add right now.</p>
+      ) : (
+        <>
+          <label className="field" htmlFor="print-part">
+            Part
+            <select id="print-part" className="input" value={part ? partId : ''} onChange={(e) => pickPart(e.target.value)}>
+              <option value="">Pick a part</option>
+              {parts.map((p) => <option key={p.id} value={p.id}>{p.part_number} {p.name}</option>)}
+            </select>
+          </label>
+          {part && <p className="note">{part.material ? `Material in the BOM: ${part.material}.` : 'No material in the BOM yet.'} The robot needs {part.quantity}.</p>}
+          <JobFields id="print-add" form={form} onChange={setForm} />
+        </>
+      )}
+      <div className="toolbar">
+        {parts.length > 0 && <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Adding…' : 'Add to the queue'}</button>}
+        <button type="button" className="btn" onClick={props.onDone}>Cancel</button>
+      </div>
+    </form>
   )
 }
