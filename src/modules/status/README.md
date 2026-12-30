@@ -29,6 +29,13 @@ The subsystem progress grid used to be here too. It moved to its own module,
   which they run: see "Who can do what" below.
 - **The home page tile** says whether we're ready for the next match:
   "Ready for Qual 12", or "3 of 14 left for Qual 12".
+- **Assigned to you**, on the home page, lists your items not checked yet
+  for our next match, like "Robot weighed · For Qual 12", or "For practice"
+  with no match coming up. It shows the first five (`HOME_ITEMS`), then
+  "2 more on the Pit checklist" (`assignedPitItems()` in `data.ts`). Each
+  opens that item. Like the tile, it goes by the schedule saved on this device.
+- **A link to one item**, `#/status/item/<id>`, shows that item in its own
+  panel under the matches, ready to check. **Close** goes back to the page.
 - **The pit display**, for a TV or laptop in the pit: see below.
 
 Each match starts with a fresh checklist: a check is for one item and one

@@ -13,6 +13,12 @@ export type Tone = 'ok' | 'warn' | 'crit' | 'info' | 'plain'
 export interface Notice {
   tone: Tone
   text: string
+  /**
+   * On the home page, what a tap opens inside the module, as the parts of the
+   * address after its id: ['task', id] for #/tasks/task/<id>. Leave it out to
+   * open the module's own page.
+   */
+  path?: string[]
 }
 
 /**
@@ -85,7 +91,7 @@ export interface ModuleDefinition {
    * What's been given to the signed-in person to do, listed under "Assigned
    * to you" on the home page, like the Task board's own tasks. Keep it short:
    * show the first few and end with an item like "3 more on the Task board".
-   * A hook, like useSummary. Each item opens the module.
+   * A hook, like useSummary. Each item opens its `path`, or the module.
    */
   useAssigned?: (role: Role) => AssignedItem[]
   /**

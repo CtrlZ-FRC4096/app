@@ -1,5 +1,5 @@
 import type { ModuleDefinition } from '../../core/registry'
-import { usePitSummary } from './data'
+import { useAssignedPitItems, usePitSummary } from './data'
 
 export const status: ModuleDefinition = {
   id: 'status',
@@ -14,4 +14,5 @@ export const status: ModuleDefinition = {
     { name: 'Pit display', path: 'display' },
   ],
   useSummary: usePitSummary,
+  useAssigned: useAssignedPitItems,
 }

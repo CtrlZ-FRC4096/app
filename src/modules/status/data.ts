@@ -1,12 +1,12 @@
 import { createStore, useStore } from '../../core/store'
 import { createTable, fail, ok, type Result, type Row } from '../../core/table'
 import { plural } from '../../core/format'
-import { currentUser, isLeader } from '../../core/session'
+import { currentUser, isLeader, useSession } from '../../core/session'
 import { membersTable } from '../../core/members'
 import { DEMO_PEOPLE } from '../../core/demo'
 import { isLive } from '../../core/supabase'
 import { TEAM_TIME_ZONE } from '../../core/calendar'
-import type { Notice } from '../../core/registry'
+import type { AssignedItem, Notice } from '../../core/registry'
 import type { Role } from '../../core/roles'
 import {
   OUR_TEAM, STALE_MS, keepScheduleFresh, likelyWinner, loadEventTeams, loadRatings, matchesWithPredictions, rankOf, updatedAgo, useCurrentEvent, useRankings, useRatings,
@@ -599,10 +599,15 @@ export function useOurMatches(): PitMatch[] {
   return ourMatches(useSavedSchedule())
 }
 
+/** A match's name inside a sentence, like "Qual 12" or "practice". */
+function shortName(match: PitMatch): string {
+  return match.key === PRACTICE_KEY ? 'practice' : match.label
+}
+
 /** The home page tile: are we ready for the next match? */
 export function pitSummary(items: PitItem[], checks: PitCheck[], match: PitMatch): Notice {
   const progress = matchProgress(items, checks, match.key)
-  const name = match.key === PRACTICE_KEY ? 'practice' : match.label
+  const name = shortName(match)
   if (progress.total === 0) return { tone: 'plain', text: 'No pit checklist items yet' }
   if (progress.ready) return { tone: 'ok', text: `Ready for ${name}` }
   return { tone: 'warn', text: `${progress.left} of ${progress.total} left for ${name}` }
@@ -610,6 +615,28 @@ export function pitSummary(items: PitItem[], checks: PitCheck[], match: PitMatch
 
 export function usePitSummary(): Notice {
   return pitSummary(usePitChecklist(), usePitChecks(), defaultMatch(useOurMatches()))
+}
+
+/** How many of your items "Assigned to you" on the home page lists before "N more on the Pit checklist". */
+export const HOME_ITEMS = 5
+
+/**
+ * "Assigned to you" on the home page: your items still to check for our next
+ * match, in list order, like "Robot weighed · For Qual 12". After the first
+ * few, one line says how many more there are.
+ */
+export function assignedPitItems(items: PitItem[], checks: PitCheck[], match: PitMatch, personId: string): AssignedItem[] {
+  const checked = checkedIds(checks, match.key)
+  const left = myItems(items, personId).filter((item) => !checked.has(item.id))
+  const note = `For ${shortName(match)}`
+  const shown: AssignedItem[] = left.slice(0, HOME_ITEMS).map((item) => ({ id: item.id, tone: 'plain', text: item.text, path: ['item', item.id], note }))
+  const more = left.length - HOME_ITEMS
+  if (more > 0) shown.push({ id: 'more', tone: 'plain', text: `${more} more on the Pit checklist` })
+  return shown
+}
+
+export function useAssignedPitItems(): AssignedItem[] {
+  return assignedPitItems(usePitChecklist(), usePitChecks(), defaultMatch(useOurMatches()), useSession().id)
 }
 
 // ---------------------------------------------------------------------------
