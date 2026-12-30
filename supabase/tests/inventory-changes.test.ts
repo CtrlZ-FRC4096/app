@@ -145,3 +145,41 @@ describe('stock history', () => {
     expect(await db.sql('select * from public.inventory_changes')).toEqual([])
   })
 })
+
+describe('taking and adding stock in one step', () => {
+  const move = (person: string | null, amount: number, note = '') =>
+    db.as<{ quantity: number; updated_by: string }>(person, 'select quantity, updated_by from public.change_inventory_stock($1, $2, $3)', [part, amount, note])
+  const saved = async () => ({
+    quantity: (await db.sql<{ quantity: number }>('select quantity from public.inventory_items'))[0].quantity,
+    history: await db.sql('select change, note, created_by from public.inventory_changes order by change'),
+  })
+
+  it('counts from what is there now, so two changes both count, and signs each one', async () => {
+    expect(await move(student, -2, 'For the intake')).toEqual([{ quantity: 3, updated_by: student }])
+    expect(await move(otherStudent, 10)).toEqual([{ quantity: 13, updated_by: otherStudent }])
+    expect(await saved()).toEqual({
+      quantity: 13,
+      history: [
+        { change: -2, note: 'For the intake', created_by: student },
+        { change: 10, note: '', created_by: otherStudent },
+      ],
+    })
+  })
+
+  it('changes neither the count nor the history when either is refused', async () => {
+    const refused: [number, string, RegExp][] = [
+      [-6, '', /Only 5 on the shelf, so you can't take 6/],
+      [0, '', /1 or more/],
+      [-1, 'x'.repeat(201), /check constraint/],
+    ]
+    for (const [amount, note, problem] of refused) await expect(move(student, amount, note), String(problem)).rejects.toThrow(problem)
+    expect(await saved()).toEqual({ quantity: 5, history: [] })
+  })
+
+  it("can't be used by someone signed out, or whose access is off", async () => {
+    await expect(move(null, -1)).rejects.toThrow(PERMISSION_DENIED)
+    await db.switchOff(student)
+    await expect(move(student, -1)).rejects.toThrow("don't have permission")
+    expect(await saved()).toEqual({ quantity: 5, history: [] })
+  })
+})

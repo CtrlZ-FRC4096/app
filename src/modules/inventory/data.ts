@@ -12,12 +12,13 @@
  * inventory_changes table (supabase/migrations/..._inventory_changes.sql).
  * Nobody can edit or delete that history.
  */
-import { createTable, fail, newestFirst, type Result, type Row } from '../../core/table'
+import { createTable, explain, fail, newestFirst, ok, type Result, type Row } from '../../core/table'
 import { DEMO_PEOPLE } from '../../core/demo'
 import { plural, shortDate } from '../../core/format'
 import type { Notice } from '../../core/registry'
 import { href } from '../../core/router'
 import { currentUser, isMentor } from '../../core/session'
+import { supabase } from '../../core/supabase'
 
 /** One row of the inventory_items table. The fields match its columns. */
 export interface Item extends Row {
@@ -292,10 +293,13 @@ export async function changeItem(item: Item, changes: ItemChanges): Promise<Resu
   if (problem) return fail(problem)
   const before = latest(item).quantity
   const counted = changes.quantity !== changes.openedWith
-  const updated = await itemsTable.update(item.id, { ...(counted ? { quantity: changes.quantity } : {}), location: changes.location.trim(), link: changes.link.trim() || null, ...touched() })
+  const updated = await itemsTable.update(item.id, { location: changes.location.trim(), link: changes.link.trim() || null, ...touched() })
   if (!updated.ok || !counted || changes.quantity === before) return updated
-  // A new count goes in the history too, so the history always adds up.
-  return record(updated.value, changes.quantity - before, CORRECTED)
+  // The new count is saved as a difference (+2), like taking and adding, so
+  // it doesn't overwrite someone taking some at the same moment. It goes in
+  // the history too, so the history always adds up.
+  const moved = await moveStock(updated.value, changes.quantity - before, CORRECTED)
+  return moved.ok ? moved : fail(`The location and link are saved, but not the new count. ${moved.error}`)
 }
 
 // ---------------------------------------------------------------------------
@@ -363,10 +367,17 @@ function latest(item: Item): Item {
  * to add, or minus how many to take.
  */
 export function checkStockChange(item: Item, change: number, note: string): string | null {
-  if (!Number.isInteger(change) || change === 0) return 'Enter how many, 1 or more.'
+  const problem = checkAmountAndNote(change, note)
+  if (problem) return problem
   if (item.quantity + change < 0) {
     return item.quantity === 0 ? `There are no ${item.name} on the shelf.` : `Only ${item.quantity} on the shelf, so you can't take ${-change}.`
   }
+  return null
+}
+
+/** The part of checkStockChange() that doesn't depend on how many are on the shelf. */
+function checkAmountAndNote(change: number, note: string): string | null {
+  if (!Number.isInteger(change) || change === 0) return 'Enter how many, 1 or more.'
   const length = note.trim().length
   if (length > MAX_STOCK_NOTE_LENGTH) return `Keep the note under ${MAX_STOCK_NOTE_LENGTH} characters. This one is ${length}.`
   return null
@@ -376,25 +387,32 @@ export function checkStockChange(item: Item, change: number, note: string): stri
  * Take parts from the shelf (a negative change) or add them (a positive
  * one), and record it in the history. Anyone on the team can.
  *
- * The quantity changes first, then the history line is added. The database
- * refuses a quantity below 0, so if the count can't change, nothing is
- * recorded. If two people take the same part at the same moment, one can
- * overwrite the other; a database function can fix that later.
+ * On the team site the database counts what's on the shelf, not this
+ * device: someone else may have changed it a moment ago.
  */
 export async function changeStock(item: Item, change: number, note: string): Promise<Result<Item>> {
-  const current = latest(item)
-  const problem = checkStockChange(current, change, note)
+  const problem = supabase ? checkAmountAndNote(change, note) : checkStockChange(latest(item), change, note)
   if (problem) return fail(problem)
-  const updated = await itemsTable.update(item.id, { quantity: current.quantity + change, ...touched() })
-  if (!updated.ok) return updated
-  return record(updated.value, change, note.trim())
+  return moveStock(item, change, note.trim())
 }
 
-/** Add a history line for a change already made to `item`. */
-async function record(item: Item, change: number, note: string): Promise<Result<Item>> {
+/**
+ * Change the count by `change` and add the history line. On the team site
+ * one database function does both at once, so two people changing the same
+ * part at the same moment both count (supabase/migrations/
+ * ..._inventory_change_stock.sql). The list redraws when the change comes
+ * back through live updates, as it does for everyone else.
+ */
+async function moveStock(item: Item, change: number, note: string): Promise<Result<Item>> {
+  if (supabase) {
+    const { data, error } = await supabase.rpc('change_inventory_stock', { part_id: item.id, amount: change, change_note: note })
+    return error ? fail(explain(error)) : ok(data as Item)
+  }
+  // Demo mode: only this browser changes the count, so two steps are fine.
+  const updated = await itemsTable.update(item.id, { quantity: latest(item).quantity + change, ...touched() })
+  if (!updated.ok) return updated
   const line = await changesTable.insert({ item_id: item.id, change, note })
-  if (!line.ok) return fail(`There are now ${item.quantity}, but the history didn't save. ${line.error}`)
-  return { ok: true, value: item }
+  return line.ok ? updated : line
 }
 
 /** Delete a part from the list. Mentors and admins only. */
