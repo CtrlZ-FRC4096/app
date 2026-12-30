@@ -59,6 +59,9 @@ menu.
   soonest due first, like "Sweep the shop · Late · Due Nov 15". It shows the
   first five (`HOME_TASKS`), then "2 more on the Task board". Each opens the
   Task board (`assignedTasks()` in `data.ts`, set as `useAssigned`).
+- **A link to one task**, `#/tasks/task/<id>`, opens the board with that task
+  in its own panel at the top, whoever it's for and even if it's done.
+  **Close** goes back to the plain board.
 
 ## Who can do what
 
