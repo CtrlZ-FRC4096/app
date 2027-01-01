@@ -1,5 +1,5 @@
 /**
- * Task board (#157): general jobs for students that aren't on the BOM or the
+ * Tasks (#157): general jobs for students that aren't on the BOM or the
  * pit checklist, like "Sort the hardware bins", grouped by subteam.
  *
  * The tasks are in the team database (supabase/migrations/..._tasks.sql),
@@ -94,7 +94,7 @@ export interface Project extends Row {
   name: string
   /** Optional: '' when there are none. */
   details: string
-  /** Like 2027-01-05, or null. Kept for a timeline later. */
+  /** Like 2027-01-05, or null. For the timeline. */
   start_date: string | null
   /** Like 2027-01-20, or null. */
   due_date: string | null
@@ -419,9 +419,44 @@ export function projectSections(
   })
 }
 
-/** The id of a project's card on the page, so the timeline can jump to it. */
-export function projectCardId(projectId: string): string {
-  return `project-${projectId}`
+/** What a project's card says at a glance, whatever the filters show. */
+export interface ProjectGlance {
+  /** How many of its open tasks are late. */
+  late: number
+  /** How many of its open tasks are for nobody yet. */
+  nobody: number
+  /** The open task due soonest, or null when none are open. */
+  next: Task | null
+}
+
+export function projectGlance(projectId: string, tasks: Task[], day: string = today()): ProjectGlance {
+  const open = tasks.filter((task) => task.project_id === projectId && task.status !== 'done').sort(bySoonestDue)
+  return {
+    late: open.filter((task) => isLate(task, day)).length,
+    nobody: open.filter((task) => task.assignee_ids.length === 0 && task.whole_subteam_id === null).length,
+    next: open[0] ?? null,
+  }
+}
+
+/** The numbers at the top of Projects: every project still going, added up. Finished projects and Other tasks aren't counted. */
+export function projectTotals(projects: Project[], tasks: Task[], day: string = today()): { going: number; lateProjects: number; lateTasks: number; nobody: number } {
+  const going = projects.filter((project) => project.done_at === null)
+  const glances = going.map((project) => projectGlance(project.id, tasks, day))
+  return {
+    going: going.length,
+    lateProjects: going.filter((project) => isProjectLate(project, day)).length,
+    lateTasks: glances.reduce((sum, glance) => sum + glance.late, 0),
+    nobody: glances.reduce((sum, glance) => sum + glance.nobody, 0),
+  }
+}
+
+/** A project's own page: its tasks in a column for each status. Open ones soonest due first, done ones newest first. */
+export function projectColumns(projectId: string, tasks: Task[]): { status: TaskStatus; tasks: Task[] }[] {
+  const mine = tasks.filter((task) => task.project_id === projectId)
+  return STATUSES.map((status) => ({
+    status,
+    tasks: mine.filter((task) => task.status === status).sort(status === 'done' ? byNewestDone : bySoonestDue),
+  }))
 }
 
 /** How many days from `a` to `b` (negative if `b` is earlier). */
@@ -543,7 +578,7 @@ export function boardSections(tasks: Task[], show: string = ALL): BoardSection[]
 // ---------------------------------------------------------------------------
 // Changing tasks. Each checks first, so the page can say what's wrong.
 
-const MISSING = 'That task is no longer on the board.'
+const MISSING = 'That task is no longer in Tasks.'
 const findTask = (id: string) => tasksTable.rows().find((task) => task.id === id)
 
 /** Null for a student leader, mentor or admin; otherwise who to ask, like "Ask a student leader or mentor to add tasks." */
@@ -568,7 +603,7 @@ function tidy(fields: TaskFields): TaskFields {
 /** Why a task can't go in this project, or null if it can. */
 function projectProblem(projectId: string | null | undefined): string | null {
   if (!projectId) return null
-  return projectsTable.rows().some((project) => project.id === projectId) ? null : 'That project is no longer on the board. Pick another, or none.'
+  return projectsTable.rows().some((project) => project.id === projectId) ? null : 'That project is no longer in Tasks. Pick another, or none.'
 }
 
 /** Add a task, at To do. Student leaders, mentors and admins only. */
@@ -644,7 +679,7 @@ export async function undoDone(id: string): Promise<Result<Task>> {
 // ---------------------------------------------------------------------------
 // Changing projects. Student leaders, mentors and admins only.
 
-const PROJECT_MISSING = 'That project is no longer on the board.'
+const PROJECT_MISSING = 'That project is no longer in Tasks.'
 const findProject = (id: string) => projectsTable.rows().find((project) => project.id === id)
 
 function tidyProject(fields: ProjectFields): ProjectFields {
@@ -718,14 +753,14 @@ export function taskNotices(tasks: Task[], personId: string, day: string = today
   const late = myTasks(tasks, personId, subteamIds).filter((task) => isLate(task, day))
   if (late.length === 0) return []
   if (late.length === 1) return [{ tone: 'warn', text: `Late: ${late[0].title}`, path: ['task', late[0].id] }]
-  return [{ tone: 'warn', text: `${late.length} of your tasks are late` }]
+  return [{ tone: 'warn', text: `${late.length} of your tasks are late`, path: ['mine'] }]
 }
 
 export function useTaskAttention(): Notice[] {
   return taskNotices(useTasks(), useSession().id, undefined, useMySubteamIds())
 }
 
-/** How many of your tasks "Assigned to you" on the home page lists before "N more on the Task board". */
+/** How many of your tasks "Assigned to you" on the home page lists before "N more in Tasks". */
 export const HOME_TASKS = 5
 
 /**
@@ -742,7 +777,7 @@ export function assignedTasks(tasks: Task[], personId: string, day: string = tod
     return { id: task.id, tone: late ? 'warn' : 'plain', text: task.title, path: ['task', task.id], ...(note && { note }) }
   })
   const more = mine.length - HOME_TASKS
-  if (more > 0) items.push({ id: 'more', tone: 'plain', text: `${more} more on the Task board` })
+  if (more > 0) items.push({ id: 'more', tone: 'plain', text: `${more} more in Tasks`, path: ['mine'] })
   return items
 }
 

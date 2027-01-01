@@ -4,8 +4,8 @@ import { useMemberNames } from '../../core/members'
 import { useSession } from '../../core/session'
 import { toast } from '../../core/toast'
 import { Panel } from '../../core/ui'
-import { boardSections, canManageTasks, canMoveAlong, findTasks, removeTask, useMySubteamIds, useWholeSubteamName, type Task } from './data'
-import { MoveButton, SubteamTag, TaskStatusLine } from './TaskBits'
+import { boardSections, canManageTasks, canMoveAlong, findTasks, removeTask, useMySubteamIds, useWholeSubteamName, type Project, type Task } from './data'
+import { MoveButton, ProjectLink, SubteamTag, TaskStatusLine } from './TaskBits'
 
 /**
  * Other tasks: the ones in no project, in one column for each subteam
@@ -54,9 +54,10 @@ export function Board(props: { tasks: Task[]; subteam: string; search: string; s
 
 /**
  * One task on the board or in a project. Students see it read-only unless
- * it's theirs. `showSubteam` is for projects: the board's columns already say it.
+ * it's theirs. `showSubteam` is for projects: the board's columns already say
+ * it. `project` adds a link to its project, for a task shown on its own.
  */
-export function TaskCard(props: { task: Task; showSubteam?: boolean; onEdit: (task: Task) => void }) {
+export function TaskCard(props: { task: Task; showSubteam?: boolean; project?: Project; onEdit: (task: Task) => void }) {
   const { task } = props
   const me = useSession()
   const nameOf = useMemberNames()
@@ -84,6 +85,7 @@ export function TaskCard(props: { task: Task; showSubteam?: boolean; onEdit: (ta
         <TaskStatusLine task={task} />
         {props.showSubteam && <SubteamTag subteam={task.subteam} />}
       </div>
+      <ProjectLink project={props.project} />
       <div className="tasks-people" role="group" aria-label="Who it's for">
         {task.whole_subteam_id && <span className="person-chip">Whole {subteamName(task.whole_subteam_id)} subteam</span>}
         {task.assignee_ids.map((id) => <span key={id} className="person-chip">{nameOf(id)}</span>)}

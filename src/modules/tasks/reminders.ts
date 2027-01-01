@@ -1,5 +1,5 @@
 /**
- * The Task board's Slack reminder: the afternoon before a task is due, each
+ * The Tasks page's Slack reminder: the afternoon before a task is due, each
  * person it's for gets one message listing their tasks due tomorrow.
  *
  *   - It's for the same people who see the task under My tasks: the ones
@@ -42,13 +42,13 @@ export function dueTomorrowMessage(name: string, due: Task[], projects: Project[
   return [
     `Hi ${slackEscape(name.trim().split(/\s+/)[0])}, you have ${plural(due.length, 'task', 'tasks')} due tomorrow:`,
     ...lines,
-    `Already finished? Mark it done so everyone knows. ${appLink('tasks', 'Open the Task board')}`,
+    `Already finished? Mark it done so everyone knows. ${appLink('tasks', 'Open Tasks')}`,
     `_To stop these messages, turn off "${DUE_REMINDER.name}" on the ${appLink('notifications', 'Notifications page')}._`,
   ].join('\n')
 }
 
 export const taskDueReminder: Reminder = {
-  name: 'Task board: due tomorrow',
+  name: 'Tasks: due tomorrow',
   days: EVERY_DAY,
   tables: ['tasks', 'task_projects', 'attendance_people', 'roster_subteam_members', 'notification_settings'],
   messages: (tables, today) => {
