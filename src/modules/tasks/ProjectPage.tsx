@@ -8,10 +8,11 @@ import {
   STATUS_NAMES, canManageTasks, dueText, isProjectLate, markProjectDone, projectColumns, projectProgress, removeProject, startText, type Project, type Task,
 } from './data'
 import { TaskCard } from './Board'
+import { ProjectStages } from './Stages'
 
 /**
  * One project on its own page, #/tasks/project/<id>: how far along it is, its
- * dates and BOM system, then all its tasks in a column for each status
+ * dates and BOM system, its build stages if it's a robot subsystem, then all its tasks in a column for each status
  * (stacked on a phone). Student leaders, mentors and admins also get Add a
  * task, Edit, Mark done and Delete.
  */
@@ -76,6 +77,7 @@ export function ProjectPage(props: {
           )}
         </div>
       </Panel>
+      {project.is_subsystem && <ProjectStages project={project} />}
       <div className="tasks-board">
         {projectColumns(project.id, props.tasks).map((column) => (
           <Panel key={column.status} title={STATUS_NAMES[column.status]} aside={<span className="note">{column.tasks.length}</span>}>

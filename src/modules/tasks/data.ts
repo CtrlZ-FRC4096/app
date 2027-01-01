@@ -86,6 +86,12 @@ export interface TaskFields {
   project_id: string | null
 }
 
+/** A subsystem's build stages, in order. Not columns in the table, so one can be added without a migration. */
+export const STAGES = ['Design', 'Built', 'Wired', 'Programmed', 'Tested'] as const
+export type Stage = typeof STAGES[number]
+const STAGE_STATES = ['Not started', 'In progress', 'Done'] as const
+export type StageState = typeof STAGE_STATES[number]
+
 /**
  * One row of the task_projects table: a bigger job, like "Intake v2", made
  * of tasks. Its bar shows how many of its tasks are done.
@@ -103,6 +109,10 @@ export interface Project extends Row {
   /** When a leader marked it done; null while it's going. The database sets the time. */
   done_at: string | null
   created_by: string | null
+  /** Whether it's a robot subsystem, like the intake. Only those show build stages. */
+  is_subsystem: boolean
+  /** Each build stage's state, by its name. A stage that isn't here is Not started. */
+  stages: Partial<Record<Stage, StageState>>
 }
 
 /** What a student leader fills in on the project form. */
@@ -114,6 +124,7 @@ export interface ProjectFields {
   /** '' or null for none. */
   due_date: string | null
   bom_system_id: string | null
+  is_subsystem: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +215,7 @@ const OUTREACH_PROJECT = '00000000-0000-4000-8000-0000000a6003'
 /** The BOM's example Intake system (EXAMPLE_SYSTEMS in src/modules/bom/data.ts). */
 const DEMO_INTAKE_SYSTEM = '00000000-0000-4000-8000-0000000b0101'
 
-function exampleProject(id: string, name: string, details: string, startInDays: number | null, dueInDays: number | null, bom_system_id: string | null, done = false): Project {
+function exampleProject(id: string, name: string, details: string, startInDays: number | null, dueInDays: number | null, bom_system_id: string | null, done = false, stages: Project['stages'] | null = null): Project {
   return {
     id,
     name,
@@ -215,11 +226,13 @@ function exampleProject(id: string, name: string, details: string, startInDays: 
     done_at: done ? `${dayFrom(DEMO_DAY, -3)}T20:00:00Z` : null,
     created_at: '2026-11-10T18:00:00Z',
     created_by: casey,
+    is_subsystem: stages !== null,
+    stages: stages ?? {},
   }
 }
 
 const EXAMPLE_PROJECTS: Project[] = [
-  exampleProject(INTAKE_PROJECT, 'Intake v2', 'Wider rollers and new belts, so it picks up from the side too.', -7, 20, DEMO_INTAKE_SYSTEM),
+  exampleProject(INTAKE_PROJECT, 'Intake v2', 'Wider rollers and new belts, so it picks up from the side too.', -7, 20, DEMO_INTAKE_SYSTEM, false, { Design: 'Done', Built: 'In progress' }),
   exampleProject(PRACTICE_PROJECT, 'Driver practice', 'A plan and field time for the drive team before the first event.', null, 10, null),
   exampleProject(OUTREACH_PROJECT, 'Library robot demo', '', -20, -3, null, true),
 ]
@@ -249,7 +262,7 @@ function byProjectDue(a: Project, b: Project): number {
   return (a.due_date ?? '9999-12-31').localeCompare(b.due_date ?? '9999-12-31') || a.created_at.localeCompare(b.created_at)
 }
 
-export const projectsTable = createTable<Project>('task_projects', { demo: EXAMPLE_PROJECTS, sort: byProjectDue })
+export const projectsTable = createTable<Project>('task_projects', { demo: EXAMPLE_PROJECTS, sort: byProjectDue, version: 2 })
 
 /** Every project, soonest due first. */
 export function useProjects(): Project[] {
@@ -536,6 +549,11 @@ export function projectTimeline(sections: ProjectSection[], day: string = today(
   }
 }
 
+/** A build stage's state, Not started if it hasn't been set. */
+export function stageState(project: Pick<Project, 'stages'>, stage: Stage): StageState {
+  return project.stages[stage] ?? 'Not started'
+}
+
 /** The tasks in no project (or in one that's gone), for Other tasks. */
 export function otherTasks(tasks: Task[], projects: Project[]): Task[] {
   const ids = new Set(projects.map((project) => project.id))
@@ -689,13 +707,14 @@ function tidyProject(fields: ProjectFields): ProjectFields {
     start_date: fields.start_date || null,
     due_date: fields.due_date || null,
     bom_system_id: fields.bom_system_id || null,
+    is_subsystem: fields.is_subsystem,
   }
 }
 
 export async function addProject(fields: ProjectFields): Promise<Result<Project>> {
   const problem = leaderProblem('add projects') ?? checkProject(fields)
   if (problem) return fail(problem)
-  return projectsTable.insert({ ...tidyProject(fields), done_at: null })
+  return projectsTable.insert({ ...tidyProject(fields), done_at: null, stages: {} })
 }
 
 export async function editProject(id: string, fields: ProjectFields): Promise<Result<Project>> {
@@ -710,6 +729,16 @@ export async function markProjectDone(id: string, done = true): Promise<Result<P
   if (problem) return fail(problem)
   // The database keeps its own time; this is for demo mode.
   return projectsTable.update(id, { done_at: done ? new Date().toISOString() : null })
+}
+
+/** Move one of a subsystem's build stages along: Not started → In progress → Done → Not started. */
+export async function changeStage(id: string, stage: Stage): Promise<Result<Project>> {
+  const project = findProject(id)
+  const problem = leaderProblem('update build stages')
+  if (problem || !project) return fail(problem ?? PROJECT_MISSING)
+  if (!project.is_subsystem) return fail(`“${project.name}” isn't a robot subsystem. Edit the project to change that.`)
+  const next = STAGE_STATES[(STAGE_STATES.indexOf(stageState(project, stage)) + 1) % STAGE_STATES.length]
+  return projectsTable.update(id, { stages: { ...project.stages, [stage]: next } })
 }
 
 /** Delete a project. Its tasks stay, under Other tasks. */

@@ -1,4 +1,5 @@
-// Permission rules for the Build progress grid. Everyone on the team reads
+// Permission rules for the old Build progress grid's table. The app doesn't use it
+// any more (build stages are on projects now), but it's still in the database. Everyone on the team reads
 // it; only student leaders, mentors and admins change it.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { PERMISSION_DENIED, setUpTestDatabase } from './database'

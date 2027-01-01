@@ -83,6 +83,16 @@ describe('task projects', () => {
     expect((await mark(null))[0].done_at).toBeNull()
   })
 
+  it('starts a project as not a subsystem, and lets leaders but not students set its build stages', async () => {
+    const project = await addProject()
+    const set = (person: string, stages: string) =>
+      db.as(person, 'update public.task_projects set is_subsystem = true, stages = $2::text::jsonb where id = $1 returning is_subsystem, stages', [project.id, stages])
+    expect(await set(student, '{"Design": "Done"}')).toEqual([])
+    expect(await db.sql('select is_subsystem, stages from public.task_projects')).toEqual([{ is_subsystem: false, stages: {} }])
+    expect(await set(leader, '{"Design": "Done"}')).toEqual([{ is_subsystem: true, stages: { Design: 'Done' } }])
+    await expect(set(leader, '[]')).rejects.toThrow('check constraint')
+  })
+
   it('refuses an empty name, a name over 120 characters, details over 1000, and a start after the due date', async () => {
     await expect(add(leader, '')).rejects.toThrow('check constraint')
     await expect(add(leader, 'x'.repeat(121))).rejects.toThrow('check constraint')

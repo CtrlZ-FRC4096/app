@@ -40,12 +40,23 @@ into three pages, so a project is never buried under everything else:
   leaders and mentors add its tasks, edit it, and mark it done when it's
   finished, which tucks it away under **Show done**. Deleting a project keeps
   its tasks: they move to Other tasks.
+- **Build stages**: only for a project marked **This is a robot subsystem**
+  on its form, since most projects aren't one. Its page shows five stages:
+  Design, Built, Wired, Programmed and Tested, each Not started, In progress
+  or Done. Student leaders and mentors tap one to move it along
+  (`changeStage()`); everyone sees them. The timeline shows them too, under
+  the subsystem's bar. Switching a project's box off hides its stages but
+  keeps them. This took the place of the Build progress page. The stages
+  don't change by themselves when tasks are done.
 - **Timeline**, under the project cards: a bar for each project from its
   start date (or the day it was added) to its due date, filled in as far as
   its tasks are done, with a line for today and the months along the top.
   Late projects are in the warning colour with "Late", and done ones grey
   with "Done". With no due date, the bar runs to today and fades out.
-  Projects with no dates are listed underneath. Tap a name to open its
+  A robot subsystem has its build stages in a strip under its bar
+  (`StageStrip` in `Stages.tsx`), even with no dates. The strip is in stage
+  order, not by date: stages have no dates of their own.
+  Other projects with no dates are listed underneath. Tap a name to open its
   page. It uses the same filters as the cards, and it's drawn with
   percentages, so it never scrolls sideways; on a phone each name sits
   above its bar (`projectTimeline()` in `data.ts`, drawn by `Timeline.tsx`).
@@ -93,6 +104,7 @@ into three pages, so a project is never buried under everything else:
 | Change the status of a task **assigned to them**, or to a whole subteam they're on | Yes | Yes, any task |
 | Add, edit, assign, delete tasks | No | Yes |
 | Add, edit, finish, delete projects, and put tasks in them | No | Yes |
+| Change a subsystem's build stages | No | Yes |
 
 Students can't take a task nobody has yet: a student leader or mentor gives
 it to them. A student who tries something else is told who to ask, like
@@ -131,6 +143,12 @@ Projects are in the `task_projects` table, made by
   BOM system empties `bom_system_id`, so nothing else is lost.
 - Students still only change their tasks' status, so they can't move a
   task to another project.
+- `is_subsystem` and `stages` were added by
+  `supabase/migrations/20270101060000_project_build_stages.sql`. `stages` is
+  each stage's state by name, like `{"Design": "Done"}`. The stages are
+  `STAGES` in `data.ts`, so adding one needs no migration. (Renaming one
+  there would start it again from Not started.) The old page's
+  `build_subsystems` table is still in the database, unused.
 
 A task's whole subteam is `whole_subteam_id`, added by
 `supabase/migrations/20261230130000_tasks_whole_subteam.sql`. It points at
