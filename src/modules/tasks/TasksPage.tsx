@@ -15,7 +15,7 @@ import { Timeline } from './Timeline'
 import './tasks.css'
 
 /**
- * The Task board (#157). Which part shows depends on the address:
+ * The Tasks page (#157). Which part shows depends on the address:
  *
  * - #/tasks: every project at a glance (totals, a card each, the timeline)
  * - #/tasks/project/<id>: one project and all its tasks
@@ -85,7 +85,7 @@ export default function TasksPage() {
   if (page === 'project' && linkedProject) {
     return (
       <>
-        <PageHead title="Task board" />
+        <PageHead title="Tasks" />
         {forms}
         <ProjectPage key={linkedProject.id} project={linkedProject} projects={projects} tasks={tasks}
           onEdit={editProject} onAddTask={(project) => addTask(project.id)} onEditTask={editTask} />
@@ -95,17 +95,17 @@ export default function TasksPage() {
 
   return (
     <>
-      <PageHead title="Task board">
+      <PageHead title="Tasks">
         Projects and jobs for each subteam that aren't on the BOM or the pit checklist. Move yours along as you go.
       </PageHead>
 
-      <nav className="tasks-tabs" aria-label="Task board pages">
+      <nav className="tasks-tabs" aria-label="Tasks pages">
         <a href={href('tasks')} aria-current={view === 'projects' ? 'page' : undefined}>Projects</a>
         <a href={href('tasks', 'mine')} aria-current={view === 'mine' ? 'page' : undefined}>My tasks{mine.length > 0 && ` (${mine.length})`}</a>
         <a href={href('tasks', 'other')} aria-current={view === 'other' ? 'page' : undefined}>Other tasks</a>
       </nav>
 
-      {page === 'project' && <p className="note">That project is no longer on the Task board. Someone may have deleted it. Here are the others.</p>}
+      {page === 'project' && <p className="note">That project is no longer in Tasks. Someone may have deleted it. Here are the others.</p>}
 
       {page === 'task' && (
         <Panel title="The task you opened" aside={<a className="btn tasks-tap" href={href('tasks', 'mine')}>Close</a>}>
@@ -114,7 +114,7 @@ export default function TasksPage() {
               <TaskCard key={linkedTask.id} task={linkedTask} showSubteam project={projects.find((p) => p.id === linkedTask.project_id)} onEdit={editTask} />
             </ul>
           ) : (
-            <p className="note tasks-empty">That task is no longer on the Task board. Someone may have deleted it.</p>
+            <p className="note tasks-empty">That task is no longer in Tasks. Someone may have deleted it.</p>
           )}
         </Panel>
       )}

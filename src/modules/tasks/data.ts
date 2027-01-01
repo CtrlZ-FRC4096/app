@@ -1,5 +1,5 @@
 /**
- * Task board (#157): general jobs for students that aren't on the BOM or the
+ * Tasks (#157): general jobs for students that aren't on the BOM or the
  * pit checklist, like "Sort the hardware bins", grouped by subteam.
  *
  * The tasks are in the team database (supabase/migrations/..._tasks.sql),
@@ -578,7 +578,7 @@ export function boardSections(tasks: Task[], show: string = ALL): BoardSection[]
 // ---------------------------------------------------------------------------
 // Changing tasks. Each checks first, so the page can say what's wrong.
 
-const MISSING = 'That task is no longer on the board.'
+const MISSING = 'That task is no longer in Tasks.'
 const findTask = (id: string) => tasksTable.rows().find((task) => task.id === id)
 
 /** Null for a student leader, mentor or admin; otherwise who to ask, like "Ask a student leader or mentor to add tasks." */
@@ -603,7 +603,7 @@ function tidy(fields: TaskFields): TaskFields {
 /** Why a task can't go in this project, or null if it can. */
 function projectProblem(projectId: string | null | undefined): string | null {
   if (!projectId) return null
-  return projectsTable.rows().some((project) => project.id === projectId) ? null : 'That project is no longer on the board. Pick another, or none.'
+  return projectsTable.rows().some((project) => project.id === projectId) ? null : 'That project is no longer in Tasks. Pick another, or none.'
 }
 
 /** Add a task, at To do. Student leaders, mentors and admins only. */
@@ -679,7 +679,7 @@ export async function undoDone(id: string): Promise<Result<Task>> {
 // ---------------------------------------------------------------------------
 // Changing projects. Student leaders, mentors and admins only.
 
-const PROJECT_MISSING = 'That project is no longer on the board.'
+const PROJECT_MISSING = 'That project is no longer in Tasks.'
 const findProject = (id: string) => projectsTable.rows().find((project) => project.id === id)
 
 function tidyProject(fields: ProjectFields): ProjectFields {
@@ -760,7 +760,7 @@ export function useTaskAttention(): Notice[] {
   return taskNotices(useTasks(), useSession().id, undefined, useMySubteamIds())
 }
 
-/** How many of your tasks "Assigned to you" on the home page lists before "N more on the Task board". */
+/** How many of your tasks "Assigned to you" on the home page lists before "N more in Tasks". */
 export const HOME_TASKS = 5
 
 /**
@@ -777,7 +777,7 @@ export function assignedTasks(tasks: Task[], personId: string, day: string = tod
     return { id: task.id, tone: late ? 'warn' : 'plain', text: task.title, path: ['task', task.id], ...(note && { note }) }
   })
   const more = mine.length - HOME_TASKS
-  if (more > 0) items.push({ id: 'more', tone: 'plain', text: `${more} more on the Task board`, path: ['mine'] })
+  if (more > 0) items.push({ id: 'more', tone: 'plain', text: `${more} more in Tasks`, path: ['mine'] })
   return items
 }
 

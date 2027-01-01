@@ -1,4 +1,4 @@
-/* Task board: the projects, My tasks, the filters, the add/edit form and one
+/* Tasks: the projects, My tasks, the filters, the add/edit form and one
    column per subteam. The columns sit side by side on a wide screen and stack on a
    phone. Buttons are at least 44px tall, so they're easy to tap. Only the
    app's colour variables are used (src/core/styles.css). */

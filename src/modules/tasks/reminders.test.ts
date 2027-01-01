@@ -30,7 +30,7 @@ describe('the reminder about tasks due tomorrow', () => {
         'Hi Alex, you have 2 tasks due tomorrow:',
         '• Cut &lt;2&gt; plates (Intake v2)',
         '• Task 2',
-        `Already finished? Mark it done so everyone knows. <${APP_ADDRESS}#/tasks|Open the Task board>`,
+        `Already finished? Mark it done so everyone knows. <${APP_ADDRESS}#/tasks|Open Tasks>`,
         `_To stop these messages, turn off "Tasks due tomorrow" on the <${APP_ADDRESS}#/notifications|Notifications page>._`,
       ].join('\n'),
     }])

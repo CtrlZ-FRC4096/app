@@ -1,4 +1,4 @@
-# Task board
+# Tasks
 
 One place to give students general jobs that aren't on the BOM or the pit
 checklist, like "Sort the hardware bins", "Update the drive code README" or
@@ -7,7 +7,7 @@ menu.
 
 ## What it does
 
-The links under the title (and under Task board in the Team menu) split it
+The links under the title (and under Tasks in the Team menu) split it
 into three pages, so a project is never buried under everything else:
 
 | Page | Address | What's on it |
@@ -78,7 +78,7 @@ into three pages, so a project is never buried under everything else:
   attention** lists your own late tasks.
 - **Assigned to you**, on the home page, lists your unfinished tasks,
   soonest due first, like "Sweep the shop · Late · Due Nov 15". It shows the
-  first five (`HOME_TASKS`), then "2 more on the Task board". Each opens
+  first five (`HOME_TASKS`), then "2 more in Tasks". Each opens
   that task, and the last line opens My tasks (`assignedTasks()` in
   `data.ts`, set as `useAssigned`).
 - **A link to one task**, `#/tasks/task/<id>`, opens that task in its own panel
@@ -169,8 +169,8 @@ A removed member shows as "A former member".
 
 When a student leader or mentor gives you a task, you get a notification in
 the app and on your phone: "New task: Cut the side plates", with "Intake v2
-· Mechanical · Due Jan 5" under it. Tapping it opens the Task board, on Projects. You can
-switch it off under **Task board → Tasks given to me** on the Notifications
+· Mechanical · Due Jan 5" under it. Tapping it opens Tasks, on Projects. You can
+switch it off under **Tasks → Tasks given to me** on the Notifications
 page (`notifications` in `index.ts`; it's on unless you do).
 
 Only people newly added to a task get one, so editing a task never sends a
@@ -189,7 +189,7 @@ through the same push function as purchase updates (`tasks.assigned` in
 Every afternoon, about 3 PM, the team's Slack bot messages each person whose
 tasks are due tomorrow, by name or through their whole subteam: one message
 listing them all. Done tasks are left out, and late ones aren't repeated
-every day. People can switch it off under **Task board → Tasks due
+every day. People can switch it off under **Tasks → Tasks due
 tomorrow** on the Notifications page. It's `taskDueReminder` in
 `reminders.ts`, tested in `reminders.test.ts`, and switched on in
 `src/modules/reminders.ts`.
