@@ -9,7 +9,7 @@ import { ELECTRICAL, MECHANICAL, SOFTWARE, subteamMembersTable, subteamsTable } 
 import { peopleTable } from '../attendance/data'
 import {
   HOME_TASKS, SUBTEAMS, addTask, canMoveAlong, subteamIdsOf, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
-  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectSections, projectTimeline, projectsTable, removeProject, startText, taskSummary, tasksTable, undoDone, type Project, type ProjectFields, type Task, type TaskFields,
+  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectColumns, projectGlance, projectSections, projectTimeline, projectTotals, projectsTable, removeProject, startText, taskSummary, tasksTable, undoDone, type Project, type ProjectFields, type Task, type TaskFields,
 } from './data'
 
 const { alex, jordan, casey, pat, sam } = DEMO_PEOPLE
@@ -274,7 +274,7 @@ describe('the home page', () => {
     const cases = [[sweep], [late('Sweep'), late('Mop')], [task({ assignee_ids: [alex], due_date: DAY })]]
     expect(cases.map((tasks) => taskNotices(tasks, alex, DAY))).toEqual([
       [{ tone: 'warn', text: 'Late: Sweep', path: ['task', sweep.id] }],
-      [{ tone: 'warn', text: '2 of your tasks are late' }],
+      [{ tone: 'warn', text: '2 of your tasks are late', path: ['mine'] }],
       [],
     ])
   })
@@ -297,7 +297,7 @@ describe('the home page', () => {
     const many = Array.from({ length: HOME_TASKS + 2 }, () => mine({}))
     const items = assignedTasks(many, alex, DAY)
     expect(items).toHaveLength(HOME_TASKS + 1)
-    expect(items.at(-1)?.text).toBe('2 more on the Task board')
+    expect(items.at(-1)).toMatchObject({ text: '2 more on the Task board', path: ['mine'] })
     expect(assignedTasks(few, sam, DAY)).toEqual([])
   })
 })
@@ -367,6 +367,39 @@ describe('projects', () => {
     // A search for a project's name keeps it even with no matching tasks.
     expect(view([], { filtering: true, search: 'later' })).toEqual([['Later', [], '0/1']])
     expect(otherTasks(all, projects).map((t) => t.title)).toEqual(['Loose', 'Orphan'])
+  })
+
+  it('sums up each project, and every project still going, by late tasks and tasks for nobody', () => {
+    const intake = project({ due_date: '2026-12-20' })
+    const overdue = project({ due_date: '2026-11-18' })
+    const finished = project({ due_date: '2026-11-01', done_at: '2026-11-15T20:00:00Z' })
+    const all = [
+      task({ title: 'Plates', project_id: intake.id, due_date: '2026-11-25', assignee_ids: [alex] }),
+      task({ title: 'Belts', project_id: intake.id, due_date: '2026-11-18' }),
+      task({ title: 'Code', project_id: intake.id, whole_subteam_id: SOFTWARE }),
+      task({ title: 'Cut', project_id: intake.id, due_date: '2026-11-10', status: 'done' }),
+      task({ title: 'Wiring', project_id: overdue.id, due_date: DAY }),
+      task({ title: 'Left over', project_id: finished.id, due_date: '2026-11-01' }),
+      task({ title: 'Loose', due_date: '2026-11-01' }),
+    ]
+    const glance = projectGlance(intake.id, all, DAY)
+    expect([glance.late, glance.nobody, glance.next?.title]).toEqual([1, 1, 'Belts'])
+    expect(projectGlance('empty', all, DAY)).toEqual({ late: 0, nobody: 0, next: null })
+    expect(projectTotals([intake, overdue, finished], all, DAY)).toEqual({ going: 2, lateProjects: 1, lateTasks: 1, nobody: 2 })
+  })
+
+  it("puts a project's tasks in a column for each status, open ones soonest due first and done ones newest first", () => {
+    const all = [
+      task({ title: 'Later', project_id: 'p', due_date: '2026-12-01' }),
+      task({ title: 'Sooner', project_id: 'p', due_date: '2026-11-20' }),
+      task({ title: 'Going', project_id: 'p', status: 'in_progress' }),
+      task({ title: 'Done first', project_id: 'p', status: 'done', done_at: '2026-11-10T20:00:00Z' }),
+      task({ title: 'Done last', project_id: 'p', status: 'done', done_at: '2026-11-12T20:00:00Z' }),
+      task({ title: 'Other project', project_id: 'q' }),
+    ]
+    expect(projectColumns('p', all).map((c) => [c.status, c.tasks.map((t) => t.title)])).toEqual([
+      ['todo', ['Sooner', 'Later']], ['in_progress', ['Going']], ['done', ['Done last', 'Done first']],
+    ])
   })
 
   it('puts projects on a timeline from start (or the day added) to due date, covering today, and lists undated ones', () => {

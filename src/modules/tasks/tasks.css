@@ -1,5 +1,5 @@
-/* Task board: My tasks, the filters, the add/edit form and one column per
-   subteam. The columns sit side by side on a wide screen and stack on a
+/* Task board: the projects, My tasks, the filters, the add/edit form and one
+   column per subteam. The columns sit side by side on a wide screen and stack on a
    phone. Buttons are at least 44px tall, so they're easy to tap. Only the
    app's colour variables are used (src/core/styles.css). */
 .tasks-board { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); align-items: start; }
@@ -14,7 +14,7 @@
 .tasks-actions .btn, .tasks-tap { min-height: 44px; }
 .tasks-move { min-height: 48px; font-size: 16px; }
 .tasks-filters .input, .tasks-form .input { width: 100%; min-width: 0; min-height: 44px; font-size: 16px; }
-.tasks-filters .pick button, .tasks-form .pick button { min-height: 44px; }
+.tasks-form .pick button { min-height: 44px; }
 .tasks-unassigned { color: var(--warn); font-weight: 600; font-size: 13px; }
 .tasks-done .tasks-title { text-decoration: line-through; color: var(--muted); }
 
@@ -33,26 +33,57 @@ h2 .tasks-subteam-tag { font-size: 14px; padding: 2px 10px; }
 .tasks-projects > * { min-width: 0; }
 .tasks-project .panel-head h2 { overflow-wrap: anywhere; min-width: 0; }
 .tasks-project-head { display: grid; gap: 8px; min-width: 0; }
-.tasks-project-tasks { border-top: 1px solid var(--line); }
-.tasks-project-done .panel-head h2 { color: var(--muted); }
-.tasks-bom-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; justify-self: start; }
+.tasks-link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; justify-self: start; }
 .tasks-form-dates { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+
+/* The filters are one row on a computer and two on a phone, so the projects start near the top. */
+.tasks-filters { grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) auto; align-items: end; }
+@media (max-width: 700px) {
+  .tasks-filters { grid-template-columns: minmax(0, 1fr) auto; }
+  .tasks-filters > :first-child { grid-column: 1 / -1; }
+  .tasks-totals { display: grid; grid-template-columns: 1fr 1fr; }
+}
+
+/* The Projects, My tasks and Other tasks links under the title. */
+.tasks-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); font-weight: 500; text-decoration: none; }
+.tasks-tabs a:hover { background: var(--surface-2); }
+.tasks-tabs a[aria-current='page'] { background: var(--blue); border-color: var(--blue); color: var(--on-blue); }
+
+/* The project cards: small, so a phone shows several at once. The whole card
+   is a link to the project's page. */
+.tasks-cards { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); list-style: none; margin: 0; padding: 0; }
+.tasks-cards > li { display: grid; min-width: 0; }
+.tasks-card { display: grid; gap: 8px; align-content: start; padding: 14px 16px; color: inherit; text-decoration: none; }
+.tasks-card:hover { border-color: var(--blue); box-shadow: var(--shadow-md); }
+.tasks-card-top { display: flex; align-items: start; justify-content: space-between; gap: 8px; min-width: 0; }
+.tasks-card h2 { overflow-wrap: anywhere; min-width: 0; }
+.tasks-card-done h2 { color: var(--muted); }
+.tasks-card-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-card-next { overflow-wrap: anywhere; font-size: 14px; }
+.tasks-matches { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
+.tasks-stat-warn strong { color: var(--warn); }
+
+/* A project's own page: the way back, and the picker to jump to another. */
+.tasks-crumbs { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px 16px; }
+.tasks-crumbs .input { min-height: 44px; font-size: 16px; width: 100%; min-width: 0; }
+.tasks-crumbs .field { flex: 0 1 18rem; min-width: 0; }
 
 /* The projects' timeline: a name, then a track the width of the view with a
    bar for each project. Positions are percentages, so it never scrolls
    sideways. On a phone the name sits above its track. */
-.tasks-project-anchor { scroll-margin-top: 160px; min-width: 0; }
 .tasks-timeline { display: grid; padding: 8px 16px 14px; min-width: 0; }
 .tasks-timeline-row { display: grid; grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr); gap: 4px 12px; align-items: center; min-width: 0; }
 .tasks-timeline-row + .tasks-timeline-row { border-top: 1px solid var(--line); }
-.tasks-timeline-scale { border-top: 0; min-height: 22px; }
+.tasks-timeline-scale { border-top: 0; min-height: 36px; }
 .tasks-timeline-track { position: relative; height: 28px; min-width: 0; }
-.tasks-timeline-scale .tasks-timeline-track { height: 22px; }
+.tasks-timeline-scale .tasks-timeline-track { height: 36px; }
 .tasks-timeline-month, .tasks-timeline-today-label { position: absolute; top: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; padding-left: 3px; }
-.tasks-timeline-today-label { translate: -50% 0; padding: 0; color: var(--ink); font-weight: 600; }
+/* Under the months, so it never covers a month's name near the 1st. */
+.tasks-timeline-today-label { top: 18px; translate: -50% 0; padding: 0; color: var(--ink); font-weight: 600; }
 .tasks-timeline-line, .tasks-timeline-today { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
 .tasks-timeline-today { background: var(--ink); opacity: 0.55; }
-.tasks-timeline-name { display: grid; gap: 2px; min-height: 44px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; min-width: 0; }
+.tasks-timeline-name { display: grid; gap: 2px; min-height: 44px; padding: 6px 0; border: 0; background: none; color: inherit; text-decoration: none; min-width: 0; }
 .tasks-timeline-name strong { overflow-wrap: anywhere; }
 .tasks-timeline-name:hover strong { color: var(--blue); }
 .tasks-timeline-bar { position: absolute; top: 8px; height: 12px; min-width: 6px; border-radius: 4px; overflow: hidden; background: var(--blue-soft); box-shadow: inset 0 0 0 1px var(--blue); }

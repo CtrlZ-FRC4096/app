@@ -1,14 +1,15 @@
 import { Panel } from '../../core/ui'
-import { isLate, useMyTasks } from './data'
-import { MoveButton, SubteamTag, TaskStatusLine } from './TaskBits'
+import { isLate, useMyTasks, useProjects } from './data'
+import { MoveButton, ProjectLink, SubteamTag, TaskStatusLine } from './TaskBits'
 
 /**
- * "My tasks" at the top of the page: the signed-in person's unfinished
+ * The My tasks page: the signed-in person's unfinished
  * tasks, soonest due first (so late ones come first), each with a big button
  * to move it along.
  */
 export function MyTasks() {
   const tasks = useMyTasks()
+  const projects = useProjects()
   const late = tasks.filter((task) => isLate(task)).length
 
   return (
@@ -25,6 +26,7 @@ export function MyTasks() {
                 <SubteamTag subteam={task.subteam} />
                 <TaskStatusLine task={task} />
               </div>
+              <ProjectLink project={projects.find((project) => project.id === task.project_id)} />
               <div className="tasks-actions">
                 <MoveButton task={task} big />
               </div>

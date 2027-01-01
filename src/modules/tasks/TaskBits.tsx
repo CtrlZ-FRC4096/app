@@ -1,15 +1,23 @@
-// Small pieces used by both My tasks and the board: the subteam tag, the
-// status and Late pills, and the button that moves a task along.
+// Small pieces used by My tasks, the projects and the board: the subteam tag,
+// the link to a task's project, the status and Late pills, and the button
+// that moves a task along.
 import { useState } from 'react'
+import { href } from '../../core/router'
 import type { Result } from '../../core/table'
 import { toast } from '../../core/toast'
 import { Pill } from '../../core/ui'
-import { STATUS_NAMES, dueText, isLate, moveAlong, moveBack, undoDone, type Task } from './data'
+import { STATUS_NAMES, dueText, isLate, moveAlong, moveBack, undoDone, type Project, type Task } from './data'
 
 const STATUS_TONES = { todo: 'plain', in_progress: 'info', done: 'ok' } as const
 
 export function SubteamTag(props: { subteam: string }) {
   return <span className="tasks-subteam-tag" data-subteam={props.subteam}>{props.subteam}</span>
+}
+
+/** The project a task is in, as a link to its page. Nothing for a task in no project. */
+export function ProjectLink(props: { project: Project | undefined }) {
+  if (!props.project) return null
+  return <a className="tasks-link" href={href('tasks', 'project', props.project.id)}>{props.project.name} →</a>
 }
 
 /** The task's status, "Late" if it is, and when it's due. */

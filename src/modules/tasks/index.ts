@@ -6,9 +6,15 @@ import { DUE_REMINDER } from './reminders'
 export const tasks: ModuleDefinition = {
   id: 'tasks',
   name: 'Task board',
-  purpose: 'Jobs for each subteam: move yours along, and see who is doing what.',
+  purpose: 'Every project and how it is going, and the tasks that are yours.',
   group: 'team',
   load: () => import('./TasksPage'),
+  // In the Team menu, under Task board. TasksPage reads which is open.
+  pages: [
+    { name: 'Projects', path: '' },
+    { name: 'My tasks', path: 'mine' },
+    { name: 'Other tasks', path: 'other' },
+  ],
   useSummary: useTaskSummary,
   useAttention: useTaskAttention,
   useAssigned: useAssignedTasks,

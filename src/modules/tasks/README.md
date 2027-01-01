@@ -7,28 +7,46 @@ menu.
 
 ## What it does
 
-- **My tasks**, at the top: your own unfinished tasks, soonest due first
-  (late ones come first), each with a big button to move it along: **Start**,
-  then **Mark done**. With none, it says "Nothing assigned to you".
+The links under the title (and under Task board in the Team menu) split it
+into three pages, so a project is never buried under everything else:
+
+| Page | Address | What's on it |
+|:--|:--|:--|
+| Projects | `#/tasks` | Every project at a glance: totals, a small card each, the timeline |
+| One project | `#/tasks/project/<id>` | That project and all its tasks |
+| My tasks | `#/tasks/mine` | Your own unfinished tasks |
+| Other tasks | `#/tasks/other` | Tasks in no project, by subteam |
+
+- **My tasks**: your own unfinished tasks, soonest due first
+  (late ones come first), each with a link to its project and a big button
+  to move it along: **Start**, then **Mark done**. With none, it says
+  "Nothing assigned to you". The link to it says how many you have.
 - **Undo** is on the message that pops up when you mark a task done, here or
   on the board. It stays up for 8 seconds, and puts the task back to In
   progress. After that, use Show done and **Not done yet** (below).
-- **Projects**: bigger jobs, like "Intake v2", each a card with its tasks.
-  Its bar shows how many of its tasks are done ("4 of 7 tasks done"),
-  counting all of them whatever the filters show. A project has a name,
-  details, and an optional start and due date ("Late" once the due date has
-  passed). It can point at a BOM system: its card then links straight to
-  that system's parts (`#/bom/system/<id>`). Projects still going come
-  first, soonest due first. A student leader or mentor marks one done when
-  it's finished, which tucks it away under **Show done**. Deleting a project
-  keeps its tasks: they move to Other tasks.
-- **Timeline**, above the project cards: a bar for each project from its
+- **Projects**: bigger jobs, like "Intake v2". Across the top are the totals
+  for every project still going: how many, how many are late, and how many of
+  their tasks are late or for nobody yet (`projectTotals()`). Then a small
+  card each: a bar with how many of its tasks are done, its due date, what's
+  late or for nobody, and the open task due soonest (`projectGlance()`).
+  Filters never change a card's numbers. Projects still going come first,
+  soonest due first. Tap a card to open that project.
+- **One project** has its details, dates, bar and BOM link, then all its tasks
+  in three columns: To do, In progress and Done (`projectColumns()`), stacked
+  on a phone. **Go to another project** jumps straight to any other one. A
+  project has a name, details, and an optional start and due date ("Late"
+  once the due date has passed). It can point at a BOM system: its page then
+  links straight to that system's parts (`#/bom/system/<id>`). Student
+  leaders and mentors add its tasks, edit it, and mark it done when it's
+  finished, which tucks it away under **Show done**. Deleting a project keeps
+  its tasks: they move to Other tasks.
+- **Timeline**, under the project cards: a bar for each project from its
   start date (or the day it was added) to its due date, filled in as far as
   its tasks are done, with a line for today and the months along the top.
   Late projects are in the warning colour with "Late", and done ones grey
   with "Done". With no due date, the bar runs to today and fades out.
-  Projects with no dates are listed underneath. Tap a name to jump to its
-  card. It uses the same filters as the cards, and it's drawn with
+  Projects with no dates are listed underneath. Tap a name to open its
+  page. It uses the same filters as the cards, and it's drawn with
   percentages, so it never scrolls sideways; on a phone each name sits
   above its bar (`projectTimeline()` in `data.ts`, drawn by `Timeline.tsx`).
 - **Other tasks**: the tasks in no project, in a column for each subteam
@@ -45,13 +63,13 @@ menu.
   the board's columns: a task's column is still its own subteam.
 - **Late** shows on any task that isn't done and is past its due date. Due
   today isn't late yet.
-- **Show done** shows the finished tasks too, the most recently done first.
-  They're tucked away to start with. **Not done yet** moves a done task back
+- **Show done** shows finished projects, or on Other tasks the finished
+  tasks, the most recently done first. They're tucked away to start with. **Not done yet** moves a done task back
   to In progress, to undo a mis-tap.
-- **Subteam** picks one column, and **Find a task or project** searches
-  titles, details and people's names. Both apply to projects' tasks too: a
-  project with no matching tasks is hidden, unless the search matches its
-  own name or details.
+- **Subteam** and the search box are on Projects and Other tasks. They search
+  titles, details and people's names. On Projects, a project shows if its own
+  name or details match, or one of its tasks does, and its card names the
+  tasks that match. If tasks in no project match too, a link says how many.
 - Student leaders, mentors and admins get **Add a task**, and **Edit** and
   **Delete** on every task. Delete takes two presses.
 - **The home page tile** says "3 tasks for you · 1 due today", in the
@@ -61,11 +79,11 @@ menu.
 - **Assigned to you**, on the home page, lists your unfinished tasks,
   soonest due first, like "Sweep the shop · Late · Due Nov 15". It shows the
   first five (`HOME_TASKS`), then "2 more on the Task board". Each opens
-  that task, and the last line opens the Task board (`assignedTasks()` in
+  that task, and the last line opens My tasks (`assignedTasks()` in
   `data.ts`, set as `useAssigned`).
-- **A link to one task**, `#/tasks/task/<id>`, opens the board with that task
-  in its own panel at the top, whoever it's for and even if it's done.
-  **Close** goes back to the plain board.
+- **A link to one task**, `#/tasks/task/<id>`, opens that task in its own panel
+  above My tasks, whoever it's for and even if it's done, with a link to its
+  project. **Close** leaves just My tasks.
 
 ## Who can do what
 
@@ -151,7 +169,7 @@ A removed member shows as "A former member".
 
 When a student leader or mentor gives you a task, you get a notification in
 the app and on your phone: "New task: Cut the side plates", with "Intake v2
-· Mechanical · Due Jan 5" under it. Tapping it opens the Task board. You can
+· Mechanical · Due Jan 5" under it. Tapping it opens the Task board, on Projects. You can
 switch it off under **Task board → Tasks given to me** on the Notifications
 page (`notifications` in `index.ts`; it's on unless you do).
 
@@ -185,6 +203,8 @@ as Student leader to add, edit and delete.
 
 ## Later, not built yet
 
+- Opening the task itself from its notification. The database writes that
+  link, so it needs a migration.
 - A reminder the day before a project is due (tasks have one).
 - More subteams (Business, Outreach, CAD, …): decide with a mentor.
 - Letting students take a task nobody has yet.
