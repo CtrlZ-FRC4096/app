@@ -1,5 +1,6 @@
 import { href } from '../../core/router'
 import { Panel, Pill } from '../../core/ui'
+import { STAGE_KEY, StageStrip } from './Stages'
 import { dueText, projectTimeline, startText, type ProjectSection, type TimelineRow } from './data'
 
 /** A day like 2026-12-10 written as "Dec 10". */
@@ -8,12 +9,15 @@ const short = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('e
 /**
  * The projects on a timeline: a bar for each from its start to its due date,
  * filled in as far as its tasks are done, with a line for today. Tap a
- * project's name to open its page. Projects with no dates are listed
+ * project's name to open its page. A robot subsystem has its build stages
+ * under its bar, even with no dates. Other projects with no dates are listed
  * underneath. The cards above show the same projects as text.
  */
 export function Timeline(props: { sections: ProjectSection[] }) {
   if (props.sections.length === 0) return null
   const timeline = projectTimeline(props.sections)
+  const undatedSubsystems = timeline.undated.filter((project) => project.is_subsystem)
+  const otherUndated = timeline.undated.filter((project) => !project.is_subsystem)
 
   return (
     <Panel title="Timeline" aside={<span className="note">Tap a project to see its tasks</span>}>
@@ -35,8 +39,22 @@ export function Timeline(props: { sections: ProjectSection[] }) {
           ))}
         </div>
       )}
-      {timeline.undated.length > 0 && timeline.rows.length > 0 && (
-        <p className="note tasks-empty">No dates yet: {timeline.undated.map((project) => project.name).join(', ')}.</p>
+      {undatedSubsystems.length > 0 && (
+        <div className="tasks-timeline">
+          {undatedSubsystems.map((project) => (
+            <div key={project.id} className="tasks-timeline-row">
+              <a className="tasks-timeline-name" href={href('tasks', 'project', project.id)}>
+                <strong>{project.name}</strong>
+                <span className="note">{project.done_at !== null && <Pill tone="ok">Done</Pill>} No dates yet</span>
+              </a>
+              <StageStrip project={project} />
+            </div>
+          ))}
+        </div>
+      )}
+      {props.sections.some(({ project }) => project.is_subsystem) && <p className="note tasks-empty">Build stages: {STAGE_KEY}</p>}
+      {otherUndated.length > 0 && timeline.rows.length > 0 && (
+        <p className="note tasks-empty">No dates yet: {otherUndated.map((project) => project.name).join(', ')}.</p>
       )}
     </Panel>
   )
@@ -60,13 +78,16 @@ function TimelineBar(props: { row: TimelineRow; months: { left: number }[]; toda
           {' · '}{row.open ? startText(project.start_date) || `Added ${short(row.start)}` : dueText(project.due_date)}
         </span>
       </a>
-      <div className="tasks-timeline-track" aria-hidden="true">
-        {props.months.map((month) => <span key={month.left} className="tasks-timeline-line" style={{ left: `${month.left}%` }} />)}
-        <span className="tasks-timeline-today" style={{ left: `${props.today}%` }} />
-        <span className={`tasks-timeline-bar ${tone}${row.open ? ' open' : ''}`} title={`${project.name}: ${dates} · ${progress}`}
-          style={{ left: `${row.left}%`, width: `${row.width}%` }}>
-          <span className="tasks-timeline-fill" style={{ width: `${row.total === 0 ? 0 : (row.done / row.total) * 100}%` }} />
-        </span>
+      <div className={project.is_subsystem ? 'tasks-timeline-cell' : undefined}>
+        <div className="tasks-timeline-track" aria-hidden="true">
+          {props.months.map((month) => <span key={month.left} className="tasks-timeline-line" style={{ left: `${month.left}%` }} />)}
+          <span className="tasks-timeline-today" style={{ left: `${props.today}%` }} />
+          <span className={`tasks-timeline-bar ${tone}${row.open ? ' open' : ''}`} title={`${project.name}: ${dates} · ${progress}`}
+            style={{ left: `${row.left}%`, width: `${row.width}%` }}>
+            <span className="tasks-timeline-fill" style={{ width: `${row.total === 0 ? 0 : (row.done / row.total) * 100}%` }} />
+          </span>
+        </div>
+        {project.is_subsystem && <StageStrip project={project} />}
       </div>
     </div>
   )

@@ -16,6 +16,7 @@ export function ProjectForm(props: { project: Project | null; onDone: () => void
   const [startDate, setStartDate] = useState(project?.start_date ?? '')
   const [dueDate, setDueDate] = useState(project?.due_date ?? '')
   const [systemId, setSystemId] = useState(project?.bom_system_id ?? '')
+  const [isSubsystem, setIsSubsystem] = useState(project?.is_subsystem ?? false)
   const [saving, setSaving] = useState(false)
   const robots = useRobots()
   const systems = useAllSystems()
@@ -23,7 +24,7 @@ export function ProjectForm(props: { project: Project | null; onDone: () => void
   async function save(event: FormEvent) {
     event.preventDefault()
     setSaving(true)
-    const fields = { name, details, start_date: startDate || null, due_date: dueDate || null, bom_system_id: systemId || null }
+    const fields = { name, details, start_date: startDate || null, due_date: dueDate || null, bom_system_id: systemId || null, is_subsystem: isSubsystem }
     const result = project ? await editProject(project.id, fields) : await addProject(fields)
     setSaving(false)
     toast(result.ok ? (project ? 'Project saved.' : 'Project added. Now add its tasks.') : result.error)
@@ -65,6 +66,13 @@ export function ProjectForm(props: { project: Project | null; onDone: () => void
           </select>
           <span className="note">Its card links to that system's parts on the BOM.</span>
         </label>
+        <div>
+          <label className="check tasks-tap">
+            <input type="checkbox" checked={isSubsystem} onChange={(e) => setIsSubsystem(e.target.checked)} />
+            This is a robot subsystem
+          </label>
+          <span className="note">Shows its build stages, from Design to Tested. Leave it off for anything else, like outreach.</span>
+        </div>
         <div className="toolbar">
           <button type="submit" className="btn btn-primary btn-lg" disabled={saving}>{saving ? 'Saving…' : project ? 'Save' : 'Add project'}</button>
           <button type="button" className="btn btn-lg" onClick={props.onDone}>Cancel</button>

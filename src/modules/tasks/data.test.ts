@@ -9,7 +9,7 @@ import { ELECTRICAL, MECHANICAL, SOFTWARE, subteamMembersTable, subteamsTable } 
 import { peopleTable } from '../attendance/data'
 import {
   HOME_TASKS, SUBTEAMS, addTask, canMoveAlong, subteamIdsOf, assignedTasks, boardSections, checkTask, dueText, editTask, findTasks, isLate, moveAlong, moveBack, myTasks, removeTask, taskNotices,
-  addProject, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectColumns, projectGlance, projectSections, projectTimeline, projectTotals, projectsTable, removeProject, startText, taskSummary, tasksTable, undoDone, type Project, type ProjectFields, type Task, type TaskFields,
+  addProject, changeStage, checkProject, editProject, isProjectLate, markProjectDone, otherTasks, projectColumns, projectGlance, projectSections, projectTimeline, projectTotals, projectsTable, removeProject, startText, taskSummary, tasksTable, undoDone, type Project, type ProjectFields, type Task, type TaskFields,
 } from './data'
 
 const { alex, jordan, casey, pat, sam } = DEMO_PEOPLE
@@ -306,13 +306,13 @@ describe('the home page', () => {
 function project(fields: Partial<Project>): Project {
   count += 1
   return {
-    id: `project-${count}`, name: `Project ${count}`, details: '', start_date: null, due_date: null, bom_system_id: null, done_at: null,
+    id: `project-${count}`, name: `Project ${count}`, details: '', start_date: null, due_date: null, bom_system_id: null, done_at: null, is_subsystem: false, stages: {},
     created_at: `2026-11-10T18:00:${String(count % 60).padStart(2, '0')}Z`, created_by: casey, ...fields,
   }
 }
 
 const projectFields = (changes: Partial<ProjectFields> = {}): ProjectFields => ({
-  name: 'Intake v3', details: '', start_date: null, due_date: null, bom_system_id: null, ...changes,
+  name: 'Intake v3', details: '', start_date: null, due_date: null, bom_system_id: null, is_subsystem: false, ...changes,
 })
 
 describe('projects', () => {
@@ -431,6 +431,27 @@ describe('projects', () => {
     const short = projectTimeline([section({ start_date: '2026-12-30', due_date: '2027-01-02' })], '2026-12-30')
     expect(short.rows[0].width).toBeCloseTo((4 / 28) * 100)
     expect(short.months.map((m) => m.label)).toEqual(['Jan 2027'])
+  })
+
+  it("moves a subsystem's stage round its states without changing the others, for leaders only", async () => {
+    const intake = () => projectsTable.rows().find((p) => p.name === 'Intake v2')!
+    const before = intake().stages
+    expect(await changeStage(intake().id, 'Wired')).toMatchObject({ ok: false, error: expect.stringContaining('student leader or mentor') })
+    setDemoRole('leader')
+    for (const state of ['In progress', 'Done', 'Not started']) {
+      expect((await changeStage(intake().id, 'Wired')).ok).toBe(true)
+      expect(intake().stages).toEqual({ ...before, Wired: state })
+    }
+  })
+
+  it('gives no stages to a project that is not a subsystem, and keeps them if one is switched off and on', async () => {
+    setDemoRole('leader')
+    const find = (name: string) => projectsTable.rows().find((p) => p.name === name)!
+    expect(await changeStage(find('Driver practice').id, 'Built')).toMatchObject({ ok: false, error: expect.stringContaining("isn't a robot subsystem") })
+    const { id, stages } = find('Intake v2')
+    for (const is_subsystem of [false, true]) {
+      expect(await editProject(id, projectFields({ is_subsystem }))).toMatchObject({ ok: true, value: { is_subsystem, stages } })
+    }
   })
 
   it('lets only student leaders, mentors and admins add, edit, finish and delete projects, keeping the tasks of a deleted one', async () => {

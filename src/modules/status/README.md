@@ -4,8 +4,8 @@ The page the pit crew uses at an event to get the robot ready for each of
 our matches (#146). It used to be called Robot status. The folder and id
 are still `status`, so links and other code keep working.
 
-The subsystem progress grid used to be here too. It moved to its own module,
-[Build progress](../progress/README.md), under the Build menu (#65).
+The subsystem progress grid used to be here too (#65). It's now the build
+stages on projects, in [Tasks](../tasks/README.md).
 
 ## What it does
 
